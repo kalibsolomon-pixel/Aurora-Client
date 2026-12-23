@@ -62,6 +62,7 @@ public class PotionModule extends HudModule {
     /** Standard layout: gap between wrapped columns. */
     private static final int COLUMN_GAP = 4;
 
+    private final int[] dimsScratch = new int[3];
     private final CachedValue<int[]> dimsCache = new CachedValue<>(100L, this::computeDims);
 
     /** Cache of formatted "Effect Name [Level]" strings keyed by MobEffect identity + amplifier (0..15). */
@@ -93,6 +94,10 @@ public class PotionModule extends HudModule {
     private int lastDimsCount = -1;
     private int lastDimsLayoutKey = Integer.MIN_VALUE;
     private final java.util.ArrayList<MobEffectInstance> visibleEffectsScratch = new java.util.ArrayList<>(8);
+    /** True while inside {@link #render} so width/height/backgroundAlpha/renderContent share one effect scan. */
+    private boolean frameEffectsValid;
+    private Collection<MobEffectInstance> frameEffects;
+    private float frameFadeT;
 
     public PotionModule() {
         super(ID);
@@ -109,9 +114,13 @@ public class PotionModule extends HudModule {
     }
 
     private Collection<MobEffectInstance> effects() {
+        if (frameEffectsValid) return frameEffects;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return java.util.List.of();
-        Collection<MobEffectInstance> raw = mc.player.getActiveEffects();
+        return collectEffects(mc, mc.player.getActiveEffects());
+    }
+
+    private Collection<MobEffectInstance> collectEffects(Minecraft mc, Collection<MobEffectInstance> raw) {
         if (!raw.isEmpty()) {
             visibleEffectsScratch.clear();
             for (MobEffectInstance e : raw) {
@@ -122,6 +131,39 @@ public class PotionModule extends HudModule {
         if (enabled && com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.screen.HudEditorScreen)
             return EditorSample.ROW;
         return java.util.List.of();
+    }
+
+    @Override
+    public void render(GuiGraphicsExtractor ctx, Minecraft client, int screenW, int screenH) {
+        if (!enabled) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.potionHudEnabled || client == null || client.player == null) return;
+        Collection<MobEffectInstance> raw = client.player.getActiveEffects();
+        if (raw.isEmpty() && lastEffectsPresentMs == 0L
+                && !(com.aurora.client.adapter.NativeUi.screen(client) instanceof com.aurora.client.screen.HudEditorScreen)) {
+            return;
+        }
+        lastScreenW = screenW;
+        lastScreenH = screenH;
+        Collection<MobEffectInstance> active = collectEffects(client, raw);
+        long now = System.currentTimeMillis();
+        // Bind frameEffects before computeEffectsFadeT so dimsCache.get() reuses the same collection.
+        frameEffects = active;
+        frameEffectsValid = true;
+        try {
+            float fade = computeEffectsFadeT(active, now);
+            cachedFadeTMs = now;
+            cachedFadeT = fade;
+            if (active.isEmpty() && fade <= 0f) {
+                lastEffectsPresentMs = 0L;
+                return;
+            }
+            frameFadeT = fade;
+            super.render(ctx, client, screenW, screenH);
+        } finally {
+            frameEffectsValid = false;
+            frameEffects = null;
+        }
     }
 
     private int dimsLayoutKey() {
@@ -170,31 +212,39 @@ public class PotionModule extends HudModule {
 
     private WrapGrid grid(int count) { return WrapGrid.of(count, perLine()); }
 
-    /** Returns [width, height, column width]. Computed at most every 100ms. */
+    /** Returns [width, height, column width]. Computed at most every 100ms into {@link #dimsScratch}. */
     private int[] computeDims() {
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.font == null) return new int[] { 120, ROW_H, 120 };
+        if (client == null || client.font == null) {
+            dimsScratch[0] = 120; dimsScratch[1] = ROW_H; dimsScratch[2] = 120;
+            return dimsScratch;
+        }
         Font tr = client.font;
         int maxTextW = MIN_NAME_W;
         Collection<MobEffectInstance> active = effects();
         WrapGrid grid = grid(active.size());
         if (condensed()) {
             // A row of containers per line; wrapped lines stack as further rows.
-            return new int[] { grid.along() * CONTAINER_STEP - (CONTAINER_STEP - CONTAINER),
-                    grid.lines() * CONTAINER_STEP - (CONTAINER_STEP - CONTAINER), CONTAINER };
+            dimsScratch[0] = grid.along() * CONTAINER_STEP - (CONTAINER_STEP - CONTAINER);
+            dimsScratch[1] = grid.lines() * CONTAINER_STEP - (CONTAINER_STEP - CONTAINER);
+            dimsScratch[2] = CONTAINER;
+            return dimsScratch;
         }
         for (MobEffectInstance e : active) {
             // Per row, the text column has to fit either the effect
             // name + level on the top line or the timer on the bottom
             // line — take the widest of the two so neither clips.
             maxTextW = Math.max(maxTextW, tr.width(nameWithLevel(e)));
-            maxTextW = Math.max(maxTextW, tr.width(timeText(e)));
+            maxTextW = Math.max(maxTextW, timeWidth(tr, e));
         }
         // A column of rows per line; wrapped lines sit side by side, one shared column width.
         int colW = iconWidth() + ICON_GAP + maxTextW + 4;
         int width = grid.lines() * colW + (grid.lines() - 1) * COLUMN_GAP;
         int height = (grid.along() - 1) * rowStride() + rowHeight();
-        return new int[] { width, height, colW };
+        dimsScratch[0] = width;
+        dimsScratch[1] = height;
+        dimsScratch[2] = colW;
+        return dimsScratch;
     }
 
     @Override protected HudGrowth growthX() { return HudGrowth.TOWARD_CENTER; }
@@ -226,15 +276,15 @@ public class PotionModule extends HudModule {
     private float cachedFadeT;
 
     private float effectsFadeT() {
+        if (frameEffectsValid) return frameFadeT;
         long now = System.currentTimeMillis();
         if (now == cachedFadeTMs) return cachedFadeT;
         cachedFadeTMs = now;
-        cachedFadeT = computeEffectsFadeT(now);
+        cachedFadeT = computeEffectsFadeT(effects(), now);
         return cachedFadeT;
     }
 
-    private float computeEffectsFadeT(long now) {
-        Collection<MobEffectInstance> active = effects();
+    private float computeEffectsFadeT(Collection<MobEffectInstance> active, long now) {
         int count = active.size();
         int layoutKey = dimsLayoutKey();
         if (count != lastDimsCount || layoutKey != lastDimsLayoutKey) {
@@ -402,7 +452,8 @@ public class PotionModule extends HudModule {
         MobEffect effect = holder.value();
         Identifier sprite = SPRITE_CACHE.get(effect);
         if (sprite == null) {
-            Identifier loc = holder.unwrapKey().map(k -> k.identifier()).orElse(null);
+            var keyOpt = holder.unwrapKey();
+            Identifier loc = keyOpt.isPresent() ? keyOpt.get().identifier() : null;
             sprite = loc != null
                     ? Identifier.fromNamespaceAndPath(loc.getNamespace(), "mob_effect/" + loc.getPath())
                     : NO_SPRITE;
@@ -463,15 +514,11 @@ public class PotionModule extends HudModule {
         };
     }
 
-    /**
-     * Combined timer string used for width measurement only. Mirrors what
-     * {@link #drawTimer} actually paints, glued end-to-end, so the column
-     * width in {@link #computeDims} always fits the rendered timer.
-     */
-    private static String timeText(MobEffectInstance e) {
+    /** Measures the two-part timer directly without allocating a concatenated string. */
+    private static int timeWidth(Font tr, MobEffectInstance e) {
         String m = minutesString(e);
         String s = secondsString(e);
-        return (m != null ? m : "") + s;
+        return m != null ? tr.width(m) + tr.width(s) : tr.width(s);
     }
 
     /**

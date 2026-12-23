@@ -35,13 +35,12 @@ public abstract class LivingEntityRendererExtractMixin {
         // No snapshot means no label (PlayerHealthLabelMixin). Players are
         // excluded unless asked for.
         if (entity instanceof Player && !cfg.playerHealthShowPlayers) return;
-        AuroraHealthSnapshots.put(state, new AuroraHealthSnapshots.Snapshot(
+        AuroraHealthSnapshots.capture(state,
                 entity.getHealth(),
                 entity.getMaxHealth(),
                 entity.getAbsorptionAmount(),
                 entity.getUUID(),
                 entity.hurtTime > 0,
-                entity.isFullyFrozen()
-        ));
+                entity.isFullyFrozen());
     }
 }

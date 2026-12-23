@@ -14,7 +14,7 @@ import net.minecraft.world.scores.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
+import java.util.Objects;
 
 /**
  * Customizable replacement for the vanilla scoreboard sidebar, drawn
@@ -61,10 +61,25 @@ public final class ScoreboardModule extends HudModule {
      */
     public static volatile java.util.function.BooleanSupplier vanillaHudHidden = () -> false;
 
+    private static final Comparator<PlayerScoreEntry> SCORE_ORDER =
+            Comparator.comparingInt(PlayerScoreEntry::value).reversed()
+                    .thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER);
+
     // Preallocated scratch: rebuilt per tick, read per frame.
+    private final ArrayList<PlayerScoreEntry> scratchEntries = new ArrayList<>(16);
     private final Component[] names = new Component[MAX_ROWS];
     private final Component[] scores = new Component[MAX_ROWS];
     private final int[] scoreWidths = new int[MAX_ROWS];
+    private final int[] nameWidths = new int[MAX_ROWS];
+    private final String[] lastOwners = new String[MAX_ROWS];
+    private final int[] lastValues = new int[MAX_ROWS];
+    private final Component[] lastDisplays = new Component[MAX_ROWS];
+    private final PlayerTeam[] lastTeams = new PlayerTeam[MAX_ROWS];
+    private final Component[] lastPrefixes = new Component[MAX_ROWS];
+    private final Component[] lastSuffixes = new Component[MAX_ROWS];
+    private final Object[] lastTeamColors = new Object[MAX_ROWS];
+    private final NumberFormat[] lastFormats = new NumberFormat[MAX_ROWS];
+    private int lastCount = -1;
     private int rows;
     private Component title;
     private int titleWidth;
@@ -72,12 +87,15 @@ public final class ScoreboardModule extends HudModule {
     private int spacerWidth;
     private long sampleStyleKey = Long.MIN_VALUE;
     private int cachedSampleWidth;
+    private int cachedSampleTitleWidth;
+    private final int[] cachedSampleScoreWidths = new int[3];
 
     /** Placeholders for the HUD editor when no sidebar objective is live. */
+    private static final Component SAMPLE_TITLE = Component.literal("Scoreboard");
     private static final Component[] SAMPLE_NAMES = {
             Component.literal("Red Team"), Component.literal("Blue Team"), Component.literal("Spectators")
     };
-    private static final int[] SAMPLE_SCORES = { 12, 7, 2 };
+    private static final String[] SAMPLE_SCORE_TEXTS = { "12", "7", "2" };
 
     public ScoreboardModule() {
         super(ID);
@@ -92,6 +110,7 @@ public final class ScoreboardModule extends HudModule {
     @Override public boolean isConfigEnabled() { return AuroraConfig.get().scoreboardEnabled; }
 
     @Override public void render(GuiGraphicsExtractor ctx, Minecraft client, int screenW, int screenH) {
+        if (!enabled || !AuroraConfig.get().scoreboardEnabled) return;
         // Rebuild row metrics BEFORE super.render computes width/height and paints the universal
         // background so the box never lags a frame behind live scoreboard updates.
         boolean editor = com.aurora.client.adapter.NativeUi.screen(client) instanceof com.aurora.client.screen.HudEditorScreen;
@@ -152,13 +171,16 @@ public final class ScoreboardModule extends HudModule {
     }
 
     private int sampleWidth() {
-        long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
         if (sk == sampleStyleKey) return cachedSampleWidth;
         Minecraft mc = Minecraft.getInstance();
         int spacer = mc.font.width(COLUMN_SPACER);
-        int width = mc.font.width("Scoreboard");
+        int tw = mc.font.width(SAMPLE_TITLE);
+        cachedSampleTitleWidth = tw;
+        int width = tw;
         for (int i = 0; i < SAMPLE_NAMES.length; i++) {
-            int scoreWidth = mc.font.width(Integer.toString(SAMPLE_SCORES[i]));
+            int scoreWidth = mc.font.width(SAMPLE_SCORE_TEXTS[i]);
+            cachedSampleScoreWidths[i] = scoreWidth;
             width = Math.max(width, mc.font.width(SAMPLE_NAMES[i]) + (scoreWidth > 0 ? spacer + scoreWidth : 0));
         }
         cachedSampleWidth = width;
@@ -227,66 +249,116 @@ public final class ScoreboardModule extends HudModule {
         try {
             g.pose().translate(x, y);
             g.pose().scale(s, s);
-            Component sampleTitle = Component.literal("Scoreboard");
             int contentWidth = sampleWidth() + 4;
             int textColor = aurora$textColor();
-            com.aurora.client.hud.HudTextPainter.draw(g, mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, textColor);
+            com.aurora.client.hud.HudTextPainter.draw(g, mc.font, SAMPLE_TITLE, (contentWidth - cachedSampleTitleWidth) / 2, 0, textColor);
             for (int i = 0; i < SAMPLE_NAMES.length; i++) {
                 int rowY = 10 + i * 9;
                 com.aurora.client.hud.HudTextPainter.draw(g, mc.font, SAMPLE_NAMES[i], 2, rowY, textColor);
-                String score = Integer.toString(SAMPLE_SCORES[i]);
-                com.aurora.client.hud.HudTextPainter.draw(g, mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, textColor);
+                com.aurora.client.hud.HudTextPainter.draw(g, mc.font, SAMPLE_SCORE_TEXTS[i],
+                        contentWidth - 2 - cachedSampleScoreWidths[i], rowY, textColor);
             }
         } finally {
             g.pose().popMatrix();
         }
     }
 
+    /** Servers can give one row its own number format, which wins over the objective's. */
+    static NumberFormat aurora$rowFormat(PlayerScoreEntry entry, NumberFormat objectiveFormat) {
+        NumberFormat override = entry.numberFormatOverride();
+        return override != null ? override : objectiveFormat;
+    }
+
+    /** Score text depends on the format as much as the value: many servers change only the format. */
+    static boolean aurora$scoreUnchanged(int value, NumberFormat format, int lastValue, NumberFormat lastFormat) {
+        return value == lastValue && format.equals(lastFormat);
+    }
+
     /**
      * Rebuilds the row cache at most once per tick (or when the sidebar
-     * objective changed). Equivalent work to vanilla's per-tick sidebar
-     * extraction: one list, one sort, capped at 15 entries.
+     * objective changed), skipping Component formatting and font width work
+     * for rows whose owner, value, display, team styling, and format match.
      */
     private void aurora$rebuildIfNeeded(Minecraft mc) {
         long stamp = mc.level.getGameTime();
-        long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
         if (stamp == renderStamp && renderedObjective == currentObjective
                 && renderedLevel == mc.level && renderedStyleKey == sk) return;
+        boolean styleChanged = renderedStyleKey != sk;
         renderStamp = stamp;
         renderedObjective = currentObjective;
         renderedLevel = mc.level;
         renderedStyleKey = sk;
 
-        if (currentObjective == null) { rows = 0; title = null; titleWidth = 0; nameColumnWidth = 0; return; }
+        if (currentObjective == null) {
+            rows = 0; title = null; titleWidth = 0; nameColumnWidth = 0; lastCount = -1;
+            return;
+        }
 
         Scoreboard scoreboard = currentObjective.getScoreboard();
         NumberFormat format = currentObjective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT);
 
-        List<PlayerScoreEntry> entries = new ArrayList<>(scoreboard.listPlayerScores(currentObjective));
-        for (int i = entries.size() - 1; i >= 0; i--) {
-            if (entries.get(i).isHidden()) entries.remove(i);
+        scratchEntries.clear();
+        for (PlayerScoreEntry entry : scoreboard.listPlayerScores(currentObjective)) {
+            if (!entry.isHidden()) scratchEntries.add(entry);
         }
-        // Vanilla's SCORE_DISPLAY_ORDER: score descending, then owner
-        // case-insensitive. Small list (<= 15 drawn), plain sort.
-        entries.sort(Comparator.comparing(PlayerScoreEntry::value).reversed()
-                .thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER));
+        scratchEntries.sort(SCORE_ORDER);
 
-        this.spacerWidth = mc.font.width(COLUMN_SPACER);
-        this.title = currentObjective.getDisplayName();
-        this.titleWidth = mc.font.width(this.title);
-        int count = Math.min(entries.size(), MAX_ROWS);
+        if (styleChanged || spacerWidth == 0) this.spacerWidth = mc.font.width(COLUMN_SPACER);
+        Component nextTitle = currentObjective.getDisplayName();
+        if (styleChanged || !Objects.equals(nextTitle, this.title)) {
+            this.title = nextTitle;
+            this.titleWidth = mc.font.width(nextTitle);
+        }
+
+        int count = Math.min(scratchEntries.size(), MAX_ROWS);
         int biggest = this.titleWidth;
         for (int i = 0; i < count; i++) {
-            PlayerScoreEntry entry = entries.get(i);
-            PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
-            Component name = PlayerTeam.formatNameForTeam(team, entry.ownerName());
-            Component score = entry.formatValue(format);
-            int scoreWidth = mc.font.width(score);
-            names[i] = name;
-            scores[i] = score;
-            scoreWidths[i] = scoreWidth;
-            biggest = Math.max(biggest, mc.font.width(name) + (scoreWidth > 0 ? spacerWidth + scoreWidth : 0));
+            PlayerScoreEntry entry = scratchEntries.get(i);
+            String owner = entry.owner();
+            int val = entry.value();
+            Component disp = entry.display();
+            PlayerTeam team = scoreboard.getPlayersTeam(owner);
+            Component prefix = team != null ? team.getPlayerPrefix() : null;
+            Component suffix = team != null ? team.getPlayerSuffix() : null;
+            Object teamColor = team != null ? team.getColor() : null;
+
+            boolean rowCached = !styleChanged && i < lastCount
+                    && owner.equals(lastOwners[i])
+                    && Objects.equals(disp, lastDisplays[i])
+                    && team == lastTeams[i]
+                    && Objects.equals(prefix, lastPrefixes[i])
+                    && Objects.equals(suffix, lastSuffixes[i])
+                    && Objects.equals(teamColor, lastTeamColors[i]);
+
+            if (!rowCached) {
+                lastOwners[i] = owner;
+                lastDisplays[i] = disp;
+                lastTeams[i] = team;
+                lastPrefixes[i] = prefix;
+                lastSuffixes[i] = suffix;
+                lastTeamColors[i] = teamColor;
+                Component name = PlayerTeam.formatNameForTeam(team, entry.ownerName());
+                names[i] = name;
+                nameWidths[i] = mc.font.width(name);
+            }
+
+            NumberFormat rowFormat = aurora$rowFormat(entry, format);
+            boolean scoreCached = !styleChanged && i < lastCount && scores[i] != null
+                    && aurora$scoreUnchanged(val, rowFormat, lastValues[i], lastFormats[i]);
+            if (!scoreCached) {
+                lastValues[i] = val;
+                lastFormats[i] = rowFormat;
+                Component score = entry.formatValue(format);
+                scores[i] = score;
+                scoreWidths[i] = mc.font.width(score);
+            }
+
+            int sw = scoreWidths[i];
+            biggest = Math.max(biggest, nameWidths[i] + (sw > 0 ? spacerWidth + sw : 0));
         }
+        scratchEntries.clear();
+        this.lastCount = count;
         this.rows = count;
         this.nameColumnWidth = biggest;
     }

@@ -71,6 +71,9 @@ public final class SdfTextSupport {
         deferredTextCache = false;
     }
 
+    /** True if any glyph this frame fell back to a temporary bitmap while SDF warmed up or shaders settled. */
+    public static boolean deferredTextCache() { return deferredTextCache; }
+
     // A prepared line retains its glyphs. A cache hit would skip the next attempt
     // to build the distance field, even after the shader or warmup budget is ready.
     private static void temporaryBitmap() {
@@ -88,7 +91,7 @@ public final class SdfTextSupport {
     static void recordWarmup(long start) { warmupNanos += System.nanoTime() - start; }
 
     static boolean drawing() {
-        return RenderSystem.isOnRenderThread() && gui && enabled();
+        return gui && enabled() && RenderSystem.isOnRenderThread();
     }
 
     public static Identifier rasterId(Identifier id) {
@@ -109,6 +112,7 @@ public final class SdfTextSupport {
     public static void fail(String stage, Throwable failure) {
         if (failed) return;
         failed = true;
+        com.aurora.client.ui.util.FontHook.invalidateLayouts();
         AuroraClient.LOGGER.warn("[Fonts] SDF text disabled ({}); using raster text for this session", stage, failure);
     }
 

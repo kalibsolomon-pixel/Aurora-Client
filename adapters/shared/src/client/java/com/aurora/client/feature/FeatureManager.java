@@ -17,6 +17,7 @@ public class FeatureManager {
     private final Map<String, Feature> features = new LinkedHashMap<>();
 
     private List<Feature> ordered;
+    private Feature[] orderedArray = new Feature[0];
 
     public void registerAll() {
         register(new ZoomFeature());
@@ -46,15 +47,19 @@ public class FeatureManager {
         }
 
         ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
-            List<Feature> handlers = all();
+            Feature[] handlers = orderedArray;
+            if (ordered == null) {
+                all();
+                handlers = orderedArray;
+            }
             boolean measuring = FeatureSample.sampling();
             if (measuring) {
-                FeatureSample.begin(handlers.size(), client.level != null);
+                FeatureSample.begin(handlers.length, client.level != null);
                 measuring = FeatureSample.sampling() && !client.isPaused()
                         && com.aurora.client.adapter.NativeUi.screen(client) == null;
             }
-            for (int i = 0; i < handlers.size(); i++) {
-                Feature f = handlers.get(i);
+            for (int i = 0; i < handlers.length; i++) {
+                Feature f = handlers[i];
                 long start = measuring ? System.nanoTime() : 0;
                 try {
                     f.onTick(client);
@@ -80,7 +85,10 @@ public class FeatureManager {
 
     /** Immutable dispatch order. Registrations during a tick take effect on the next tick. */
     public List<Feature> all() {
-        if (ordered == null) ordered = List.copyOf(features.values());
+        if (ordered == null) {
+            ordered = List.copyOf(features.values());
+            orderedArray = ordered.toArray(new Feature[0]);
+        }
         return ordered;
     }
 }

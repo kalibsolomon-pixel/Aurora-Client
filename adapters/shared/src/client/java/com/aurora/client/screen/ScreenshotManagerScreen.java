@@ -54,7 +54,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     private static final int CARD_H = CARD_THUMB_H + CARD_FOOTER_H;
 
     private final Screen parent;
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion();
+    private final SmoothScroll scroll = new SmoothScroll(20.0).boundedMotion();
     private final Toast toast = new Toast();
     private final ArmedAction deleteConfirm = new ArmedAction();
 

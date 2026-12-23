@@ -90,13 +90,13 @@ public class ProfileManager {
     private String currentProfileName = "default";
 
     /** Cached profile-name list; invalidated on any mutating op or load. */
-    private List<String> cachedNames = null;
+    private volatile List<String> cachedNames = null;
 
     /** Cached name → hotkey for profiles that have one; invalidated with {@link #cachedNames}. */
-    private Map<String, Integer> cachedHotkeys = null;
+    private volatile Map<String, Integer> cachedHotkeys = null;
 
     /** Cached name → server patterns for profiles that bind servers; invalidated with {@link #cachedNames}. */
-    private Map<String, List<String>> cachedServers = null;
+    private volatile Map<String, List<String>> cachedServers = null;
 
     private record Metadata(long createdAtMs, String icon, int hotkey, List<String> servers, boolean memoryEnabled) {}
     private final Map<String, Metadata> metadata = new TreeMap<>();
@@ -356,13 +356,19 @@ public class ProfileManager {
     // ------------------------------------------------------------------
 
     /** Immutable, sorted snapshot shared by the grid and its search until membership changes. */
-    public synchronized List<String> listProfileNames() {
-        if (cachedNames == null) {
-            var names = new java.util.TreeSet<>(metadata.keySet());
-            names.addAll(unreadable);
-            cachedNames = List.copyOf(names);
+    public List<String> listProfileNames() {
+        List<String> names = cachedNames;
+        if (names != null) return names;
+        synchronized (this) {
+            names = cachedNames;
+            if (names == null) {
+                var sorted = new java.util.TreeSet<>(metadata.keySet());
+                sorted.addAll(unreadable);
+                names = List.copyOf(sorted);
+                cachedNames = names;
+            }
+            return names;
         }
-        return cachedNames;
     }
 
     /** @return the name of the profile currently applied to the live config. */
@@ -388,16 +394,20 @@ public class ProfileManager {
     }
 
     /** Every profile with a hotkey: name → binding. Cached; read every tick by the hotkey poller. */
-    public synchronized Map<String, Integer> hotkeys() {
+    public Map<String, Integer> hotkeys() {
         Map<String, Integer> cache = cachedHotkeys;
         if (cache != null) return cache;
-        Map<String, Integer> out = new LinkedHashMap<>();
-        metadata.forEach((name, entry) -> {
-            if (entry.hotkey() >= 0) out.put(name, entry.hotkey());
-        });
-        cache = Collections.unmodifiableMap(out);
-        cachedHotkeys = cache;
-        return cache;
+        synchronized (this) {
+            cache = cachedHotkeys;
+            if (cache != null) return cache;
+            Map<String, Integer> out = new LinkedHashMap<>();
+            metadata.forEach((name, entry) -> {
+                if (entry.hotkey() >= 0) out.put(name, entry.hotkey());
+            });
+            cache = Collections.unmodifiableMap(out);
+            cachedHotkeys = cache;
+            return cache;
+        }
     }
 
     /** Sets the profile's card icon. @return false if the profile is missing. */

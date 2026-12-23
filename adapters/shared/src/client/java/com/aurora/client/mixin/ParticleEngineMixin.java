@@ -61,7 +61,8 @@ public abstract class ParticleEngineMixin {
                              double x, double y, double z,
                              double dx, double dy, double dz,
                              CallbackInfoReturnable<Particle> cir) {
-        if (!AuroraConfig.get().particleControlsEnabled) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.particleControlsEnabled || cfg.particleVisibility.isEmpty()) return;
         String id = aurora$typeId(options);
         if (id == null) return;
         if (!ParticleControlFeature.isVisible(id)) {
@@ -74,7 +75,8 @@ public abstract class ParticleEngineMixin {
                               double x, double y, double z,
                               double dx, double dy, double dz,
                               CallbackInfoReturnable<Particle> cir) {
-        if (!AuroraConfig.get().particleControlsEnabled) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.particleControlsEnabled || (cfg.particleScale.isEmpty() && cfg.particleColor.isEmpty())) return;
         Particle p = cir.getReturnValue();
         if (p == null) return;
         String id = aurora$typeId(options);

@@ -84,6 +84,9 @@ final class PortableBlurRenderer {
     private static long sequence;
     private static GpuBuffer triangle;
 
+    /** True when at least one glass panel queued a deferred blur capture for this frame. */
+    static boolean hasPending() { return pendingCount != 0; }
+
     /** Runs the queued passes; called after the world/panorama, before GUI rendering. */
     static void runPending() {
         try {
@@ -444,8 +447,10 @@ final class PortableBlurRenderer {
         }
         // Drain resources retired RING_FRAMES ago before queuing new idle evictions into this slot.
         retired = retiredRing[ringIndex];
-        for (AutoCloseable resource : retired) close(resource);
-        retired.clear();
+        if (!retired.isEmpty()) {
+            for (int i = 0, n = retired.size(); i < n; i++) close(retired.get(i));
+            retired.clear();
+        }
         for (int i = freeResults.size() - 1; i >= 0; i--) {
             ResultTarget t = freeResults.get(i);
             if (frameEpoch - t.lastUsedEpoch > IDLE_RESULT_FRAMES) {

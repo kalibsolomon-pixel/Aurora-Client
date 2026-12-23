@@ -14,7 +14,7 @@ public final class ParticleControlFeature {
     /** Returns true if a particle id should render. Absent key ⇒ visible. */
     public static boolean isVisible(String particleId) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.particleControlsEnabled) return true;
+        if (!cfg.particleControlsEnabled || cfg.particleVisibility.isEmpty()) return true;
         Boolean v = cfg.particleVisibility.get(particleId);
         return v == null || v;
     }
@@ -22,7 +22,7 @@ public final class ParticleControlFeature {
     /** Returns the user-configured scale multiplier for a particle id. Absent key ⇒ 1.0. */
     public static float getScale(String particleId) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.particleControlsEnabled) return 1.0f;
+        if (!cfg.particleControlsEnabled || cfg.particleScale.isEmpty()) return 1.0f;
         Float s = cfg.particleScale.get(particleId);
         return s == null ? 1.0f : s;
     }
@@ -37,7 +37,7 @@ public final class ParticleControlFeature {
      */
     public static int getColor(String particleId) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.particleControlsEnabled) return 0;
+        if (!cfg.particleControlsEnabled || cfg.particleColor.isEmpty()) return 0;
         Integer c = cfg.particleColor.get(particleId);
         return c == null ? 0 : c;
     }

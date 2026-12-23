@@ -285,6 +285,7 @@ public final class AuroraFontQuality {
             swap.getKey().close();
         }
         set.reload(next, options);
+        FontHook.invalidateLayouts();
         checkedRegistrations = REGISTRATIONS.get();
         checkedScale = targetScale;
         return true;

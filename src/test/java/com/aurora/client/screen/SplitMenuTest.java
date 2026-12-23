@@ -2,6 +2,7 @@ package com.aurora.client.screen;
 
 import com.aurora.client.SourceTree;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.ConfigDirectory;
 import com.aurora.client.diagnostics.HardwareMonitor;
 import com.aurora.client.feature.FeatureCatalog;
 import com.aurora.client.module.Module;
@@ -45,7 +46,9 @@ class SplitMenuTest {
         assertEquals("Measure again", row.currentDescription());
     }
 
-    @Test void changingTheFpsGoalInvalidatesSummariesOnce() {
+    @Test void changingTheFpsGoalInvalidatesSummariesOnce(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        // HardwareMonitor reads the directory when it loads, and this may be the first test to load it.
+        try { ConfigDirectory.get(); } catch (IllegalStateException unset) { ConfigDirectory.set(dir); }
         var cfg = AuroraConfig.get();
         var preset = cfg.perfTarget;
         int custom = cfg.perfCustomFps;
@@ -206,5 +209,31 @@ class SplitMenuTest {
         assertTrue(host.contains("FeatureSetting.clearHostBand()"));
         assertTrue(host.indexOf("sidebar.navigate(this, _kev)") < host.indexOf("super.keyPressed(_kev)"));
         assertTrue(host.contains("FocusReveal.afterNavigation("));
+    }
+
+    @Test void instantSearchTakesTypingOnFeaturesButNotOnSettingsOrItemScale() {
+        var zoom = new InspectorPage(new FeatureMetadata("zoom", "Zoom", "", () -> true, value -> {}, List.of()));
+        var itemScale = new InspectorPage(new FeatureMetadata("item_scale", "Item Scale", "", () -> true, value -> {}, List.of()));
+        var settings = new InspectorPage(new SettingsPages.Page("General", List.of()));
+        assertTrue(SplitMenu.instantSearch(zoom, "", true));
+        assertFalse(SplitMenu.instantSearch(zoom, "", false));
+        assertFalse(SplitMenu.instantSearch(itemScale, "", true), "typing here adds an item");
+        assertTrue(SplitMenu.instantSearch(itemScale, "ite", true), "a search in progress keeps the keyboard");
+        assertFalse(SplitMenu.instantSearch(settings, "", true));
+    }
+
+    @Test void switchingFeaturesInPlaceKeepsInstantSearchFocused() {
+        String menu = SourceTree.read("screen/SplitMenu.java");
+        String navigate = menu.substring(menu.indexOf("FeatureDetailScreen navigateInPlaceOrDetail()"));
+        navigate = navigate.substring(0, navigate.indexOf("return detail()"));
+        assertTrue(navigate.indexOf("hostScreen.navigatedInPlace()") > navigate.indexOf("hostScreen.switchPage(next)"));
+
+        // Vanilla focuses the clicked row once its action returns, so the click has to hand focus back afterwards.
+        String host = SourceTree.read("screen/FeatureDetailScreen.java");
+        String click = host.substring(host.indexOf("public boolean mouseClicked("));
+        int dispatched = click.indexOf("if (super.mouseClicked(_ev, _doubleClicked)) {");
+        assertTrue(dispatched >= 0);
+        int refocused = click.indexOf("if (navigatedInPlace) sidebar.focusInstantSearch(this)");
+        assertTrue(refocused > dispatched && refocused < click.indexOf("return true;", dispatched));
     }
 }

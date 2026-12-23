@@ -23,8 +23,9 @@ public final class OverlayMotion {
 
     public float progress(long now, boolean reduced) {
         float target = open ? 1 : 0;
-        if (reduced || from == target) return target;
-        double duration = (open ? OPEN_MS : CLOSE_MS) * 1_000_000.0 * Math.abs(target - from);
+        double scale = Motion.durationScale();
+        if (reduced || scale <= 0 || from == target) return target;
+        double duration = (open ? OPEN_MS : CLOSE_MS) * 1_000_000.0 * scale * Math.abs(target - from);
         double elapsed = (now - started) / duration;
         if (elapsed >= 1) return target;
         return (float) (from + (target - from) * CubicBezier.EASE_OUT.at(elapsed));

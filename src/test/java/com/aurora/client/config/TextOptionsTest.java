@@ -137,7 +137,7 @@ class TextOptionsTest {
     @Test void armorDurabilityUsesTheHudShadowWithoutANumberBackground() {
         String armor = SourceTree.read("hud/module/ArmorModule.java");
         String readout = armor.substring(armor.indexOf("private void drawFitted("),
-                armor.indexOf("private static void drawDurabilityBar("));
+                armor.indexOf("private void queueDurabilityBar("));
         assertTrue(readout.contains("HudTextPainter.draw("));
         assertFalse(readout.contains("ctx.fill("), "durability numbers have no separate background");
     }

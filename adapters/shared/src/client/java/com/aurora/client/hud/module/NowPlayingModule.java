@@ -57,7 +57,7 @@ public class NowPlayingModule extends HudModule {
     private String cachedSubOut;
     private int cachedTextMax = -1;
     private Font cachedFont;
-    private int cachedStyleKey = Integer.MIN_VALUE;
+    private long cachedStyleKey = Long.MIN_VALUE;
 
     public NowPlayingModule() {
         super(ID);
@@ -127,7 +127,7 @@ public class NowPlayingModule extends HudModule {
     }
 
     private String fitCached(Font tr, String raw, int maxW, boolean isTitle) {
-        int sk = AuroraFontRenderer.styleKey();
+        long sk = AuroraFontRenderer.metricsKey();
         if (tr != cachedFont || maxW != cachedTextMax || sk != cachedStyleKey) {
             cachedFont = tr;
             cachedTextMax = maxW;

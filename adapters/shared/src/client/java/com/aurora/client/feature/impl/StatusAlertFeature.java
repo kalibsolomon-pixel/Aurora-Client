@@ -9,11 +9,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -37,6 +41,10 @@ import java.util.Set;
  */
 public class StatusAlertFeature implements Feature {
     public static final String ID = "status_alerts";
+
+    private static final String MISSING_ID = "";
+    private static final Map<MobEffect, String> EFFECT_IDS = new IdentityHashMap<>();
+    private static final Map<String, Identifier> EFFECT_SPRITES = new HashMap<>();
 
     private final EffectExpiry expiry = new EffectExpiry();
     private List<EffectExpiry.Row> displayed = List.of();
@@ -63,6 +71,11 @@ public class StatusAlertFeature implements Feature {
             resetSession();
             return;
         }
+        var activeEffects = client.player.getActiveEffects();
+        if (activeEffects.isEmpty() && displayed.isEmpty()) {
+            expiry.clear();
+            return;
+        }
         // Settings edit the same list in place. Compare its contents before reusing the lookup set.
         if (!configured.equals(cfg.effectExpiryIncludedEffects)) {
             configured = new ArrayList<>(cfg.effectExpiryIncludedEffects);
@@ -70,11 +83,10 @@ public class StatusAlertFeature implements Feature {
             included.addAll(configured);
         }
 
-        for (MobEffectInstance effect : client.player.getActiveEffects()) {
+        for (MobEffectInstance effect : activeEffects) {
             if (effect.isInfiniteDuration()) continue;
-            var key = effect.getEffect().unwrapKey();
-            if (key.isEmpty()) continue;
-            String id = key.get().identifier().toString();
+            String id = effectId(effect);
+            if (id == null) continue;
             if (included.contains(id) && expiry.observe(id, effect.getEffect().value().getDescriptionId(),
                     effect.getDuration(), cfg.effectExpiryThresholdSeconds)) {
                 AlertManager.playAlertSound();
@@ -94,10 +106,24 @@ public class StatusAlertFeature implements Feature {
         AlertHudState.setEffectRows(hud);
     }
 
+    private static String effectId(MobEffectInstance instance) {
+        MobEffect effect = instance.getEffect().value();
+        String cached = EFFECT_IDS.get(effect);
+        if (cached != null) return cached.isEmpty() ? null : cached;
+        var key = instance.getEffect().unwrapKey();
+        String id = key.isPresent() ? key.get().identifier().toString() : MISSING_ID;
+        EFFECT_IDS.put(effect, id);
+        return id.isEmpty() ? null : id;
+    }
+
     /** The vanilla 18×18 status-effect sprite in the GUI atlas: {@code <ns>:mob_effect/<path>}. */
     private static Identifier effectSprite(String effectId) {
+        Identifier cached = EFFECT_SPRITES.get(effectId);
+        if (cached != null) return cached;
         Identifier loc = Identifier.parse(effectId);
-        return Identifier.fromNamespaceAndPath(loc.getNamespace(), "mob_effect/" + loc.getPath());
+        Identifier sprite = Identifier.fromNamespaceAndPath(loc.getNamespace(), "mob_effect/" + loc.getPath());
+        EFFECT_SPRITES.put(effectId, sprite);
+        return sprite;
     }
 
     /** Forgets every latched effect and clears the rows (world join / respawn). */

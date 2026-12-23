@@ -7,7 +7,6 @@ import com.aurora.client.hud.KeycapRenderer;
 import com.aurora.client.ui.text.SdfTextSupport;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.AuroraKey;
-import com.aurora.client.util.CachedValue;
 import com.aurora.client.theme.KeycapProfile;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -89,19 +88,107 @@ public class KeystrokesModule extends HudModule {
     private final KeycapRenderer keycaps = new KeycapRenderer();
 
     // ---- Label cache (bind names change only when keys are rebound) ----
-    private static final long LABEL_REFRESH_MS = 2000L;
+    private static final long LABEL_REFRESH_NS = 2_000_000_000L;
     private final String[] labels = new String[SLOTS];
     private final int[] labelWidths = new int[SLOTS];
-    private final HudTextCache textCache = new HudTextCache(SLOTS + 3);
-    private long labelStamp;
-    private int labelStyleKey;
+    private final float[] labelInkMid = new float[SLOTS];
+    private final Component[] slotComponents = new Component[SLOTS];
+    private final com.aurora.client.hud.HudTextPainter.Slot[] legendSlots = createTextSlots(SLOTS);
+    private final com.aurora.client.hud.HudTextPainter.Slot[] cpsSlots = createTextSlots(3);
+    private net.minecraft.network.chat.Style slotComponentStyle;
+    private int labelRevision;
+    private int rowWidestRevision = -1, rowWidestMask = -1;
+    private int widestMove, widestMouse, widestSpace, widestSneakSprint, widestCustom;
+    private final HudTextCache textCache = new HudTextCache(3);
+    private long labelStampNs;
+    private boolean labelStampSet;
+
+    private static com.aurora.client.hud.HudTextPainter.Slot[] createTextSlots(int n) {
+        var slots = new com.aurora.client.hud.HudTextPainter.Slot[n];
+        for (int i = 0; i < n; i++) slots[i] = new com.aurora.client.hud.HudTextPainter.Slot();
+        return slots;
+    }
+    private long labelStyleKey = Long.MIN_VALUE;
+    private Font labelFont;
+    private net.minecraft.locale.Language labelLanguage;
     private int labelExtraFingerprint = Integer.MIN_VALUE;
 
-    /** CPS text — integer values, so a 100 ms rebuild cap is imperceptible. */
-    private final CachedValue<String> cpsText = new CachedValue<>(100L, this::buildCpsText);
+    /** Pre-baked "N CPS" labels for 0..63 so CPS polling allocates nothing in steady state. */
+    private static final String[] CPS_LABELS = new String[64];
+    private static final long CPS_REFRESH_MS = 100L;
+    private long nextCpsMs = Long.MIN_VALUE;
+    private int lastLeftCps = Integer.MIN_VALUE;
+    private int lastRightCps = Integer.MIN_VALUE;
+    private String cachedCpsLine = "L: 0   R: 0";
+    private String cachedLeftCps = "0 CPS";
+    private String cachedRightCps = "0 CPS";
+    private int cachedCpsLineWidth = -1, cachedLeftCpsWidth = -1, cachedRightCpsWidth = -1;
+    private float cachedCpsLineInkMid = Float.NaN, cachedLeftCpsInkMid = Float.NaN, cachedRightCpsInkMid = Float.NaN;
+    private Font cpsMetricFont;
+    private net.minecraft.locale.Language cpsMetricLanguage;
+    private long cpsMetricStyleKey = Long.MIN_VALUE;
+    private final StringBuilder cpsSb = new StringBuilder(20);
 
-    private final CachedValue<String[]> mouseCps = new CachedValue<>(100L,
-            () -> new String[]{ClickTrackerFeature.LEFT.get() + " CPS", ClickTrackerFeature.RIGHT.get() + " CPS"});
+    // Per-frame render invariants hoisted once in renderContent (render thread only).
+    private boolean frameKeycap;
+    private int frameIdle;
+    private long frameThemeGen;
+    private float frameDensity;
+    private float frameGuiScale;
+    private net.minecraft.network.chat.Style frameActiveStyle;
+    private boolean frameSdf;
+    private com.aurora.client.ui.util.TextAlignment.Ink frameInk;
+
+    // Single-slot cache for idle FLAT keystrokes backgrounds (0 B/frame, 1 ColoredQuads draw instead of 7 texture blits).
+    private final int[] flatKeyRect = new int[4];
+    private int[] flatBuf = new int[SLOTS * 2 * 5];
+    private int flatLen;
+    private int flatMinX, flatMinY, flatMaxX, flatMaxY;
+    private float flatM00, flatM01, flatM10, flatM11, flatM20, flatM21;
+    private float flatGui, flatDensity;
+    private int flatX, flatY, flatMask, flatExtraCount, flatMouseH, flatCapColor, flatPlateColor;
+    private boolean flatShowMid, flatShowCpsPlate;
+    private net.minecraft.client.gui.navigation.ScreenRectangle flatScissor;
+    private FlatQuadElement flatCached;
+
+    private static String cpsLabel(int value) {
+        if (value >= 0 && value < CPS_LABELS.length) {
+            String s = CPS_LABELS[value];
+            if (s == null) CPS_LABELS[value] = s = value + " CPS";
+            return s;
+        }
+        return value + " CPS";
+    }
+
+    private void refreshCps() {
+        long now = System.currentTimeMillis();
+        if (now < nextCpsMs) return;
+        nextCpsMs = now + CPS_REFRESH_MS;
+        int left = ClickTrackerFeature.LEFT.get();
+        int right = ClickTrackerFeature.RIGHT.get();
+        if (left == lastLeftCps && right == lastRightCps) return;
+        lastLeftCps = left;
+        lastRightCps = right;
+        cachedLeftCps = cpsLabel(left);
+        cachedRightCps = cpsLabel(right);
+        cpsSb.setLength(0);
+        cpsSb.append("L: ").append(left).append("   R: ").append(right);
+        cachedCpsLine = cpsSb.toString();
+        cachedCpsLineWidth = cachedLeftCpsWidth = cachedRightCpsWidth = -1;
+        cachedCpsLineInkMid = cachedLeftCpsInkMid = cachedRightCpsInkMid = Float.NaN;
+    }
+
+    private void ensureCpsMetrics(Font font) {
+        long sk = labelStyleKey;
+        net.minecraft.locale.Language lang = net.minecraft.locale.Language.getInstance();
+        if (font != cpsMetricFont || lang != cpsMetricLanguage || sk != cpsMetricStyleKey) {
+            cpsMetricFont = font;
+            cpsMetricLanguage = lang;
+            cpsMetricStyleKey = sk;
+            cachedCpsLineWidth = cachedLeftCpsWidth = cachedRightCpsWidth = -1;
+            cachedCpsLineInkMid = cachedLeftCpsInkMid = cachedRightCpsInkMid = Float.NaN;
+        }
+    }
 
     private static int mouseHeight(AuroraConfig cfg) { return CELL + (cfg.keystrokesShowCps ? 10 : 0); }
 
@@ -187,10 +274,9 @@ public class KeystrokesModule extends HudModule {
         List<Integer> extra = cfg.keystrokesExtraKeys;
         int extraCount = extra == null ? 0 : Math.min(extra.size(), MAX_EXTRA_KEYS);
 
-        ensureLabels(font, opts, cfg, extraCount);
-
-        // One clock per frame: every slot's ease-out is a pure function of it.
+        // One clock per frame: every slot's ease-out and label TTL share this timestamp.
         long now = System.nanoTime();
+        ensureLabels(font, opts, cfg, extraCount, now);
 
         // Slots that just became visible (a row toggled on) snap to their
         // live input state instead of easing in from a stale value.
@@ -209,30 +295,71 @@ public class KeystrokesModule extends HudModule {
 
         int accent = accentColor(cfg);
         int labelColor = labelColor(cfg);
+        frameKeycap = cfg.keystrokesKeyStyle == AuroraConfig.KeystrokesKeyStyle.KEYCAP;
+        frameIdle = idleBackground();
+        frameThemeGen = ThemeManager.generation();
+        frameGuiScale = (float) client.getWindow().getGuiScale();
+        var pose = ctx.pose();
+        frameDensity = frameGuiScale * (float) Math.hypot(pose.m00(), pose.m01());
+        frameActiveStyle = AuroraFontRenderer.getActiveStyle();
+        net.minecraft.network.chat.Style legendStyle = frameActiveStyle == null
+                ? net.minecraft.network.chat.Style.EMPTY : frameActiveStyle;
+        frameSdf = SdfTextSupport.isSdfStyle(legendStyle);
+        frameInk = AuroraFontRenderer.ink(font, frameActiveStyle);
+        syncSlotComponents(frameActiveStyle);
+        ensureRowWidest(mask);
+        if (cfg.keystrokesShowCps) {
+            refreshCps();
+            ensureCpsMetrics(font);
+        }
+
+        // Advance all visible press animations up front so FLAT mode can submit every key
+        // background in a single cached ColoredQuads draw before legends paint on top.
+        boolean anyPressed = false;
+        if (cfg.keystrokesShowMovement) {
+            anyPressed |= advance(SLOT_W, down(opts.keyUp), now);
+            anyPressed |= advance(SLOT_A, down(opts.keyLeft), now);
+            anyPressed |= advance(SLOT_S, down(opts.keyDown), now);
+            anyPressed |= advance(SLOT_D, down(opts.keyRight), now);
+        }
+        if (cfg.keystrokesShowMouse) {
+            anyPressed |= advance(SLOT_LMB, down(opts.keyAttack), now);
+            anyPressed |= advance(SLOT_RMB, down(opts.keyUse), now);
+            if (showMid) anyPressed |= advance(SLOT_MMB, down(opts.keyPickItem), now);
+        }
+        if (cfg.keystrokesShowSpacebar) {
+            anyPressed |= advance(SLOT_SPACE, down(opts.keyJump), now);
+        }
+        if (cfg.keystrokesShowExtra) {
+            anyPressed |= advance(SLOT_SNEAK, down(opts.keyShift), now);
+            anyPressed |= advance(SLOT_SPRINT, down(opts.keySprint), now);
+        }
+        for (int i = 0; i < extraCount; i++) {
+            Integer boxed = extra.get(i);
+            anyPressed |= advance(SLOT_EXTRA0 + i, boxed != null && AuroraKey.isKeyDown(boxed), now);
+        }
+
+        if (!frameKeycap) {
+            submitFlatBackgrounds(ctx, cfg, x, y, showMid, extraCount, accent, anyPressed);
+        }
+
         int cy = y;
 
         // ---- Movement (W centered over A S D) ----
         if (cfg.keystrokesShowMovement) {
-            advance(SLOT_W, down(opts.keyUp), now);
             drawKey(ctx, font, x + CELL + GAP, cy, CELL, CELL, SLOT_W, accent, labelColor);
             cy += CELL + GAP;
 
-            advance(SLOT_A, down(opts.keyLeft), now);
             drawKey(ctx, font, x, cy, CELL, CELL, SLOT_A, accent, labelColor);
-            advance(SLOT_S, down(opts.keyDown), now);
             drawKey(ctx, font, x + CELL + GAP, cy, CELL, CELL, SLOT_S, accent, labelColor);
-            advance(SLOT_D, down(opts.keyRight), now);
             drawKey(ctx, font, x + (CELL + GAP) * 2, cy, CELL, CELL, SLOT_D, accent, labelColor);
             cy += CELL + GAP;
         }
 
         // ---- Mouse buttons (L / M / R, arranged like a mouse) ----
         if (cfg.keystrokesShowMouse) {
-            advance(SLOT_LMB, down(opts.keyAttack), now);
-            advance(SLOT_RMB, down(opts.keyUse), now);
             int mouseH = mouseHeight(cfg);
             if (showMid) {
-                advance(SLOT_MMB, down(opts.keyPickItem), now);
                 drawKey(ctx, font, x, cy, CELL, mouseH, SLOT_LMB, accent, labelColor);
                 drawKey(ctx, font, x + CELL + GAP, cy, CELL, mouseH, SLOT_MMB, accent, labelColor);
                 drawKey(ctx, font, x + (CELL + GAP) * 2, cy, CELL, mouseH, SLOT_RMB, accent, labelColor);
@@ -246,32 +373,30 @@ public class KeystrokesModule extends HudModule {
 
         // ---- CPS readout (event-based rolling 1-second counters) ----
         if (cfg.keystrokesShowCps && !cfg.keystrokesShowMouse) {
-            String text = cpsText.get();
-            var cpsComponent = textCache.text(SLOTS, text);
-            if (cfg.keystrokesKeyStyle == AuroraConfig.KeystrokesKeyStyle.KEYCAP) {
-                keycaps.draw(ctx, x, cy, WIDTH, CPS_H, 0f, 0, idleBackground(), accent);
-                drawLegend(ctx, font, cpsComponent, x + KeycapProfile.topX(WIDTH), cy + KeycapProfile.topY(CPS_H, 0),
+            var cpsComponent = textCache.text(0, cachedCpsLine, frameActiveStyle);
+            if (cachedCpsLineWidth < 0) cachedCpsLineWidth = font.width(cpsComponent);
+            if (Float.isNaN(cachedCpsLineInkMid)) cachedCpsLineInkMid = AuroraFontRenderer.inkMid(font, cpsComponent);
+            if (frameKeycap) {
+                keycaps.draw(ctx, x, cy, WIDTH, CPS_H, 0f, 0, frameIdle, accent, frameDensity, frameGuiScale, frameThemeGen);
+                drawLegend(cpsSlots[0], ctx, font, cpsComponent, cachedCpsLineInkMid,
+                        x + KeycapProfile.topX(WIDTH), cy + KeycapProfile.topY(CPS_H, 0),
                         KeycapProfile.topWidth(WIDTH), KeycapProfile.topHeight(CPS_H),
-                        fitScale(KeycapProfile.topWidth(WIDTH), font.width(cpsComponent)), labelColor);
+                        fitScale(KeycapProfile.topWidth(WIDTH), cachedCpsLineWidth, true), labelColor);
             } else {
-                blitTemplate(ctx, TPL_PLATE, x, cy, WIDTH, CPS_H, accent, 1f);
-                drawLegend(ctx, font, cpsComponent, x, cy, WIDTH, CPS_H,
-                        fitScale(WIDTH, font.width(cpsComponent)), labelColor);
+                drawLegend(cpsSlots[0], ctx, font, cpsComponent, cachedCpsLineInkMid, x, cy, WIDTH, CPS_H,
+                        fitScale(WIDTH, cachedCpsLineWidth, false), labelColor);
             }
             cy += CPS_H + GAP;
         }
 
         // ---- Spacebar ----
         if (cfg.keystrokesShowSpacebar) {
-            advance(SLOT_SPACE, down(opts.keyJump), now);
             drawKey(ctx, font, x, cy, WIDTH, SPACE_H, SLOT_SPACE, accent, labelColor);
             cy += SPACE_H + GAP;
         }
 
         // ---- Sneak / Sprint ----
         if (cfg.keystrokesShowExtra) {
-            advance(SLOT_SNEAK, down(opts.keyShift), now);
-            advance(SLOT_SPRINT, down(opts.keySprint), now);
             int side = (WIDTH - GAP) / 2;
             drawKey(ctx, font, x, cy, side, CELL, SLOT_SNEAK, accent, labelColor);
             drawKey(ctx, font, x + side + GAP, cy, WIDTH - side - GAP, CELL, SLOT_SPRINT, accent, labelColor);
@@ -284,8 +409,6 @@ public class KeystrokesModule extends HudModule {
             for (int c = 0; c < EXTRA_COLS; c++) {
                 int i = r * EXTRA_COLS + c;
                 if (i >= extraCount) break;
-                Integer boxed = extra.get(i);
-                advance(SLOT_EXTRA0 + i, boxed != null && AuroraKey.isKeyDown(boxed), now); // the physical key, not a binding
                 drawKey(ctx, font, x + c * (CELL + GAP), cy, CELL, CELL,
                         SLOT_EXTRA0 + i, accent, labelColor);
             }
@@ -293,106 +416,206 @@ public class KeystrokesModule extends HudModule {
         }
     }
 
-    // ---- Keycap templates (per-pixel rendering, 2026-10-19) ----
+    // ---- Batched device-snapped FLAT key backgrounds ----
     //
-    // Caps, bases and the CPS plate are anti-aliased at the device resolution
-    // (RenderUtil's coverage math, the Aurora UI's rounded corners) instead of
-    // the logical-pixel chamfers that read as blocky Minecraft UI. Drawing
-    // that live would submit hundreds of strip fills per key every frame, so
-    // each (shape, size) is rasterized once into a texture and blitted on the
-    // device grid; colour/theme/density changes re-raster in place. The press
-    // animation stays transform + opacity: the cap slides by a device-snapped
-    // offset and the pressed cap fades in over the idle one.
-    //
-    // Layer order (fidelity fix, 2026-10-19): shell (the key's full silhouette,
-    // darker) -> opaque cap -> one rim stroked around the whole silhouette. The
-    // cap is opaque so the shell never shows through it as a band, and only the
-    // silhouette is stroked, so no cap edge curves inward over the lip as a
-    // stray line. No top hairline.
-    private static final int TPL_CAP = 1, TPL_CAP_PRESSED = 2, TPL_PLATE = 3;
-    /** AA margin around a template (logical px). */
+    // FLAT keys have square corners (r = 0), so ShapeRasterizer emits one exact device-pixel-snapped
+    // rectangle per key. Batching all visible flat keys into one NativeShapeRenderer.ColoredQuads
+    // element matches the per-template rasterization pixel for pixel while eliminating per-key
+    // UiLayerCache textures, TextureManager lookups, BlitRenderStates, and pose pushes (0 B/frame idle).
     private static final int TPL_PAD = 1;
-    private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<com.aurora.client.ui.util.UiLayerCache> templates =
-            new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
 
-    private com.aurora.client.ui.util.UiLayerCache template(GuiGraphicsExtractor ctx, int kind, int w, int h, int accent) {
-        long key = ((long) kind << 40) | ((long) w << 20) | h;
-        var cache = templates.get(key);
-        if (cache == null) { cache = new com.aurora.client.ui.util.UiLayerCache(); templates.put(key, cache); }
-        float density = com.aurora.client.worldmap.MapMarkers.density(ctx);
-        int idle = idleBackground();
-        int outline = ThemeManager.color(ThemeToken.TILE_OUTLINE);
-        long version = ThemeManager.generation() * 1_000_003L ^ Float.floatToIntBits(density) * 7919L
-                ^ (long) accent * 31L ^ (long) idle * 131L ^ (long) outline * 524287L;
-        if (!cache.isCurrent(version)) {
-            float gui = (float) Minecraft.getInstance().getWindow().getGuiScale();
-            float f = density / gui; // logical units that land on device pixels at this density
-            int pw = Math.max(1, Math.round((w + TPL_PAD * 2) * density));
-            int ph = Math.max(1, Math.round((h + TPL_PAD * 2) * density));
-            cache.ensureSize(pw, ph);
-            cache.clear();
-            var previous = com.aurora.client.ui.util.RenderUtil.beginCapture(cache.sink());
-            try {
-                float x = TPL_PAD * f, y = TPL_PAD * f, cw = w * f, chh = h * f, r = 0;
-                int cap = idle | 0xFF000000;
-                switch (kind) {
-                    case TPL_CAP -> com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y, cw, chh, r, cap);
-                    // FLAT pressed: the accent face itself (a Lunar-style colour swap).
-                    case TPL_CAP_PRESSED -> com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y, cw, chh, r,
-                            blend(cap, accent | 0xFF000000, 0.85f));
-                    default -> com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y, cw, chh, r, idle);
-                }
-            } finally {
-                com.aurora.client.ui.util.RenderUtil.endCapture(previous);
-            }
-            cache.commit(version);
+    private void submitFlatBackgrounds(GuiGraphicsExtractor ctx, AuroraConfig cfg, int x, int y,
+                                       boolean showMid, int extraCount, int accent, boolean anyPressed) {
+        var pose = ctx.pose();
+        float m00 = pose.m00(), m01 = pose.m01(), m10 = pose.m10(), m11 = pose.m11(), m20 = pose.m20(), m21 = pose.m21();
+        float gui = frameGuiScale;
+        float density = frameDensity;
+        int cap = frameIdle | 0xFF000000;
+        boolean showCpsPlate = cfg.keystrokesShowCps && !cfg.keystrokesShowMouse;
+        int mouseH = cfg.keystrokesShowMouse ? mouseHeight(cfg) : 0;
+        var scissor = ctx.scissorStack.peek();
+
+        if (!anyPressed && flatCached != null && flatM00 == m00 && flatM01 == m01 && flatM10 == m10 && flatM11 == m11
+                && flatM20 == m20 && flatM21 == m21 && flatGui == gui && flatDensity == density
+                && flatX == x && flatY == y && flatMask == visibleMask && flatExtraCount == extraCount
+                && flatShowMid == showMid && flatShowCpsPlate == showCpsPlate && flatMouseH == mouseH
+                && flatCapColor == cap && flatPlateColor == frameIdle
+                && java.util.Objects.equals(flatScissor, scissor)) {
+            ctx.guiRenderState.addGuiElement(flatCached);
+            return;
         }
-        return cache;
+
+        int pressedCap = anyPressed ? blend(cap, accent | 0xFF000000, 0.85f) : cap;
+        int padPx = Math.round(TPL_PAD * density);
+        flatLen = 0;
+        flatMinX = Integer.MAX_VALUE;
+        flatMinY = Integer.MAX_VALUE;
+        flatMaxX = Integer.MIN_VALUE;
+        flatMaxY = Integer.MIN_VALUE;
+
+        int cy = y;
+        if (cfg.keystrokesShowMovement) {
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + CELL + GAP, cy, CELL, CELL, press[SLOT_W], cap, pressedCap);
+            cy += CELL + GAP;
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x, cy, CELL, CELL, press[SLOT_A], cap, pressedCap);
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + CELL + GAP, cy, CELL, CELL, press[SLOT_S], cap, pressedCap);
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + (CELL + GAP) * 2, cy, CELL, CELL, press[SLOT_D], cap, pressedCap);
+            cy += CELL + GAP;
+        }
+        if (cfg.keystrokesShowMouse) {
+            if (showMid) {
+                appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x, cy, CELL, mouseH, press[SLOT_LMB], cap, pressedCap);
+                appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + CELL + GAP, cy, CELL, mouseH, press[SLOT_MMB], cap, pressedCap);
+                appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + (CELL + GAP) * 2, cy, CELL, mouseH, press[SLOT_RMB], cap, pressedCap);
+            } else {
+                int side = (WIDTH - GAP) / 2;
+                appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x, cy, side, mouseH, press[SLOT_LMB], cap, pressedCap);
+                appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + side + GAP, cy, WIDTH - side - GAP, mouseH, press[SLOT_RMB], cap, pressedCap);
+            }
+            cy += mouseH + GAP;
+        }
+        if (showCpsPlate) {
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x, cy, WIDTH, CPS_H, 0f, frameIdle, frameIdle);
+            cy += CPS_H + GAP;
+        }
+        if (cfg.keystrokesShowSpacebar) {
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x, cy, WIDTH, SPACE_H, press[SLOT_SPACE], cap, pressedCap);
+            cy += SPACE_H + GAP;
+        }
+        if (cfg.keystrokesShowExtra) {
+            int side = (WIDTH - GAP) / 2;
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x, cy, side, CELL, press[SLOT_SNEAK], cap, pressedCap);
+            appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + side + GAP, cy, WIDTH - side - GAP, CELL, press[SLOT_SPRINT], cap, pressedCap);
+            cy += CELL + GAP;
+        }
+        int exRows = (extraCount + EXTRA_COLS - 1) / EXTRA_COLS;
+        for (int r = 0; r < exRows; r++) {
+            for (int c = 0; c < EXTRA_COLS; c++) {
+                int i = r * EXTRA_COLS + c;
+                if (i >= extraCount) break;
+                appendFlatKey(m00, m01, m10, m11, m20, m21, gui, density, padPx, x + c * (CELL + GAP), cy, CELL, CELL, press[SLOT_EXTRA0 + i], cap, pressedCap);
+            }
+            cy += CELL + GAP;
+        }
+        if (flatLen == 0) return;
+        float invGui = 1f / gui;
+        var bounds = com.aurora.client.ui.util.NativeShapeRenderer.transformedBounds(
+                invGui, 0f, 0f, invGui, 0f, 0f, flatMinX, flatMinY, flatMaxX, flatMaxY, scissor);
+        if (bounds == null) return;
+        FlatQuadElement element = new FlatQuadElement(invGui, java.util.Arrays.copyOf(flatBuf, flatLen), scissor, bounds);
+        ctx.guiRenderState.addGuiElement(element);
+        if (!anyPressed) {
+            flatM00 = m00; flatM01 = m01; flatM10 = m10; flatM11 = m11; flatM20 = m20; flatM21 = m21;
+            flatGui = gui; flatDensity = density; flatX = x; flatY = y; flatMask = visibleMask;
+            flatExtraCount = extraCount; flatShowMid = showMid; flatShowCpsPlate = showCpsPlate;
+            flatMouseH = mouseH; flatCapColor = cap; flatPlateColor = frameIdle;
+            flatScissor = scissor; flatCached = element;
+        }
     }
 
-    /** One template blit on the device grid, {@code alpha} 0..1 as a texture-alpha fade. */
-    private void blitTemplate(GuiGraphicsExtractor ctx, int kind, float x, float y, int w, int h, int accent, float alpha) {
-        if (alpha <= 0.004f) return;
-        var cache = template(ctx, kind, w, h, accent);
-        float density = com.aurora.client.worldmap.MapMarkers.density(ctx);
-        int px = com.aurora.client.worldmap.MapMarkers.pixelX(ctx, x - TPL_PAD, y - TPL_PAD);
-        int py = com.aurora.client.worldmap.MapMarkers.pixelY(ctx, x - TPL_PAD, y - TPL_PAD);
-        int size = Math.max(1, Math.round((w + TPL_PAD * 2) * density)), sizeH = Math.max(1, Math.round((h + TPL_PAD * 2) * density));
-        com.aurora.client.worldmap.MapMarkers.blitPixels(ctx, cache, px, py, size, sizeH,
-                (Math.round(Math.min(1f, alpha) * 255) << 24) | 0xFFFFFF);
+    /** Device-pixel bounds [x0, y0, x1, y1] of one flat key, matching MapMarkers.blitPixels + ShapeRasterizer(r=0). */
+    static void flatKeyDeviceRect(float m00, float m01, float m10, float m11, float m20, float m21,
+                                  float gui, float density, int padPx, int kx, int ky, int kw, int kh, int[] out4) {
+        float sx = kx - TPL_PAD, sy = ky - TPL_PAD;
+        int px = Math.round((m00 * sx + m10 * sy + m20) * gui);
+        int py = Math.round((m01 * sx + m11 * sy + m21) * gui);
+        out4[0] = px + padPx;
+        out4[1] = py + padPx;
+        out4[2] = px + Math.round((TPL_PAD + kw) * density);
+        out4[3] = py + Math.round((TPL_PAD + kh) * density);
+    }
+
+    private void appendFlatKey(float m00, float m01, float m10, float m11, float m20, float m21,
+                               float gui, float density, int padPx,
+                               int kx, int ky, int kw, int kh, float t, int idleColor, int pressedColor) {
+        flatKeyDeviceRect(m00, m01, m10, m11, m20, m21, gui, density, padPx, kx, ky, kw, kh, flatKeyRect);
+        int x0 = flatKeyRect[0];
+        int y0 = flatKeyRect[1];
+        int x1 = flatKeyRect[2];
+        int y1 = flatKeyRect[3];
+        if (x1 <= x0 || y1 <= y0) return;
+        if (x0 < flatMinX) flatMinX = x0;
+        if (y0 < flatMinY) flatMinY = y0;
+        if (x1 > flatMaxX) flatMaxX = x1;
+        if (y1 > flatMaxY) flatMaxY = y1;
+        int srcAlpha = pressedColor >>> 24;
+        if (t >= 0.996f && srcAlpha == 255) {
+            pushFlatQuad(x0, y0, x1, y1, pressedColor);
+        } else {
+            pushFlatQuad(x0, y0, x1, y1, idleColor);
+            if (t > 0.004f && srcAlpha > 0) {
+                int alpha = Math.round(Math.min(1f, t) * srcAlpha);
+                if (alpha > 0) pushFlatQuad(x0, y0, x1, y1, (alpha << 24) | (pressedColor & 0x00FFFFFF));
+            }
+        }
+    }
+
+    private void pushFlatQuad(int x0, int y0, int x1, int y1, int color) {
+        if (flatLen + 5 > flatBuf.length) flatBuf = java.util.Arrays.copyOf(flatBuf, flatBuf.length * 2);
+        flatBuf[flatLen] = x0;
+        flatBuf[flatLen + 1] = y0;
+        flatBuf[flatLen + 2] = x1;
+        flatBuf[flatLen + 3] = y1;
+        flatBuf[flatLen + 4] = color;
+        flatLen += 5;
+    }
+
+    private record FlatQuadElement(float invGui, int[] quads,
+                                   net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
+                                   net.minecraft.client.gui.navigation.ScreenRectangle bounds)
+            implements com.aurora.client.ui.util.NativeShapeRenderer.ColoredQuads {
+        @Override public boolean invert() { return false; }
+        @Override public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+            for (int i = 0; i < quads.length; i += 5) {
+                float x0 = quads[i] * invGui, y0 = quads[i + 1] * invGui;
+                float x1 = quads[i + 2] * invGui, y1 = quads[i + 3] * invGui;
+                int c = quads[i + 4];
+                out.addVertex(x1, y1, 0f).setColor(c);
+                out.addVertex(x1, y0, 0f).setColor(c);
+                out.addVertex(x0, y0, 0f).setColor(c);
+                out.addVertex(x0, y1, 0f).setColor(c);
+            }
+        }
     }
 
     /**
-     * Draws one key. FLAT (owner, 2026-11-17: "the key text on a flat coloured background, no
-     * outline, 3D design or anything", as Lunar Client does it) is one face whose colour swaps
-     * to the accent while pressed; KEYCAP is the sculpted Cherry cap. Both place their legend
-     * through {@link #drawLegend}.
+     * Draws one key. FLAT backgrounds are submitted in a single batched pass before this runs;
+     * KEYCAP paints each sculpted Cherry cap here. Both place their legend through {@link #drawLegend}.
      */
     private void drawKey(GuiGraphicsExtractor ctx, Font font, int x, int y, int w, int h,
                          int slot, int accent, int labelColor) {
         float t = press[slot];
-        boolean keycap = AuroraConfig.get().keystrokesKeyStyle == AuroraConfig.KeystrokesKeyStyle.KEYCAP;
+        boolean keycap = frameKeycap;
         float ax, ay, aw, ah;
         if (keycap) {
-            keycaps.draw(ctx, x, y, w, h, 0f, t, idleBackground(), accent);
+            keycaps.draw(ctx, x, y, w, h, 0f, t, frameIdle, accent, frameDensity, frameGuiScale, frameThemeGen);
             ax = x + KeycapProfile.topX(w); ay = y + KeycapProfile.topY(h, t);
             aw = KeycapProfile.topWidth(w); ah = KeycapProfile.topHeight(h);
         } else {
-            blitTemplate(ctx, TPL_CAP, x, y, w, h, accent, 1f);
-            blitTemplate(ctx, TPL_CAP_PRESSED, x, y, w, h, accent, t);
             ax = x; ay = y; aw = w; ah = h;
         }
         boolean mouseWithCps = slot >= SLOT_LMB && slot <= SLOT_RMB && h > CELL;
         float labelH = mouseWithCps ? Math.max(1, ah - CPS_LINE) : ah;
-        String label = labels[slot];
-        if (label != null && !label.isEmpty() && labelWidths[slot] > 0)
-            drawLegend(ctx, font, textCache.text(slot, label), ax, ay, aw, labelH,
-                    legendScale(slot, aw), labelColor);
+        Component comp = slotComponents[slot];
+        if (comp != null && labelWidths[slot] > 0)
+            drawLegend(legendSlots[slot], ctx, font, comp, labelInkMid[slot],
+                    ax, ay, aw, labelH, legendScale(slot, aw, keycap), labelColor);
         if (mouseWithCps && slot != SLOT_MMB) {
-            String count = mouseCps.get()[slot == SLOT_LMB ? 0 : 1];
-            var text = textCache.text(SLOTS + 1 + (slot == SLOT_LMB ? 0 : 1), count);
-            drawLegend(ctx, font, text, ax, ay + labelH, aw, Math.min(CPS_LINE, ah),
-                    Math.min(CPS_SCALE, fitScale(aw, font.width(text))), labelColor);
+            boolean left = slot == SLOT_LMB;
+            String count = left ? cachedLeftCps : cachedRightCps;
+            var text = textCache.text(left ? 1 : 2, count, frameActiveStyle);
+            int tw = left ? cachedLeftCpsWidth : cachedRightCpsWidth;
+            if (tw < 0) {
+                tw = font.width(text);
+                if (left) cachedLeftCpsWidth = tw; else cachedRightCpsWidth = tw;
+            }
+            float mid = left ? cachedLeftCpsInkMid : cachedRightCpsInkMid;
+            if (Float.isNaN(mid)) {
+                mid = AuroraFontRenderer.inkMid(font, text);
+                if (left) cachedLeftCpsInkMid = mid; else cachedRightCpsInkMid = mid;
+            }
+            drawLegend(cpsSlots[left ? 1 : 2], ctx, font, text, mid, ax, ay + labelH, aw, Math.min(CPS_LINE, ah),
+                    Math.min(CPS_SCALE, fitScale(aw, tw, keycap)), labelColor);
         }
     }
 
@@ -403,9 +626,8 @@ public class KeystrokesModule extends HudModule {
     /** Equal clearance on both sides of a legend, GUI px: a flat face, and a keycap's narrower top. */
     private static final float LEGEND_PAD = 3f, KEYCAP_LEGEND_PAD = 1.5f;
 
-    private static float fitScale(float areaW, int advance) {
-        float pad = AuroraConfig.get().keystrokesKeyStyle == AuroraConfig.KeystrokesKeyStyle.KEYCAP
-                ? KEYCAP_LEGEND_PAD : LEGEND_PAD;
+    private static float fitScale(float areaW, int advance, boolean keycap) {
+        float pad = keycap ? KEYCAP_LEGEND_PAD : LEGEND_PAD;
         return advance <= 0 ? 1f : Math.min(1f, (areaW - 2 * pad) / advance);
     }
 
@@ -418,21 +640,51 @@ public class KeystrokesModule extends HudModule {
         return snapped >= scale * .85f ? snapped : scale;
     }
 
+    private void ensureRowWidest(int mask) {
+        if (rowWidestRevision == labelRevision && rowWidestMask == mask) return;
+        rowWidestRevision = labelRevision;
+        rowWidestMask = mask;
+        widestMove = widestInRange(SLOT_W, SLOT_D, mask);
+        widestMouse = widestInRange(SLOT_LMB, SLOT_RMB, mask);
+        widestSpace = labelWidths[SLOT_SPACE];
+        widestSneakSprint = widestInRange(SLOT_SNEAK, SLOT_SPRINT, mask);
+        widestCustom = widestInRange(SLOT_EXTRA0, SLOTS - 1, mask);
+    }
+
+    private int widestInRange(int from, int to, int mask) {
+        int widest = 0;
+        for (int s = from; s <= to; s++) {
+            if ((mask & (1 << s)) != 0) widest = Math.max(widest, labelWidths[s]);
+        }
+        return widest;
+    }
+
     /**
      * One size per row: every legend in the row (W/A/S/D, the mouse buttons, Shift/Ctrl, the
      * extra keys) takes the scale its widest member needs, so neighbours never differ in size.
      */
-    private float legendScale(int slot, float areaW) {
-        int from, to;
-        if (slot <= SLOT_D) { from = SLOT_W; to = SLOT_D; }
-        else if (slot <= SLOT_RMB) { from = SLOT_LMB; to = SLOT_RMB; }
-        else if (slot == SLOT_SPACE) { from = to = SLOT_SPACE; }
-        else if (slot <= SLOT_SPRINT) { from = SLOT_SNEAK; to = SLOT_SPRINT; }
-        else { from = SLOT_EXTRA0; to = SLOTS - 1; }
-        int widest = 0;
-        for (int s = from; s <= to; s++)
-            if ((visibleMask & (1 << s)) != 0 || s == slot) widest = Math.max(widest, labelWidths[s]);
-        return fitScale(areaW, widest);
+    private float legendScale(int slot, float areaW, boolean keycap) {
+        int widest;
+        if (slot <= SLOT_D) widest = Math.max(widestMove, labelWidths[slot]);
+        else if (slot <= SLOT_RMB) widest = Math.max(widestMouse, labelWidths[slot]);
+        else if (slot == SLOT_SPACE) widest = widestSpace;
+        else if (slot <= SLOT_SPRINT) widest = Math.max(widestSneakSprint, labelWidths[slot]);
+        else widest = Math.max(widestCustom, labelWidths[slot]);
+        return fitScale(areaW, widest, keycap);
+    }
+
+    private void syncSlotComponents(net.minecraft.network.chat.Style activeStyle) {
+        if (slotComponentStyle == activeStyle || java.util.Objects.equals(slotComponentStyle, activeStyle)) return;
+        slotComponentStyle = activeStyle;
+        for (int s = 0; s < SLOTS; s++) {
+            String text = labels[s];
+            if (text == null || text.isEmpty()) {
+                slotComponents[s] = null;
+            } else {
+                var c = Component.literal(text);
+                slotComponents[s] = activeStyle == null ? c : c.withStyle(activeStyle);
+            }
+        }
     }
 
     /**
@@ -440,28 +692,20 @@ public class KeystrokesModule extends HudModule {
      * snapping. Distance-field glyphs keep the exact fit and move with the face at fractional
      * positions during a press.
      */
-    private static void drawLegend(GuiGraphicsExtractor ctx, Font font, Component text,
-                                   float x, float y, float w, float h, float scale, int color) {
+    private void drawLegend(com.aurora.client.hud.HudTextPainter.Slot textSlot,
+                            GuiGraphicsExtractor ctx, Font font, Component text, float inkMid,
+                            float x, float y, float w, float h, float scale, int color) {
         if (w <= 0 || h <= 0) return;
-        var style = text.getStyle();
-        boolean sdf = SdfTextSupport.isSdfStyle(style);
-        float density = sdf ? 1f : com.aurora.client.worldmap.MapMarkers.density(ctx);
+        boolean sdf = frameSdf;
+        float density = sdf ? 1f : frameDensity;
         if (!sdf) scale = quantize(scale, density);
-        var ink = AuroraFontRenderer.ink(font, style.isEmpty() ? null : style);
-        float tx = x + w / 2f - scale * AuroraFontRenderer.inkMid(font, text);
-        float ty = y + h / 2f - scale * ink.center();
+        float tx = x + w / 2f - scale * inkMid;
+        float ty = y + h / 2f - scale * frameInk.center();
         if (!sdf) {
             tx = Math.round(tx * density) / density;
             ty = Math.round(ty * density) / density;
         }
-        ctx.pose().pushMatrix();
-        try {
-            ctx.pose().translate(tx, ty);
-            if (scale != 1f) ctx.pose().scale(scale, scale);
-            com.aurora.client.hud.HudTextPainter.draw(ctx, font, text, 0, 0, color);
-        } finally {
-            ctx.pose().popMatrix();
-        }
+        com.aurora.client.hud.HudTextPainter.draw(textSlot, ctx, font, text, tx, ty, scale, color);
     }
 
 
@@ -470,7 +714,7 @@ public class KeystrokesModule extends HudModule {
      * starts from the currently visible value, and the leg is shortened in
      * proportion to the remaining distance, so rapid taps never snap or restart.
      */
-    private void advance(int slot, boolean isDown, long now) {
+    private boolean advance(int slot, boolean isDown, long now) {
         if (isDown != pressTarget[slot]) {
             pressTarget[slot] = isDown;
             pressFrom[slot] = press[slot];
@@ -478,7 +722,9 @@ public class KeystrokesModule extends HudModule {
             float distance = Math.abs((isDown ? 1f : 0f) - press[slot]);
             pressLeg[slot] = Math.max(1L, Math.round((isDown ? PRESS_NS : RELEASE_NS) * (double) distance));
         }
-        press[slot] = pressValue(pressFrom[slot], isDown, now - pressStart[slot], pressLeg[slot]);
+        float v = pressValue(pressFrom[slot], isDown, now - pressStart[slot], pressLeg[slot]);
+        press[slot] = v;
+        return v > 0.004f;
     }
 
     /** Pure press curve: ease-out cubic from {@code from} to the target over {@code leg} ns. */
@@ -568,26 +814,34 @@ public class KeystrokesModule extends HudModule {
 
     // ---- Label cache -------------------------------------------------
 
-    private void ensureLabels(Font font, Options opts, AuroraConfig cfg, int extraCount) {
-        int styleKey = AuroraFontRenderer.styleKey();
+    private void ensureLabels(Font font, Options opts, AuroraConfig cfg, int extraCount, long nowNs) {
+        long styleKey = AuroraFontRenderer.metricsKey();
         int extraFp = extraKeysFingerprint(cfg.keystrokesExtraKeys, extraCount);
-        long now = System.currentTimeMillis();
-        if (styleKey == labelStyleKey && extraFp == labelExtraFingerprint
-                && labelStamp != 0L && now - labelStamp < LABEL_REFRESH_MS) return;
+        net.minecraft.locale.Language lang = net.minecraft.locale.Language.getInstance();
+        if (styleKey == labelStyleKey && font == labelFont && lang == labelLanguage
+                && extraFp == labelExtraFingerprint && labelStampSet && nowNs - labelStampNs < LABEL_REFRESH_NS) return;
+        net.minecraft.network.chat.Style activeStyle = AuroraFontRenderer.getActiveStyle();
+        boolean metricsValid = labelStampSet && styleKey == labelStyleKey && font == labelFont
+                && lang == labelLanguage && java.util.Objects.equals(slotComponentStyle, activeStyle);
         labelStyleKey = styleKey;
+        labelFont = font;
+        labelLanguage = lang;
         labelExtraFingerprint = extraFp;
-        labelStamp = now;
+        labelStampNs = nowNs;
+        labelStampSet = true;
+        slotComponentStyle = activeStyle;
 
-        putLabel(font, SLOT_W, bindLabel(opts.keyUp, "W"));
-        putLabel(font, SLOT_A, bindLabel(opts.keyLeft, "A"));
-        putLabel(font, SLOT_S, bindLabel(opts.keyDown, "S"));
-        putLabel(font, SLOT_D, bindLabel(opts.keyRight, "D"));
-        putLabel(font, SLOT_LMB, "LMB");
-        putLabel(font, SLOT_MMB, "MMB");
-        putLabel(font, SLOT_RMB, "RMB");
-        putLabel(font, SLOT_SPACE, bindLabel(opts.keyJump, "SPACE"));
-        putLabel(font, SLOT_SNEAK, bindLabel(opts.keyShift, "SHIFT"));
-        putLabel(font, SLOT_SPRINT, bindLabel(opts.keySprint, "CTRL"));
+        boolean changed = false;
+        changed |= putLabel(font, SLOT_W, bindLabel(opts.keyUp, "W"), activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_A, bindLabel(opts.keyLeft, "A"), activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_S, bindLabel(opts.keyDown, "S"), activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_D, bindLabel(opts.keyRight, "D"), activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_LMB, "LMB", activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_MMB, "MMB", activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_RMB, "RMB", activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_SPACE, bindLabel(opts.keyJump, "SPACE"), activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_SNEAK, bindLabel(opts.keyShift, "SHIFT"), activeStyle, metricsValid);
+        changed |= putLabel(font, SLOT_SPRINT, bindLabel(opts.keySprint, "CTRL"), activeStyle, metricsValid);
 
         List<Integer> extra = cfg.keystrokesExtraKeys;
         for (int i = 0; i < MAX_EXTRA_KEYS; i++) {
@@ -597,8 +851,9 @@ public class KeystrokesModule extends HudModule {
                 int code = boxed == null ? AuroraKey.UNBOUND : boxed;
                 if (code != AuroraKey.UNBOUND) s = rawKeyName(code);
             }
-            putLabel(font, SLOT_EXTRA0 + i, s);
+            changed |= putLabel(font, SLOT_EXTRA0 + i, s, activeStyle, metricsValid);
         }
+        if (changed || !metricsValid) labelRevision++;
     }
 
     private static int extraKeysFingerprint(List<Integer> extra, int count) {
@@ -612,9 +867,22 @@ public class KeystrokesModule extends HudModule {
         return h;
     }
 
-    private void putLabel(Font font, int slot, String text) {
+    private boolean putLabel(Font font, int slot, String text, net.minecraft.network.chat.Style activeStyle,
+                             boolean metricsValid) {
+        if (metricsValid && text.equals(labels[slot])) return false;
         labels[slot] = text;
-        labelWidths[slot] = text.isEmpty() ? 0 : font.width(textCache.text(slot, text));
+        if (text.isEmpty()) {
+            labelWidths[slot] = 0;
+            labelInkMid[slot] = 0f;
+            slotComponents[slot] = null;
+            return true;
+        }
+        var literal = Component.literal(text);
+        Component comp = activeStyle == null ? literal : literal.withStyle(activeStyle);
+        slotComponents[slot] = comp;
+        labelWidths[slot] = font.width(comp);
+        labelInkMid[slot] = AuroraFontRenderer.inkMid(font, comp);
+        return true;
     }
 
     /** Display name of a vanilla bind, trimmed to keep key cells compact. */
@@ -666,9 +934,5 @@ public class KeystrokesModule extends HudModule {
             default -> s;
         };
         return s.length() > 8 ? s.substring(0, 8) : s;
-    }
-
-    private String buildCpsText() {
-        return "L: " + ClickTrackerFeature.LEFT.get() + "   R: " + ClickTrackerFeature.RIGHT.get();
     }
 }

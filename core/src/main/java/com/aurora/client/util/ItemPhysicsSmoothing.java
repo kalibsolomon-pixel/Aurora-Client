@@ -25,24 +25,26 @@ public final class ItemPhysicsSmoothing {
 
     public record Step(float groundT, boolean settled) {}
 
+    private static final Step SETTLED = new Step(1f, true);
+    private static final Step AIRBORNE = new Step(0f, false);
+    private static final Step AIRBORNE_SETTLED = new Step(0f, true);
+
     private ItemPhysicsSmoothing() {}
 
     public static Step advance(boolean hasPrevious, float prevGroundT, boolean prevSettled,
                                boolean grounded, long elapsedNanos) {
         if (!hasPrevious) {
-            float initial = grounded ? 1f : 0f;
-            return new Step(initial, grounded);
+            return grounded ? SETTLED : AIRBORNE;
         }
         if (!grounded) {
-            return new Step(0f, prevSettled);
+            return prevSettled ? AIRBORNE_SETTLED : AIRBORNE;
         }
         if (prevGroundT >= 1f) {
-            return new Step(1f, true);
+            return SETTLED;
         }
         long dt = Math.max(0L, Math.min(elapsedNanos, MAX_DT_NANOS));
         float groundT = Math.max(0f, prevGroundT) + (float) ((double) dt / (double) LANDING_DURATION_NANOS);
-        if (groundT >= 1f - 1e-4f) groundT = 1f;
-        boolean settled = prevSettled || groundT >= 1f;
-        return new Step(groundT, settled);
+        if (groundT >= 1f - 1e-4f) return SETTLED;
+        return new Step(groundT, prevSettled);
     }
 }

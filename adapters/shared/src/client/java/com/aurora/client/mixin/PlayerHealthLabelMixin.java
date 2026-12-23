@@ -17,6 +17,7 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -52,7 +53,47 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class PlayerHealthLabelMixin {
-    private static final int FULL_BRIGHT = 0xF000F0;
+    @Unique private static final int FULL_BRIGHT = 0xF000F0;
+    @Unique private static final Style AURORA$HEART_STYLE = Style.EMPTY.withColor(TextColor.fromRgb(0xFF5555));
+    @Unique private static final Style AURORA$HP_STYLE = Style.EMPTY.withColor(TextColor.fromRgb(0xFFFFFF));
+    @Unique private static final Component[] AURORA$INT_HP_LABELS = new Component[101];
+    @Unique private static final Component[] AURORA$HALF_HP_LABELS = new Component[41];
+    @Unique private static java.util.Locale aurora$halfHpLocale;
+
+    @Unique
+    private static Component aurora$hpLabel(float hp) {
+        int rounded = Math.round(hp);
+        if (Math.abs(hp - rounded) < 0.05f) {
+            if (rounded >= 0 && rounded < AURORA$INT_HP_LABELS.length) {
+                Component cached = AURORA$INT_HP_LABELS[rounded];
+                if (cached == null) {
+                    cached = Component.literal("\u2764 ").withStyle(AURORA$HEART_STYLE)
+                            .append(Component.literal(Integer.toString(rounded)).withStyle(AURORA$HP_STYLE));
+                    AURORA$INT_HP_LABELS[rounded] = cached;
+                }
+                return cached;
+            }
+            return Component.literal("\u2764 ").withStyle(AURORA$HEART_STYLE)
+                    .append(Component.literal(Integer.toString(rounded)).withStyle(AURORA$HP_STYLE));
+        }
+        int halfFloor = (int) Math.floor(hp);
+        if (halfFloor >= 0 && halfFloor < AURORA$HALF_HP_LABELS.length && Math.abs(hp - (halfFloor + 0.5f)) < 0.05f) {
+            java.util.Locale locale = java.util.Locale.getDefault();
+            if (!locale.equals(aurora$halfHpLocale)) {
+                java.util.Arrays.fill(AURORA$HALF_HP_LABELS, null);
+                aurora$halfHpLocale = locale;
+            }
+            Component cached = AURORA$HALF_HP_LABELS[halfFloor];
+            if (cached == null) {
+                cached = Component.literal("\u2764 ").withStyle(AURORA$HEART_STYLE)
+                        .append(Component.literal(String.format(locale, "%.1f", halfFloor + 0.5f)).withStyle(AURORA$HP_STYLE));
+                AURORA$HALF_HP_LABELS[halfFloor] = cached;
+            }
+            return cached;
+        }
+        return Component.literal("\u2764 ").withStyle(AURORA$HEART_STYLE)
+                .append(Component.literal(formatHp(hp)).withStyle(AURORA$HP_STYLE));
+    }
 
     @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             at = @At("TAIL"),
@@ -109,12 +150,8 @@ public abstract class PlayerHealthLabelMixin {
             return;
         }
 
-        // Heart in red, number in white.
-        Component label = Component.literal("\u2764 ")
-                .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFF5555)))
-                .copy()
-                .append(Component.literal(formatHp(hp))
-                        .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFFFFFF))));
+        // Heart in red, number in white (cached for common integer/half-heart values).
+        Component label = aurora$hpLabel(hp);
 
         // submitNameTag handles billboarding + distance fading like vanilla
         // nametag rendering. Pass FULL_BRIGHT light coords (not an ARGB color).

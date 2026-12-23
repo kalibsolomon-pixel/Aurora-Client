@@ -31,14 +31,28 @@ public final class GlintRenderTypes {
                 original.scissorState(), original.textures());
     }
 
+    private static final int MAX_PIPELINE_CACHE = 1024;
     private static RenderPipeline masked(RenderPipeline original) {
+        RenderPipeline cached = PIPELINES.get(original);
+        if (cached != null) return cached;
         boolean separate = original == RenderPipelines.GLINT;
-        if (!separate && !original.getShaderDefines().flags().contains("GLINT")) return original;
+        if (!separate && !original.getShaderDefines().flags().contains("GLINT")) {
+            if (PIPELINES.size() < MAX_PIPELINE_CACHE) PIPELINES.put(original, original);
+            return original;
+        }
         Identifier fragment = original.getShaders().get(ShaderType.FRAGMENT);
-        if (fragment == null || !fragment.getNamespace().equals("minecraft")) return original;
+        if (fragment == null || !fragment.getNamespace().equals("minecraft")) {
+            if (PIPELINES.size() < MAX_PIPELINE_CACHE) PIPELINES.put(original, original);
+            return original;
+        }
         String path = fragment.getPath();
-        if (!(path.equals("core/item") || path.equals("core/entity") || separate)) return original;
-        return PIPELINES.computeIfAbsent(original, key -> new MaskedPipeline(key, separate));
+        if (!(path.equals("core/item") || path.equals("core/entity") || separate)) {
+            if (PIPELINES.size() < MAX_PIPELINE_CACHE) PIPELINES.put(original, original);
+            return original;
+        }
+        RenderPipeline created = new MaskedPipeline(original, separate);
+        PIPELINES.put(original, created);
+        return created;
     }
 
     private static final class MaskedPipeline extends RenderPipeline {

@@ -4,9 +4,9 @@ import com.aurora.client.adapter.NativeGame;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.health.MixinHealth;
+import com.aurora.client.render.ShaderPackState;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -36,9 +36,6 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.util.Arrays;
 
 /**
@@ -137,7 +134,9 @@ public final class EntityOcclusion {
     private static final long[] chestKeys = new long[CHEST_SLOTS];
     private static final int[] chestTags = new int[CHEST_SLOTS];
 
-    private static final MethodHandle SHADER_PACK = shaderPackProbe();
+    private static long appliedHealthGen = Long.MIN_VALUE;
+    private static boolean dirtyMixinApplied;
+    private static boolean leashMixinApplied;
 
     private static boolean enabled;
     private static boolean active;
@@ -286,7 +285,7 @@ public final class EntityOcclusion {
             bumpTerrainStamp();
             leashDirty = true;
         }
-        if (!mc.isSameThread() || !MixinHealth.applied("OcclusionDirtyMixin") || shaderPackInUse()) return;
+        if (!mc.isSameThread() || !dirtyMixinApplied() || ShaderPackState.irisPackInUse()) return;
         if (!mc.levelRenderer.hasRenderedAllSections()) {
             busyAt = time;
             bumpTerrainStamp();
@@ -323,7 +322,7 @@ public final class EntityOcclusion {
             cacheRenderDist = renderDist;
             cacheResetMs = time;
         }
-        if (!MixinHealth.applied("OcclusionLeashMixin")) leashDirty = true;
+        if (!leashMixinApplied()) leashDirty = true;
         tests = 0;
         touchedCount = 0;
         lastChunk = null;
@@ -579,28 +578,27 @@ public final class EntityOcclusion {
         return (int) Math.floor(value);
     }
 
-    // ---- shader packs ----
+    // ---- mixin health cache ----
 
-    /** A shader pack draws entities into shadow maps from the sun's view, where terrain hides different things. */
-    private static boolean shaderPackInUse() {
-        if (SHADER_PACK == null) return false;
-        try {
-            return (boolean) SHADER_PACK.invokeExact();
-        } catch (Throwable failure) {
-            return true;
+    private static boolean dirtyMixinApplied() {
+        long gen = MixinHealth.generation();
+        if (gen != appliedHealthGen) {
+            appliedHealthGen = gen;
+            dirtyMixinApplied = false;
+            leashMixinApplied = false;
         }
+        if (!dirtyMixinApplied && MixinHealth.applied("OcclusionDirtyMixin")) dirtyMixinApplied = true;
+        return dirtyMixinApplied;
     }
 
-    private static MethodHandle shaderPackProbe() {
-        if (!FabricLoader.getInstance().isModLoaded("iris")) return null;
-        try {
-            Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-            Object instance = api.getMethod("getInstance").invoke(null);
-            return MethodHandles.publicLookup()
-                    .findVirtual(api, "isShaderPackInUse", MethodType.methodType(boolean.class)).bindTo(instance);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            // Iris without the API it documents: assume a pack is on and skip nothing.
-            return MethodHandles.constant(boolean.class, true);
+    private static boolean leashMixinApplied() {
+        long gen = MixinHealth.generation();
+        if (gen != appliedHealthGen) {
+            appliedHealthGen = gen;
+            dirtyMixinApplied = false;
+            leashMixinApplied = false;
         }
+        if (!leashMixinApplied && MixinHealth.applied("OcclusionLeashMixin")) leashMixinApplied = true;
+        return leashMixinApplied;
     }
 }

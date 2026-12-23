@@ -20,9 +20,10 @@ import com.aurora.client.ui.util.TimedTransition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.aurora.client.adapter.NativePipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Stable preview scenery from Aurora's captures, independent of the active resource pack. */
@@ -129,20 +130,32 @@ final class InspectorPreview extends FeatureSetting {
 
     // Reuse the same antialiased silhouette as the frame, including partial edge pixels.
     // Geometry changes on resize, never on a scene switch, zoom or cross-fade.
-    private record Strip(int x, int y, int w, int h, int opacity) {}
-    private final ArrayList<Strip> strips = new ArrayList<>();
+    // Packed as 5 ints per strip (x, y, w, h, opacity) to avoid per-strip object allocations.
+    private int[] stripData = new int[256];
+    private int stripCount;
     private int clipWidth, clipHeight;
     private float clipRadius;
+    private int themeTextStyle = Integer.MIN_VALUE;
+    private Component themeCrosshairTitle, themeCrosshairSubtitle;
+
+    private void addStrip(int l, int t, int r, int b, int color) {
+        int base = stripCount * 5;
+        if (base + 5 > stripData.length) stripData = Arrays.copyOf(stripData, stripData.length * 2);
+        stripData[base] = l;
+        stripData[base + 1] = t;
+        stripData[base + 2] = r - l;
+        stripData[base + 3] = b - t;
+        stripData[base + 4] = color >>> 24;
+        stripCount++;
+    }
 
     private void updateClip(int width, int height, float radius) {
         if (width == clipWidth && height == clipHeight && radius == clipRadius) return;
         clipWidth = width;
         clipHeight = height;
         clipRadius = radius;
-        strips.clear();
-        ShapeRasterizer.drawRoundedRectAA((l, t, r, b, color) ->
-                strips.add(new Strip(l, t, r - l, b - t, color >>> 24)),
-                1, 0, 0, width, height, radius, -1);
+        stripCount = 0;
+        ShapeRasterizer.drawRoundedRectAA(this::addStrip, 1, 0, 0, width, height, radius, -1);
     }
 
     private void scenery(GuiGraphicsExtractor g, int x, int y, int w, int index, double zoom, int alpha) {
@@ -157,16 +170,18 @@ final class InspectorPreview extends FeatureSetting {
         int pw = Math.round(w * scale), ph = Math.round(height * scale);
         updateClip(pw, ph, PREVIEW_RADIUS * scale);
         float du = u * (float) UV / pw, dv = v * (float) UV / ph;
+        float baseU = (1152 - u) * .5f * UV, baseV = sourceY * UV;
+        int[] data = stripData;
         g.pose().pushMatrix();
         try {
             g.pose().scale(1f / scale, 1f / scale);
             g.pose().translate(Math.round(x * scale), Math.round(y * scale));
-            for (int i = 0; i < strips.size(); i++) {
-                Strip strip = strips.get(i);
-                int tint = ((alpha * strip.opacity + 127) / 255 << 24) | 0xffffff;
-                g.blit(NativePipelines.GUI_TEXTURED, SCENES[index], strip.x, strip.y,
-                        (1152 - u) * .5f * UV + strip.x * du, sourceY * UV + strip.y * dv,
-                        strip.w, strip.h, Math.round(strip.w * du), Math.round(strip.h * dv),
+            for (int i = 0, len = stripCount * 5; i < len; i += 5) {
+                int sx = data[i], sy = data[i + 1], sw = data[i + 2], sh = data[i + 3], op = data[i + 4];
+                int tint = ((alpha * op + 127) / 255 << 24) | 0xffffff;
+                g.blit(NativePipelines.GUI_TEXTURED, SCENES[index], sx, sy,
+                        baseU + sx * du, baseV + sy * dv,
+                        sw, sh, Math.round(sw * du), Math.round(sh * dv),
                         1152 * UV, 576 * UV, tint);
             }
         } finally {
@@ -222,13 +237,19 @@ final class InspectorPreview extends FeatureSetting {
             boolean detailed = height >= 82;
             int half = detailed ? 21 : 15;
             int center = Math.min(cy, y + height - 31 - half);
+            int sk = AuroraFontRenderer.styleKey();
+            if (themeTextStyle != sk || themeCrosshairTitle == null) {
+                themeTextStyle = sk;
+                themeCrosshairTitle = AuroraFontRenderer.role("Crosshair", AuroraFontRenderer.Role.HEADING);
+                themeCrosshairSubtitle = AuroraFontRenderer.caption("Shape, size and color");
+            }
             MaterialSurface.cached(g, cx - 98, center - half, 196, half * 2, 7,
                     MaterialSurface.color(ThemeToken.WINDOW_FILL), 0x44ffffff, 0, false);
             MaterialIconRenderer.drawIcon(g, font, FeatureIcons.get("crosshair"),
                     cx - 79, center, 16, MaterialSurface.inspectorInk());
-            g.text(font, AuroraFontRenderer.role("Crosshair", AuroraFontRenderer.Role.HEADING), cx - 62,
+            g.text(font, themeCrosshairTitle, cx - 62,
                     AuroraFontRenderer.roleTextY(font, center - (detailed ? 15 : 8), 16, AuroraFontRenderer.Role.HEADING), fg, false);
-            if (detailed) g.text(font, AuroraFontRenderer.caption("Shape, size and color"), cx - 62,
+            if (detailed) g.text(font, themeCrosshairSubtitle, cx - 62,
                     AuroraFontRenderer.captionTextY(font, center + 1, 14),
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             sample.renderOverlay(g, cx + 58, center - 7, 28, 14, -1, -1);

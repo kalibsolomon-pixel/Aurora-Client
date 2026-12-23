@@ -37,6 +37,7 @@ public final class BrowserTheme {
     private BrowserTheme() {}
 
     public static boolean applies(Screen screen) {
+        if (screen == null) return false;
         return AuroraConfig.get().customTitleScreen && (screen instanceof JoinMultiplayerScreen
                 || screen instanceof WarningScreen || NativeGame.restrictions(screen)
                 || screen instanceof SelectWorldScreen || screen instanceof DirectJoinServerScreen
@@ -131,6 +132,10 @@ public final class BrowserTheme {
     }
 
     public static void beginFrame(Screen screen) {
+        if (screen == null && scenes == null && backdrop == null) {
+            flatLabels = false;
+            return;
+        }
         flatLabels = applies(screen);
         if (scenes != null && !useAuroraScene(screen)) {
             scenes.dispose();

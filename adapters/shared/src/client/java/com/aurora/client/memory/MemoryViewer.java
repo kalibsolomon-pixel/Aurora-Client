@@ -5,7 +5,6 @@ import com.aurora.client.adapter.NativeGame;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.adapter.MemoryNative;
-import com.aurora.client.diagnostics.Timed;
 import com.aurora.client.mixin.memory.PlayerInfoUpdatePacketAccessor;
 import com.aurora.client.util.AuroraKey;
 import com.mojang.authlib.GameProfile;
@@ -16,7 +15,6 @@ import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.util.ReferenceCountUtil;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -145,8 +143,6 @@ public final class MemoryViewer {
     public static void register() {
         if (registered) return;
         registered = true;
-        ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(MemoryViewer::tick));
-        MemoryViewerHud.register();
         // The crosshair stays out of exports that record the interface.
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
                 net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
@@ -582,7 +578,7 @@ public final class MemoryViewer {
 
     // ---- Each tick ----
 
-    private static void tick(Minecraft mc) {
+    public static void tick(Minecraft mc) {
         Session s = session;
         if (s == null || s.listener == null) return;
         if (s.connection.getPacketListener() != s.listener) return;

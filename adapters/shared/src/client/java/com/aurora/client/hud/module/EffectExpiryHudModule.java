@@ -31,7 +31,8 @@ public class EffectExpiryHudModule extends HudModule {
     private static final int ICON_GAP = 5;
     private static final EffectAlertLayout EMPTY = EffectAlertLayout.fit(1, 50, 120, 22);
     private EffectAlertLayout layout = EMPTY;
-    private int measuredWidth, measuredHeight, measuredStyle;
+    private int measuredWidth, measuredHeight;
+    private long measuredStyle = Long.MIN_VALUE;
     private final HudTextCache textCache = new HudTextCache(8);
     private List<AlertHudState.EffectRow> lastRows = List.of();
     private String[] labels = new String[0];
@@ -81,14 +82,14 @@ public class EffectExpiryHudModule extends HudModule {
     private void measure(List<AlertHudState.EffectRow> rows) {
         int w = (int) (EffectAlertLayout.availableWidth(anchor, lastScreenW, offsetX) / scale);
         int h = (int) (EffectAlertLayout.availableHeight(anchor, lastScreenH, offsetY, topInset()) / scale);
-        int style = AuroraFontRenderer.styleKey();
+        long style = AuroraFontRenderer.metricsKey();
         if (lastRows == rows && measuredWidth == w && measuredHeight == h && measuredStyle == style) return;
         Font font = Minecraft.getInstance().font;
         measuredWidth = w;
         measuredHeight = h;
         measuredStyle = style;
         lastRows = rows;
-        labels = new String[rows.size()];
+        if (labels.length < rows.size()) labels = new String[rows.size()];
         int maxText = 50;
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.get(i);

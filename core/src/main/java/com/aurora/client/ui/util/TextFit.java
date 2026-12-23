@@ -129,26 +129,70 @@ public final class TextFit {
      * render thread), like every fitted-text cache in the mod.
      */
     public static final class Memo {
-        private record Key(String text, int maxW, int minLen, int style) {}
+        private static final class EntryKey {
+            String text;
+            int maxW;
+            int minLen;
+            int style;
+            int hash;
 
-        private final Map<Key, String> fitted;
+            EntryKey() {}
+
+            EntryKey(String text, int maxW, int minLen, int style, int hash) {
+                this.text = text;
+                this.maxW = maxW;
+                this.minLen = minLen;
+                this.style = style;
+                this.hash = hash;
+            }
+
+            void set(String text, int maxW, int minLen, int style) {
+                this.text = text;
+                this.maxW = maxW;
+                this.minLen = minLen;
+                this.style = style;
+                int h = text == null ? 0 : text.hashCode();
+                h = 31 * h + maxW;
+                h = 31 * h + minLen;
+                h = 31 * h + style;
+                this.hash = h;
+            }
+
+            @Override public int hashCode() { return hash; }
+
+            @Override public boolean equals(Object o) {
+                if (this == o) return true;
+                if (!(o instanceof EntryKey other)) return false;
+                return hash == other.hash && maxW == other.maxW && minLen == other.minLen
+                        && style == other.style && java.util.Objects.equals(text, other.text);
+            }
+        }
+
+        private final Map<EntryKey, String> fitted;
+        /** Reusable lookup probe so cache hits allocate nothing (render-thread only, matching class contract). */
+        private final EntryKey probe = new EntryKey();
 
         public Memo(int capacity) {
             fitted = new LinkedHashMap<>(16, 0.75f, true) {
-                @Override protected boolean removeEldestEntry(Map.Entry<Key, String> eldest) {
+                @Override protected boolean removeEldestEntry(Map.Entry<EntryKey, String> eldest) {
                     return size() > capacity;
                 }
             };
         }
 
-        /** {@link #ellipsize} through the memo; {@code maxW <= 0} skips the key allocation entirely. */
+        /** {@link #ellipsize} through the memo; {@code maxW <= 0} and cache hits allocate nothing. */
         public String fit(String text, int maxW, int minLen, int style, ToIntFunction<String> width) {
             if (maxW <= 0) return "";
-            Key key = new Key(text, maxW, minLen, style);
-            String cached = fitted.get(key);
-            if (cached != null) return cached;
+            probe.set(text, maxW, minLen, style);
+            String cached = fitted.get(probe);
+            if (cached != null) {
+                probe.text = null;
+                return cached;
+            }
+            int hash = probe.hash;
+            probe.text = null;
             String result = ellipsize(text, maxW, minLen, width);
-            fitted.put(key, result);
+            fitted.put(new EntryKey(text, maxW, minLen, style, hash), result);
             return result;
         }
 

@@ -26,12 +26,23 @@ public final class VanillaKeyCombos {
     public static KeyMapping capturing;
     public static final KeyCombo.Capture CAPTURE = new KeyCombo.Capture();
 
+    /** Monotonic counter bumped whenever any KeyMapping's bound key or combo modifiers change. */
+    private static int mappingVersion;
+    public static void noteMappingChanged() { mappingVersion++; }
+    public static int mappingVersion() { return mappingVersion; }
+
     public static int modifiers(KeyMapping mapping) {
         return mapping instanceof KeyComboHolder holder ? holder.aurora$modifiers() : 0;
     }
 
     public static void setModifiers(KeyMapping mapping, int modifiers) {
-        if (mapping instanceof KeyComboHolder holder) holder.aurora$setModifiers(modifiers & KeyCombo.MODIFIER_MASK);
+        if (mapping instanceof KeyComboHolder holder) {
+            int masked = modifiers & KeyCombo.MODIFIER_MASK;
+            if (holder.aurora$modifiers() != masked) {
+                holder.aurora$setModifiers(masked);
+                mappingVersion++;
+            }
+        }
     }
 
     /** The mapping's keyboard key as a stored code, or -1 (unbound, or a mouse button). */
@@ -40,7 +51,7 @@ public final class VanillaKeyCombos {
     }
 
     public static int storedKey(InputConstants.Key key) {
-        if (key == null || key.equals(InputConstants.UNKNOWN)) return KeyCombo.UNBOUND;
+        if (key == null || key == InputConstants.UNKNOWN || key.equals(InputConstants.UNKNOWN)) return KeyCombo.UNBOUND;
         if (key.getType() != com.aurora.client.adapter.NativeKeyboard.type()) return KeyCombo.UNBOUND;
         return com.aurora.client.adapter.NativeKeyboard.toStored(key.getValue());
     }
@@ -103,6 +114,7 @@ public final class VanillaKeyCombos {
             Integer mods = saved == null ? null : saved.get(mapping.getName());
             setModifiers(mapping, mods == null ? 0 : mods);
         }
+        mappingVersion++;
     }
 
     /** Writes Minecraft's mappings' modifiers back to the config; saves only when something changed. */
@@ -142,9 +154,12 @@ public final class VanillaKeyCombos {
      * a hold: only a tap toggles, so reaching for a combo can't flip it.
      */
     public static void endTick() {
-        for (KeyMapping mapping : TAPPED) mapping.setDown(false);
-        TAPPED.clear();
+        if (!TAPPED.isEmpty()) {
+            for (int i = 0, n = TAPPED.size(); i < n; i++) TAPPED.get(i).setDown(false);
+            TAPPED.clear();
+        }
         KeyCombo.Deferral.endTick();
+        if (!KeyCombo.Deferral.anyActive()) return;
         int promoted = KeyCombo.Deferral.promoteDue(System.currentTimeMillis());
         Minecraft mc = Minecraft.getInstance();
         if (promoted == 0 || mc == null || mc.options == null || com.aurora.client.adapter.NativeUi.screen(mc) != null) return;

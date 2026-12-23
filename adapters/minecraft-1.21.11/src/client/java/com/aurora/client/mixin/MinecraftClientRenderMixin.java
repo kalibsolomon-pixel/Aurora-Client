@@ -27,7 +27,9 @@ public abstract class MinecraftClientRenderMixin {
     @Inject(method = "runTick", at = @At("HEAD"))
     private void aurora$beginGlassFrame(boolean advanceGameTime, CallbackInfo ci) {
         // The staged overlay pools recycle at the frame boundary, not per overlay draw.
-        com.aurora.client.diagnostics.Timed.glass(com.aurora.client.hud.WorldGeometryBuffers::frameEnd);
+        if (com.aurora.client.hud.WorldGeometryBuffers.hasFrameEndWork()) {
+            com.aurora.client.diagnostics.Timed.glass(com.aurora.client.hud.WorldGeometryBuffers::frameEnd);
+        }
         com.aurora.client.render.ShaderPackState.beginFrame();
         com.aurora.client.ui.render.blur.BlurPanelRenderer.beginFrame();
         com.aurora.client.ui.component.GlassSurface.beginFrame();

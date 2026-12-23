@@ -149,6 +149,8 @@ public final class MaterialIconRenderer {
     private static final java.util.ArrayList<Raster> RELEASE_WAIT_2 = new java.util.ArrayList<>();
     private static int rasterizedThisFrame;
     private static long lastFrameNs;
+    /** True while rasterizations or deferred texture releases need frame-boundary housekeeping. */
+    private static volatile boolean pendingWork;
 
     /** One rasterized icon: either a shelf-packed region in a shared atlas or a standalone texture. */
     private record Raster(Identifier id, int u, int v, int width, int height, int texW, int texH, AtlasPage page, DynamicTexture standalone) {}
@@ -192,10 +194,12 @@ public final class MaterialIconRenderer {
      * rasters evicted during the previous frame and resets the budget.
      */
     public static void beginFrame() {
+        if (!pendingWork) return;
         synchronized (LOCK) {
             releasePendingLocked();
             rasterizedThisFrame = 0;
             lastFrameNs = System.nanoTime();
+            pendingWork = !PENDING_RELEASE.isEmpty() || !RELEASE_WAIT_1.isEmpty() || !RELEASE_WAIT_2.isEmpty();
         }
     }
 
@@ -214,10 +218,11 @@ public final class MaterialIconRenderer {
             // Without the frame hook (its mixin failed), fall back to a
             // clock: a frame cannot be older than this, and a long queue is
             // drained here rather than growing without bound.
-            if (System.nanoTime() - lastFrameNs > 250_000_000L) {
+            if (pendingWork && System.nanoTime() - lastFrameNs > 250_000_000L) {
                 rasterizedThisFrame = 0;
                 lastFrameNs = System.nanoTime();
                 if (PENDING_RELEASE.size() > MAX_RASTERS) releasePendingLocked();
+                pendingWork = !PENDING_RELEASE.isEmpty() || !RELEASE_WAIT_1.isEmpty() || !RELEASE_WAIT_2.isEmpty();
             }
             long key = key(icon.codePointAt(0), emPx, cachedGuiScale);
             r = RASTERS.get(key);
@@ -231,8 +236,10 @@ public final class MaterialIconRenderer {
                     drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
                     return true;
                 }
+                if (rasterizedThisFrame == 0 && !pendingWork) lastFrameNs = System.nanoTime();
                 r = rasterizeLocked(icon.codePointAt(0), emPx, cachedGuiScale);
                 rasterizedThisFrame++;
+                pendingWork = true;
                 if (r == null) {
                     drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
                     return true;

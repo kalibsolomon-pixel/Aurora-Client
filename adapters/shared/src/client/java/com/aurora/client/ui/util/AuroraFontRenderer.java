@@ -255,6 +255,7 @@ public class AuroraFontRenderer {
      */
     public static void beginTextFrame() {
         windowScopeDepth = 0;
+        FontHook.claimRenderThread();
     }
 
     /**
@@ -362,6 +363,15 @@ public class AuroraFontRenderer {
         return styleKey(AuroraConfig.get(), compactUi()) * 2 + (getActiveStyle() != null ? 1 : 0);
     }
 
+    /**
+     * Combined font-metrics invalidation key: folds {@link #styleKey()} together with
+     * {@link FontHook#layoutGeneration()} so cached text widths and layouts re-measure
+     * after resource-pack/font reloads as well as text-option changes.
+     */
+    public static long metricsKey() {
+        return ((long) styleKey() << 32) | (FontHook.layoutGeneration() & 0xFFFFFFFFL);
+    }
+
     private static int styleKey(AuroraConfig cfg, boolean compact) {
         return styleKey(cfg, compact, useSdf(cfg));
     }
@@ -372,15 +382,15 @@ public class AuroraFontRenderer {
 
     private static int styleKey(AuroraConfig cfg, boolean compact, boolean sdf) {
         int key = cfg.activeFont == null ? 0 : cfg.activeFont.ordinal() + 1;
-        key = key * 8 + (cfg.textWeight == null ? 1 : cfg.textWeight.ordinal());
-        key = key * 4 + (cfg.textCase == null ? 0 : cfg.textCase.ordinal());
-        key = key * 4 + (cfg.textRendererMode == null ? 0 : cfg.textRendererMode.ordinal());
-        key = key * 2 + (cfg.textItalic ? 1 : 0);
-        key = key * 2 + (cfg.textUnderline ? 1 : 0);
-        key = key * 16 + AuroraFontQuality.rasterScale(); // a re-raster changes advances
-        key = key * 4 + (cfg.textSize == null ? 0 : cfg.textSize.ordinal());
-        key = key * 2 + (compact ? 1 : 0);
-        return key * 2 + (sdf ? 1 : 0);
+        key = (key << 3) | (cfg.textWeight == null ? 1 : cfg.textWeight.ordinal());
+        key = (key << 2) | (cfg.textCase == null ? 0 : cfg.textCase.ordinal());
+        key = (key << 2) | (cfg.textRendererMode == null ? 0 : cfg.textRendererMode.ordinal());
+        key = (key << 1) | (cfg.textItalic ? 1 : 0);
+        key = (key << 1) | (cfg.textUnderline ? 1 : 0);
+        key = (key << 4) | (AuroraFontQuality.rasterScale() & 15); // a re-raster changes advances
+        key = (key << 2) | (cfg.textSize == null ? 0 : cfg.textSize.ordinal());
+        key = (key << 1) | (compact ? 1 : 0);
+        return (key << 1) | (sdf ? 1 : 0);
     }
 
     /** The provider-id stem of a bundled family, or null for the vanilla font. */
@@ -414,7 +424,7 @@ public class AuroraFontRenderer {
         };
     }
 
-    private static AuroraConfig.TextCase activeCase() {
+    static AuroraConfig.TextCase activeCase() {
         AuroraConfig.TextCase c = AuroraConfig.get().textCase;
         return c == null ? AuroraConfig.TextCase.NORMAL : c;
     }
@@ -478,12 +488,17 @@ public class AuroraFontRenderer {
      * and FeatureHealth reports the degradation on Text &amp; Fonts.
      */
     private static boolean isAuroraSurface() {
-        Minecraft mc = Minecraft.getInstance();
-        net.minecraft.client.gui.screens.Screen open = mc == null ? null
-                : com.aurora.client.adapter.NativeUi.screen(mc);
+        if (drawingHud) return false;
+        boolean hookFailed = com.aurora.client.health.MixinHealth.failed(SCREEN_SCOPE_MIXIN);
+        boolean auroraScreen = false;
+        if (hookFailed) {
+            Minecraft mc = Minecraft.getInstance();
+            net.minecraft.client.gui.screens.Screen open = mc == null ? null
+                    : com.aurora.client.adapter.NativeUi.screen(mc);
+            auroraScreen = open != null && isAuroraWindow(open);
+        }
         return TextScope.auroraOnly(drawingHud, windowScopeDepth > 0,
-                com.aurora.client.health.MixinHealth.failed(SCREEN_SCOPE_MIXIN),
-                open != null && isAuroraWindow(open));
+                hookFailed, auroraScreen);
     }
 
     /**
@@ -701,6 +716,8 @@ public class AuroraFontRenderer {
      */
     private static final com.aurora.client.ui.util.TextFit.Memo ELLIPSIS_FIT =
             new com.aurora.client.ui.util.TextFit.Memo(1024);
+    private static Font cachedEllipsizeFont;
+    private static java.util.function.ToIntFunction<String> cachedEllipsizeMeasure;
 
     /**
      * Ellipsis-truncates {@code s} to {@code maxW} pixels: drops trailing
@@ -717,7 +734,12 @@ public class AuroraFontRenderer {
      * three-dot idiom some rows use — that spelling stays theirs.
      */
     public static String ellipsize(Font font, String s, int maxW, int minLen) {
-        return ELLIPSIS_FIT.fit(s, maxW, minLen, styleKey(), font::width);
+        java.util.function.ToIntFunction<String> measure = cachedEllipsizeMeasure;
+        if (font != cachedEllipsizeFont || measure == null) {
+            cachedEllipsizeFont = font;
+            measure = cachedEllipsizeMeasure = font::width;
+        }
+        return ELLIPSIS_FIT.fit(s, maxW, minLen, styleKey() * 31 + (int) FontHook.layoutGeneration(), measure);
     }
 
     /**
@@ -779,11 +801,23 @@ public class AuroraFontRenderer {
     private static final TextFit.Memo ROLE_FIT = new TextFit.Memo(1024);
 
     private static final int ROLE_COUNT = Role.values().length;
+    private static Font cachedRoleFont;
+    @SuppressWarnings("unchecked")
+    private static final java.util.function.ToIntFunction<String>[] cachedRoleMeasures =
+            new java.util.function.ToIntFunction[ROLE_COUNT];
 
     /** Fit role text using the same font, weight and case which will actually be drawn. */
     public static String ellipsizeRole(Font font, String text, int width, Role role) {
-        return ROLE_FIT.fit(text, width, 0, styleKey() * ROLE_COUNT + role.ordinal(),
-                value -> font.width(role(value, role)));
+        if (font != cachedRoleFont) {
+            cachedRoleFont = font;
+            java.util.Arrays.fill(cachedRoleMeasures, null);
+        }
+        int ord = role.ordinal();
+        java.util.function.ToIntFunction<String> measure = cachedRoleMeasures[ord];
+        if (measure == null) {
+            measure = cachedRoleMeasures[ord] = value -> font.width(role(value, role));
+        }
+        return ROLE_FIT.fit(text, width, 0, (styleKey() * 31 + (int) FontHook.layoutGeneration()) * ROLE_COUNT + ord, measure);
     }
 
     /** {@code text} as a caption: supporting text one size step below body (§4.1). */

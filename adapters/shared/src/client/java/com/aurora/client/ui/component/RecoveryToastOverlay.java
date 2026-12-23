@@ -1,19 +1,15 @@
 package com.aurora.client.ui.component;
 
-import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.ConfigRecoveryNotices;
-import com.aurora.client.diagnostics.Timed;
 import com.aurora.client.memory.MemoryExport;
 import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.AuroraTheme;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
 
 /**
  * Renders queued {@link ConfigRecoveryNotices}, then {@link MemoryNotices}, using
@@ -22,7 +18,7 @@ import net.minecraft.resources.Identifier;
  * <p>Hooked into both {@link ScreenEvents#afterExtract} (so boot-time recovery
  * notices appear on {@code AuroraTitleScreen} or vanilla {@code TitleScreen},
  * and runtime profile-switch notices appear on {@code ProfileManagerScreen})
- * and a {@link Timed#hud} HUD layer (for in-game hotkey or per-server profile
+ * and AuroraClient's coalesced HUD layer (for in-game hotkey or per-server profile
  * switches and quick-play launches that skip the title screen). When no notice
  * is queued or active, both hooks return immediately with zero allocations and
  * zero submitted fills.
@@ -45,22 +41,22 @@ public final class RecoveryToastOverlay {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
                 com.aurora.client.adapter.NativeGui.afterExtract(screen, (s, graphics, mouseX, mouseY, tickDelta) ->
                         renderOnScreen(client, graphics)));
+    }
 
-        HudElementRegistry.addLast(
-                Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "recovery_toast"),
-                Timed.hud((graphics, tickCounter) -> {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc == null || NativeUi.screen(mc) != null) return;
-                    if (!hasPendingOrActive()) return;
-                    AuroraFontRenderer.setDrawingHud(true);
-                    try {
-                        renderActive(mc, graphics,
-                                mc.getWindow().getGuiScaledWidth(),
-                                mc.getWindow().getGuiScaledHeight());
-                    } finally {
-                        AuroraFontRenderer.setDrawingHud(false);
-                    }
-                }));
+    /** Called from AuroraClient's coalesced HUD layer; fast-exits before touching Minecraft when idle. */
+    public static void renderHud(GuiGraphicsExtractor graphics) {
+        if (!registered || !hasPendingOrActive()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || NativeUi.screen(mc) != null) return;
+        boolean wasDrawingHud = AuroraFontRenderer.isDrawingHud();
+        AuroraFontRenderer.setDrawingHud(true);
+        try {
+            renderActive(mc, graphics,
+                    mc.getWindow().getGuiScaledWidth(),
+                    mc.getWindow().getGuiScaledHeight());
+        } finally {
+            AuroraFontRenderer.setDrawingHud(wasDrawingHud);
+        }
     }
 
     private static boolean hasPendingOrActive() {

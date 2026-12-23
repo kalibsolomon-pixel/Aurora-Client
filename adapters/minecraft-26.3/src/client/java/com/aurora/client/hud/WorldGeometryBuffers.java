@@ -95,6 +95,11 @@ public final class WorldGeometryBuffers implements AutoCloseable {
      * drew with and moves on to the next. An instance with nothing staged is left alone, so its
      * recycled buffers are not destroyed as spares.
      */
+    public static boolean hasFrameEndWork() {
+        WorldGeometryBuffers self = instance;
+        return self != null && self.drew;
+    }
+
     public static void frameEnd() {
         WorldGeometryBuffers self = instance;
         if (self == null || !self.drew) return;

@@ -40,16 +40,37 @@ public class WaypointFeature implements Feature {
     public static WaypointFeature get() { return instance; }
 
     private boolean wasAlive = true;
-    private BlockPos lastLivingPos = null;
+    private boolean hasLastLiving;
+    private int lastLivingX, lastLivingY, lastLivingZ;
     private String   lastLivingDim = "minecraft:overworld";
+    private Object lastDimKey;
+    private String lastDimStr = "minecraft:overworld";
     private String lastScope;
     private Object lastLevel;
     private List<Waypoint> nearby = List.of();
     private List<Waypoint> normalizedList;
     private long revision;
     private int visibilityFingerprint;
+    private long lastQueryRevision = -1L;
+    private List<Waypoint> lastQuerySource;
+    private int lastQuerySourceSize = -1;
+    private String lastQueryDim;
+    private String lastQueryNav;
+    private double lastQueryX = Double.NaN, lastQueryZ = Double.NaN;
+    private int lastQueryMaxDist = -1, lastQueryMaxVis = -1;
     public long revision() { return revision; }
     public List<Waypoint> nearbyWaypoints() { return nearby; }
+
+    private String dimensionString(Minecraft client) {
+        Object dim = client.level.dimension();
+        if (dim == lastDimKey) return lastDimStr;
+        lastDimKey = dim;
+        lastDimStr = client.level.dimension().identifier().toString();
+        return lastDimStr;
+    }
+
+    private net.minecraft.client.KeyMapping dropMapping, managerMapping;
+    private boolean mappingsResolved;
 
     @Override public String id() { return ID; }
 
@@ -60,32 +81,43 @@ public class WaypointFeature implements Feature {
     public void onTick(Minecraft client) {
         if (client == null) return;
         AuroraConfig cfg = AuroraConfig.get();
-        int fingerprint = 31 * (31 * cfg.waypointMaxVisible + cfg.waypointMaxDistance)
-                + (cfg.waypointHiddenGroups == null ? 0 : cfg.waypointHiddenGroups.hashCode());
+        int hiddenHash = (cfg.waypointHiddenGroups == null || cfg.waypointHiddenGroups.isEmpty())
+                ? 0 : cfg.waypointHiddenGroups.hashCode();
+        int fingerprint = 31 * (31 * cfg.waypointMaxVisible + cfg.waypointMaxDistance) + hiddenHash;
         if (fingerprint != visibilityFingerprint) { visibilityFingerprint = fingerprint; revision++; }
+
+        if (!mappingsResolved) {
+            dropMapping = AuroraKeybinds.mapping("key.aurora.waypoint_drop");
+            managerMapping = AuroraKeybinds.mapping("key.aurora.waypoint_manager");
+            mappingsResolved = dropMapping != null && managerMapping != null;
+        }
 
         // Manual drop keybind — always live, independent of master enable
         // toggle so users can bind it once and never worry about the tile
         // being off.
-        if (AuroraKeybinds.consumePress("key.aurora.waypoint_drop") && com.aurora.client.adapter.NativeUi.screen(client) == null) {
+        if (AuroraKeybinds.consumePress(dropMapping) && com.aurora.client.adapter.NativeUi.screen(client) == null) {
             dropAtPlayer("Waypoint", 0xFFFFAA00, false);
         }
 
         // Manager-open keybind. Only fires when no other screen is
         // currently open so it can't steal focus from chat / inventory.
-        if (AuroraKeybinds.consumePress("key.aurora.waypoint_manager") && com.aurora.client.adapter.NativeUi.screen(client) == null && client.player != null) {
+        if (AuroraKeybinds.consumePress(managerMapping) && com.aurora.client.adapter.NativeUi.screen(client) == null && client.player != null) {
             com.aurora.client.adapter.NativeUi.setScreen(client, new com.aurora.client.screen.WaypointManagerScreen(null));
         }
 
         LocalPlayer p = client.player;
         String scope = scopeKey();
         if (!java.util.Objects.equals(scope, lastScope) || lastLevel != client.level) {
-            wasAlive = true; lastLivingPos = null; lastScope = scope;
+            wasAlive = true; hasLastLiving = false; lastScope = scope;
             lastLevel = client.level;
             normalizedList = null; revision++;
+            lastQueryRevision = -1L;
         }
-        if (p == null || client.level == null || scope == null) { wasAlive = true; lastLivingPos = null; nearby = List.of(); return; }
+        if (p == null || client.level == null || scope == null) {
+            wasAlive = true; hasLastLiving = false; nearby = List.of(); lastQueryRevision = -1L; return;
+        }
 
+        String dim = dimensionString(client);
         boolean aliveNow = !p.isDeadOrDying();
 
         if (aliveNow) {
@@ -94,10 +126,12 @@ public class WaypointFeature implements Feature {
             // Store the block the player is standing on top of (Y-1) so
             // death-respawn waypoints mark the floor rather than the
             // empty tile that holds the player's feet.
-            lastLivingPos = p.blockPosition().below();
-            lastLivingDim = client.level == null
-                    ? "minecraft:overworld"
-                    : client.level.dimension().identifier().toString();
+            BlockPos bp = p.blockPosition();
+            lastLivingX = bp.getX();
+            lastLivingY = bp.getY() - 1;
+            lastLivingZ = bp.getZ();
+            hasLastLiving = true;
+            lastLivingDim = dim;
         }
 
         // Falling edge — just died this tick.
@@ -107,10 +141,38 @@ public class WaypointFeature implements Feature {
 
         wasAlive = aliveNow;
 
-        nearby = WaypointQuery.select(currentWorldWaypoints(),
-                client.level.dimension().identifier().toString(), cfg.waypointHiddenGroups,
-                navigationId(), p.getX(), p.getZ(),
-                MapTransform.bounded(cfg.waypointMaxDistance, 16, 30_000_000), cfg.waypointMaxVisible);
+        if (!cfg.waypointsEnabled && !(cfg.minimapEnabled && cfg.minimapShowWaypoints)) {
+            if (!nearby.isEmpty()) nearby = List.of();
+            lastQueryRevision = -1L;
+            return;
+        }
+
+        List<Waypoint> source = currentWorldWaypoints();
+        if (source.isEmpty()) {
+            if (!nearby.isEmpty()) nearby = List.of();
+            lastQueryRevision = -1L;
+            return;
+        }
+        String navId = navigationId();
+        int maxDist = MapTransform.bounded(cfg.waypointMaxDistance, 16, 30_000_000);
+        int maxVis = cfg.waypointMaxVisible;
+        double px = p.getX(), pz = p.getZ();
+        if (lastQueryRevision == revision && lastQuerySource == source && lastQuerySourceSize == source.size()
+                && lastQueryDim == dim && java.util.Objects.equals(lastQueryNav, navId)
+                && lastQueryX == px && lastQueryZ == pz
+                && lastQueryMaxDist == maxDist && lastQueryMaxVis == maxVis) {
+            return;
+        }
+        nearby = WaypointQuery.select(source, dim, cfg.waypointHiddenGroups, navId, px, pz, maxDist, maxVis);
+        lastQueryRevision = revision;
+        lastQuerySource = source;
+        lastQuerySourceSize = source.size();
+        lastQueryDim = dim;
+        lastQueryNav = navId;
+        lastQueryX = px;
+        lastQueryZ = pz;
+        lastQueryMaxDist = maxDist;
+        lastQueryMaxVis = maxVis;
     }
 
     // ===== Public API used by the manager screen / keybind =====
@@ -221,11 +283,11 @@ public class WaypointFeature implements Feature {
 
     private void dropDeathWaypoint(AuroraConfig cfg) {
         String scope = scopeKey();
-        if (lastLivingPos == null || scope == null) return;
+        if (!hasLastLiving || scope == null) return;
         String dim = lastLivingDim != null ? lastLivingDim : "minecraft:overworld";
         String label = "Death @ " + LocalTime.now().format(HHMM);
-        WaypointStore.recordDeath(cfg, scope, new Waypoint(label, lastLivingPos.getX(), lastLivingPos.getY(),
-                lastLivingPos.getZ(), dim, cfg.deathWaypointColor));
+        WaypointStore.recordDeath(cfg, scope, new Waypoint(label, lastLivingX, lastLivingY,
+                lastLivingZ, dim, cfg.deathWaypointColor));
         touch();
     }
 }

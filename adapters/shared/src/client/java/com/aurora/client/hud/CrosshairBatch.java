@@ -14,6 +14,15 @@ final class CrosshairBatch {
     private final ScreenRectangle bounds;
     private final int maxCoverage;
 
+    // Single-slot immutable Element cache: steady-state gameplay frames reuse the exact same Element (0 B/frame).
+    private float lastM00, lastM01, lastM10, lastM11, lastM20, lastM21;
+    private float lastOffsetX, lastOffsetY, lastZoom;
+    private double lastScale = Double.NaN;
+    private int lastColor;
+    private boolean lastInvert;
+    private ScreenRectangle lastScissor;
+    private Element lastElement;
+
     CrosshairBatch(List<CrosshairRaster.Run> runs) {
         spans = new int[runs.size() * 5];
         int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
@@ -37,14 +46,38 @@ final class CrosshairBatch {
     }
 
     void draw(GuiGraphicsExtractor ctx, double scale, int color, boolean invert) {
-        if ((color >>> 24) * maxCoverage < 128) return;
-        // The caller pops the GUI pose before Minecraft consumes this element.
-        var pose = new Matrix3x2f(ctx.pose()).scale((float) (1.0 / scale));
+        drawAt(ctx, 0f, 0f, 1f, scale, color, invert);
+    }
+
+    /** Submits with an inline (offsetX, offsetY, zoom) transform so callers skip pose push/pop on cache hits. */
+    void drawAt(GuiGraphicsExtractor ctx, float offsetX, float offsetY, float zoom,
+                double scale, int color, boolean invert) {
+        if ((color >>> 24) * maxCoverage < 128 || bounds == null) return;
+        var src = ctx.pose();
+        float m00 = src.m00(), m01 = src.m01(), m10 = src.m10(), m11 = src.m11(), m20 = src.m20(), m21 = src.m21();
         var scissor = ctx.scissorStack.peek();
+        Element cached = lastElement;
+        if (cached != null && lastScale == scale && lastColor == color && lastInvert == invert
+                && lastOffsetX == offsetX && lastOffsetY == offsetY && lastZoom == zoom
+                && lastM00 == m00 && lastM01 == m01 && lastM10 == m10 && lastM11 == m11
+                && lastM20 == m20 && lastM21 == m21 && java.util.Objects.equals(lastScissor, scissor)) {
+            ctx.guiRenderState.addGuiElement(cached);
+            return;
+        }
+        // The caller pops the GUI pose before Minecraft consumes this element.
+        var pose = new Matrix3x2f(src);
+        if (offsetX != 0f || offsetY != 0f) pose.translate(offsetX, offsetY);
+        float s = (float) (zoom / scale);
+        if (s != 1f) pose.scale(s, s);
         var visible = bounds.transformMaxBounds(pose);
         if (scissor != null) visible = scissor.intersection(visible);
         if (visible != null) {
-            ctx.guiRenderState.addGuiElement(new Element(this, pose, color, invert, scissor, visible));
+            Element element = new Element(this, pose, color, invert, scissor, visible);
+            lastM00 = m00; lastM01 = m01; lastM10 = m10; lastM11 = m11; lastM20 = m20; lastM21 = m21;
+            lastOffsetX = offsetX; lastOffsetY = offsetY; lastZoom = zoom;
+            lastScale = scale; lastColor = color; lastInvert = invert; lastScissor = scissor;
+            lastElement = element;
+            ctx.guiRenderState.addGuiElement(element);
         }
     }
 

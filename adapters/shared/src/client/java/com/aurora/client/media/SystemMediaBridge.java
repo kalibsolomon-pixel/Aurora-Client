@@ -174,8 +174,10 @@ public final class SystemMediaBridge {
         if (!windowsOverride) return;
         controlsActive = controlsEnabled;
         if (!controlsEnabled) {
-            hudPollingActive = false;
-            clearTrackUiState();
+            if (hudPollingActive || STATE.get().active() || COVER.get() != null) {
+                hudPollingActive = false;
+                clearTrackUiState();
+            }
             if (winProcess != null) {
                 shutdownHelperAsync(false);
             }

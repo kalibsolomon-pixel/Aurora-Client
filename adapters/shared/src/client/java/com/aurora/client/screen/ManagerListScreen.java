@@ -127,7 +127,7 @@ public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implemen
      * List scrolling (R2 Part C): τ = 60 ms easing, wheel step 30, and the
      * draggable hover-responsive thumb both manager screens adopted together.
      */
-    protected final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    protected final SmoothScroll scroll = new SmoothScroll(20.0).boundedMotion().rubberBand();
     private final WindowMotion windowMotion = new WindowMotion();
     private final ListMotion listMotion = new ListMotion();
     private final float[] reflowScratch = new float[2];

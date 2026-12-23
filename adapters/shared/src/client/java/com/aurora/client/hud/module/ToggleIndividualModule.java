@@ -40,7 +40,7 @@ public class ToggleIndividualModule extends HudModule {
     private final int defaultOffsetY;
 
     private Font measuredFont;
-    private int measuredStyleKey = Integer.MIN_VALUE;
+    private long measuredStyleKey = Long.MIN_VALUE;
     private int cachedLabelW;
     private int onW;
     private int offW;
@@ -70,7 +70,7 @@ public class ToggleIndividualModule extends HudModule {
 
     @Override
     public String displayName() {
-        return (kind == Kind.SPRINT ? "Sprint" : "Sneak") + " Toggle";
+        return kind == Kind.SPRINT ? "Sprint Toggle" : "Sneak Toggle";
     }
 
     /**
@@ -99,7 +99,7 @@ public class ToggleIndividualModule extends HudModule {
     @Override protected int backgroundColor() { return AuroraConfig.get().sprintHudBgColor; }
 
     private void ensureLabelWidth(Font tr) {
-        int sk = AuroraFontRenderer.styleKey();
+        long sk = AuroraFontRenderer.metricsKey();
         if (tr == measuredFont && sk == measuredStyleKey) return;
         measuredFont = tr;
         measuredStyleKey = sk;

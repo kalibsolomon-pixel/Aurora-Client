@@ -8,7 +8,6 @@ import com.aurora.client.config.InfoHud;
 import com.aurora.client.config.InfoHud.Row;
 import com.aurora.client.diagnostics.HardwareMonitor;
 import com.aurora.client.hud.HudAnchor;
-import com.aurora.client.util.CachedValue;
 import com.aurora.client.util.WorldScope;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -30,11 +29,49 @@ import java.util.List;
 public class InfoModule extends HudModule {
     public static final String ID = "info";
 
-    // Refresh dynamic strings ~10 times per second instead of every frame.
-    private final CachedValue<List<String>> linesCache = new CachedValue<>(100L, this::computeLines);
+    // Refresh dynamic strings ~10 times per second into reusable buffers (zero steady-state allocs).
+    private static final long REFRESH_MS = 100L;
+    private long nextRefreshMs = Long.MIN_VALUE;
+    private final ArrayList<String> linesBuf = new ArrayList<>(12);
+    private final InfoHud.Lines sampleBuf = new InfoHud.Lines(null);
+    private final StringBuilder rowSb = new StringBuilder(48);
+    private int linesVersion;
+
+    // Per-row primitive dirty caches so unchanged rows allocate 0 bytes across 10 Hz refreshes.
+    private boolean lastCompact;
+    private int lastFps = Integer.MIN_VALUE;
+    private String fpsLine;
+    private int lastTenths = Integer.MIN_VALUE;
+    private String frameLine;
+    private String lastCpuRaw;
+    private String cpuLine;
+    private String lastGpuRaw;
+    private String gpuLine;
+    private long lastMemPct = Long.MIN_VALUE, lastMemUsedMb = Long.MIN_VALUE, lastMemMaxMb = Long.MIN_VALUE;
+    private String memLine;
+    private int lastX = Integer.MIN_VALUE, lastY = Integer.MIN_VALUE, lastZ = Integer.MIN_VALUE;
+    private String xyzLine;
+    private int lastYawInt = Integer.MIN_VALUE;
+    private Direction lastDir;
+    private String facingLine;
+    private int lastLocalX = Integer.MIN_VALUE, lastLocalZ = Integer.MIN_VALUE;
+    private String localLine;
+    private int lastChunkX = Integer.MIN_VALUE, lastChunkZ = Integer.MIN_VALUE;
+    private String chunkLine;
+    private int lastHeightY = Integer.MIN_VALUE, lastSea = Integer.MIN_VALUE;
+    private String heightLine;
+    private Holder<Biome> lastBiome;
+    private String biomeLine;
+    private Identifier lastDim;
+    private String dimLine;
+    private int lastSky = Integer.MIN_VALUE, lastBlock = Integer.MIN_VALUE;
+    private String lightLine;
+    private long lastPlayedSec = Long.MIN_VALUE;
+    private String playedLine;
 
     private static final int XYZ = 1, CHUNK_LOCAL = 2, CHUNK = 4, RELATIVE_Y = 8;
-    private int coordinateRows;
+    private int coordinateRows = Integer.MIN_VALUE;
+    private int lastOrderHash = Integer.MIN_VALUE;
 
     public enum Panel { MAIN, PERFORMANCE, POSITION, WORLD }
     private int graphIndex = -1;
@@ -118,111 +155,244 @@ public class InfoModule extends HudModule {
                 | (cfg.infoShowYRelSea ? RELATIVE_Y : 0);
     }
 
+    private void clearRowCaches() {
+        fpsLine = frameLine = cpuLine = gpuLine = memLine = xyzLine = facingLine = null;
+        localLine = chunkLine = heightLine = biomeLine = dimLine = lightLine = playedLine = null;
+        lastFps = lastTenths = lastX = lastY = lastZ = lastYawInt = Integer.MIN_VALUE;
+        lastLocalX = lastLocalZ = lastChunkX = lastChunkZ = lastHeightY = lastSea = Integer.MIN_VALUE;
+        lastSky = lastBlock = Integer.MIN_VALUE;
+        lastMemPct = lastMemUsedMb = lastMemMaxMb = lastPlayedSec = Long.MIN_VALUE;
+        lastCpuRaw = lastGpuRaw = null;
+        lastDir = null;
+        lastBiome = null;
+        lastDim = null;
+    }
+
     private List<String> lines() {
-        // A privacy or location switch must take effect before the next measurement or draw.
+        // A privacy, layout, compact, or order switch must take effect before the next measurement or draw.
         var cfg = AuroraConfig.get();
         int visible = position(cfg) ? visibleCoordinates(cfg, com.aurora.client.util.StreamerMode.hideCoords()) : 0;
         if (performance(cfg)) visible |= 16;
         if (graph(cfg)) visible |= 128;
         if (world(cfg)) visible |= 32;
         if (position(cfg)) visible |= 64;
-        if (coordinateRows != visible) {
+        if (cfg.infoCompact) visible |= 256;
+        int orderHash = (cfg.infoPerformanceOrder * 31 + cfg.infoPositionOrder) * 31 + cfg.infoWorldOrder;
+        long now = System.currentTimeMillis();
+        if (coordinateRows != visible || lastOrderHash != orderHash || now >= nextRefreshMs) {
             coordinateRows = visible;
-            linesCache.invalidate();
+            lastOrderHash = orderHash;
+            nextRefreshMs = now + REFRESH_MS;
+            computeLines(cfg);
         }
-        return linesCache.get();
+        return linesBuf;
     }
 
-    private List<String> computeLines() {
+    private void computeLines(AuroraConfig cfg) {
         Minecraft client = Minecraft.getInstance();
-        if (client == null) return List.of();
-        AuroraConfig cfg = AuroraConfig.get();
+        linesBuf.clear();
+        if (client == null) {
+            graphIndex = -1;
+            linesVersion++;
+            return;
+        }
+        boolean compact = cfg.infoCompact;
+        if (compact != lastCompact) {
+            lastCompact = compact;
+            clearRowCaches();
+        }
         LocalPlayer player = client.player;
         ClientLevel level = client.level;
 
-        List<String> lines = new ArrayList<>(8);
-        var sample = new InfoHud.Lines(cfg);
-        if (performance(cfg) && cfg.showFps) sample.add(Row.FPS, "FPS: " + client.getFps());
-
-        if (performance(cfg) && cfg.infoShowFrameTime) {
-            int fps = client.getFps();
-            int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
-            sample.add(Row.FRAME, "Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
+        sampleBuf.reset(cfg);
+        boolean perf = performance(cfg);
+        int fps = perf && (cfg.showFps || cfg.infoShowFrameTime) ? client.getFps() : 0;
+        if (perf && cfg.showFps) {
+            if (fpsLine == null || fps != lastFps) {
+                lastFps = fps;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "FPS " : "FPS: ").append(fps);
+                fpsLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.FPS, fpsLine);
         }
-        if (graph(cfg)) sample.add(Row.GRAPH, "Frame time");
-        if (performance(cfg) && cfg.infoShowCpu) sample.add(Row.CPU, "CPU: " + HardwareMonitor.cpu());
-        if (performance(cfg) && cfg.infoShowGpu) sample.add(Row.GPU, "GPU frame: " + HardwareMonitor.gpu());
-        if (performance(cfg) && cfg.infoShowMemory) {
+
+        if (perf && cfg.infoShowFrameTime) {
+            int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
+            if (frameLine == null || tenths != lastTenths) {
+                lastTenths = tenths;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Frame " : "Frame: ").append(tenths / 10).append('.').append(tenths % 10).append(" ms");
+                frameLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.FRAME, frameLine);
+        }
+        if (graph(cfg)) sampleBuf.addRaw(Row.GRAPH, compact ? "FT" : "Frame time");
+        if (perf && cfg.infoShowCpu) {
+            String raw = HardwareMonitor.cpu();
+            if (cpuLine == null || (raw != lastCpuRaw && (raw == null || !raw.equals(lastCpuRaw)))) {
+                lastCpuRaw = raw;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "CPU " : "CPU: ").append(raw);
+                cpuLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.CPU, cpuLine);
+        }
+        if (perf && cfg.infoShowGpu) {
+            String raw = HardwareMonitor.gpu();
+            if (gpuLine == null || (raw != lastGpuRaw && (raw == null || !raw.equals(lastGpuRaw)))) {
+                lastGpuRaw = raw;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "GPU " : "GPU frame: ").append(raw);
+                gpuLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.GPU, gpuLine);
+        }
+        if (perf && cfg.infoShowMemory) {
             Runtime rt = Runtime.getRuntime();
             long max = rt.maxMemory();
             long used = rt.totalMemory() - rt.freeMemory();
             long pct = max > 0 ? used * 100L / max : 0L;
-            sample.add(Row.MEMORY, "Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
+            long usedMb = used >> 20;
+            long maxMb = max >> 20;
+            if (memLine == null || pct != lastMemPct || usedMb != lastMemUsedMb || maxMb != lastMemMaxMb) {
+                lastMemPct = pct;
+                lastMemUsedMb = usedMb;
+                lastMemMaxMb = maxMb;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "RAM " : "Mem: ").append(pct).append("% (").append(usedMb).append('/').append(maxMb).append(" MB)");
+                memLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.MEMORY, memLine);
         }
-        sample.flush(lines);
+        sampleBuf.flush(linesBuf);
         if ((coordinateRows & XYZ) != 0 && player != null) {
             BlockPos p = player.blockPosition();
-            sample.add(Row.XYZ, "XYZ: " + p.getX() + " / " + p.getY() + " / " + p.getZ());
+            int px = p.getX(), py = p.getY(), pz = p.getZ();
+            if (xyzLine == null || px != lastX || py != lastY || pz != lastZ) {
+                lastX = px; lastY = py; lastZ = pz;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "XYZ " : "XYZ: ").append(px).append(" / ").append(py).append(" / ").append(pz);
+                xyzLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.XYZ, xyzLine);
         }
 
         // Survival QoL rows — every line guarded on the toggle AND on
         // having a live player + level, so the module never NPEs while
         // the player is on the title screen / mid-dimension-change.
         if (position(cfg) && cfg.infoShowFacing && player != null) {
-            sample.add(Row.FACING, formatFacing(player.getYRot(), player.getDirection()));
+            int yawInt = normalizeYawInt(player.getYRot());
+            Direction dir = player.getDirection();
+            if (facingLine == null || yawInt != lastYawInt || dir != lastDir) {
+                lastYawInt = yawInt;
+                lastDir = dir;
+                facingLine = buildFacing(rowSb, compact, yawInt, dir);
+            }
+            sampleBuf.addRaw(Row.FACING, facingLine);
         }
         if ((coordinateRows & CHUNK_LOCAL) != 0 && player != null) {
             BlockPos p = player.blockPosition();
             // Mojang's chunk-local arithmetic: bottom 4 bits of world coord.
             // Works for both positive and negative world coords because it's
             // a bitmask, not a modulo.
-            sample.add(Row.LOCAL, "In-chunk: " + (p.getX() & 15) + ", " + (p.getZ() & 15));
+            int lx = p.getX() & 15, lz = p.getZ() & 15;
+            if (localLine == null || lx != lastLocalX || lz != lastLocalZ) {
+                lastLocalX = lx; lastLocalZ = lz;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Local " : "In-chunk: ").append(lx).append(", ").append(lz);
+                localLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.LOCAL, localLine);
         }
         if ((coordinateRows & CHUNK) != 0 && player != null) {
             ChunkPos cp = player.chunkPosition();
-            sample.add(Row.CHUNK, "Chunk: " + NativeGame.chunkX(cp) + ", " + NativeGame.chunkZ(cp));
+            int cx = NativeGame.chunkX(cp), cz = NativeGame.chunkZ(cp);
+            if (chunkLine == null || cx != lastChunkX || cz != lastChunkZ) {
+                lastChunkX = cx; lastChunkZ = cz;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Ch " : "Chunk: ").append(cx).append(", ").append(cz);
+                chunkLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.CHUNK, chunkLine);
         }
         if ((coordinateRows & RELATIVE_Y) != 0 && player != null && level != null) {
             int y = player.blockPosition().getY();
             int sea = level.getSeaLevel();
-            int delta = y - sea;
-            String sign = delta >= 0 ? "+" : "";
-            sample.add(Row.HEIGHT, "Y: " + y + " (" + sign + delta + ")");
+            if (heightLine == null || y != lastHeightY || sea != lastSea) {
+                lastHeightY = y; lastSea = sea;
+                int delta = y - sea;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Y " : "Y: ").append(y).append(" (");
+                if (delta >= 0) rowSb.append('+');
+                rowSb.append(delta).append(')');
+                heightLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.HEIGHT, heightLine);
         }
-        sample.flush(lines);
-        if (world(cfg) && cfg.infoShowBiome && player != null && level != null) {
+        sampleBuf.flush(linesBuf);
+        boolean w = world(cfg);
+        if (w && cfg.infoShowBiome && player != null && level != null) {
             Holder<Biome> biome = level.getBiome(player.blockPosition());
-            String name = biome.unwrapKey()
-                    .map(k -> shortId(k.identifier()))
-                    .orElse("?");
-            sample.add(Row.BIOME, "Biome: " + name);
+            if (biomeLine == null || biome != lastBiome) {
+                lastBiome = biome;
+                var keyOpt = biome.unwrapKey();
+                String name = keyOpt.isPresent() ? shortId(keyOpt.get().identifier()) : "?";
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Bio " : "Biome: ").append(name);
+                biomeLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.BIOME, biomeLine);
         }
-        if (world(cfg) && cfg.infoShowDimension && level != null) {
-            sample.add(Row.DIMENSION, "Dim: " + shortId(level.dimension().identifier()));
+        if (w && cfg.infoShowDimension && level != null) {
+            Identifier dimId = level.dimension().identifier();
+            if (dimLine == null || dimId != lastDim) {
+                lastDim = dimId;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Dim " : "Dim: ").append(shortId(dimId));
+                dimLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.DIMENSION, dimLine);
         }
-        if (world(cfg) && cfg.infoShowLightAtFeet && player != null && level != null) {
+        if (w && cfg.infoShowLightAtFeet && player != null && level != null) {
             BlockPos p = player.blockPosition();
             int sky   = level.getBrightness(LightLayer.SKY,   p);
             int block = level.getBrightness(LightLayer.BLOCK, p);
-            int max   = Math.max(sky, block);
-            sample.add(Row.LIGHT, "Light: " + max + " (sky " + sky + " / block " + block + ")");
+            if (lightLine == null || sky != lastSky || block != lastBlock) {
+                lastSky = sky; lastBlock = block;
+                int max = Math.max(sky, block);
+                rowSb.setLength(0);
+                rowSb.append(compact ? "L " : "Light: ").append(max).append(" (sky ").append(sky).append(" / block ").append(block).append(')');
+                lightLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.LIGHT, lightLine);
         }
 
         // Performance & input telemetry.
-        if (world(cfg) && cfg.infoShowPlaytime) {
+        if (w && cfg.infoShowPlaytime) {
             long ms;
             if (cfg.infoPlaytimePerWorld) {
                 String scope = WorldScope.current();
-                ms = "none".equals(scope) ? 0L : cfg.playtimePerWorld.getOrDefault(scope, 0L);
+                ms = "none".equals(scope) ? 0L
+                        : cfg.playtimePerWorld.getOrDefault(scope, 0L)
+                                + com.aurora.client.feature.impl.PlaytimeFeature.pendingMsFor(scope);
             } else {
                 ms = cfg.playtimeTotalMs;
             }
-            sample.add(Row.PLAYED, "Played: " + formatDuration(ms));
+            long sec = ms <= 0L ? 0L : ms / 1000L;
+            if (playedLine == null || sec != lastPlayedSec) {
+                lastPlayedSec = sec;
+                rowSb.setLength(0);
+                rowSb.append(compact ? "Play " : "Played: ");
+                appendDuration(rowSb, sec);
+                playedLine = rowSb.toString();
+            }
+            sampleBuf.addRaw(Row.PLAYED, playedLine);
         }
 
-        sample.flush(lines);
-        graphIndex = sample.graphIndex;
-        return lines;
+        sampleBuf.flush(linesBuf);
+        graphIndex = sampleBuf.graphIndex;
+        linesVersion++;
     }
 
     /**
@@ -231,16 +401,15 @@ public class InfoModule extends HudModule {
      * {@code <1d → "2h 5m"}, otherwise {@code "3d 2h"}.
      * Always exactly two tiers so the column width stays bounded.
      */
-    private static String formatDuration(long ms) {
-        if (ms < 0L) ms = 0L;
-        long s = ms / 1000L;
+    private static void appendDuration(StringBuilder sb, long s) {
+        if (s < 0L) s = 0L;
         long m = s / 60L; s %= 60L;
         long h = m / 60L; m %= 60L;
         long d = h / 24L; h %= 24L;
-        if (d > 0) return d + "d " + h + "h";
-        if (h > 0) return h + "h " + m + "m";
-        if (m > 0) return m + "m " + s + "s";
-        return s + "s";
+        if (d > 0) sb.append(d).append("d ").append(h).append('h');
+        else if (h > 0) sb.append(h).append("h ").append(m).append('m');
+        else if (m > 0) sb.append(m).append("m ").append(s).append('s');
+        else sb.append(s).append('s');
     }
 
     /**
@@ -248,18 +417,24 @@ public class InfoModule extends HudModule {
      * sign cleanly indicates left/right of due south (the vanilla zero
      * heading), which lines up with the F3 readout players are used to.
      */
-    private static String formatFacing(float yawDeg, Direction facing) {
+    private static int normalizeYawInt(float yawDeg) {
         float y = yawDeg % 360f;
         if (y > 180f) y -= 360f;
         else if (y < -180f) y += 360f;
-        String cardinal = switch (facing) {
-            case NORTH -> "N";
-            case SOUTH -> "S";
-            case EAST  -> "E";
-            case WEST  -> "W";
-            default    -> "?"; // UP/DOWN never returned by getDirection() for a player
+        return Math.round(y);
+    }
+
+    private static String buildFacing(StringBuilder sb, boolean compact, int yawInt, Direction facing) {
+        char cardinal = switch (facing) {
+            case NORTH -> 'N';
+            case SOUTH -> 'S';
+            case EAST  -> 'E';
+            case WEST  -> 'W';
+            default    -> '?'; // UP/DOWN never returned by getDirection() for a player
         };
-        return "Facing: " + cardinal + " (" + Math.round(y) + "\u00B0)";
+        sb.setLength(0);
+        sb.append(compact ? "Dir " : "Facing: ").append(cardinal).append(" (").append(yawInt).append("\u00B0)");
+        return sb.toString();
     }
 
     /** "minecraft:plains" → "plains"; foreign namespaces keep the prefix so it's still unambiguous. */
@@ -300,9 +475,10 @@ public class InfoModule extends HudModule {
         return active(cfg) && (performance(cfg) || position(cfg) || world(cfg));
     }
 
-    private List<String> widthLinesRef;
+    private int widthLinesVersion = -1;
+    private boolean widthGraph;
     private Font widthFontRef;
-    private int widthStyleKey = Integer.MIN_VALUE;
+    private long widthStyleKey = Long.MIN_VALUE;
     private int cachedMaxWidth = 80;
 
     @Override
@@ -311,8 +487,9 @@ public class InfoModule extends HudModule {
         if (client == null || client.font == null) return 80;
         Font tr = client.font;
         List<String> lines = lines();
-        int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
-        if (lines == widthLinesRef && tr == widthFontRef && sk == widthStyleKey) {
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
+        boolean hasGraph = graph(AuroraConfig.get());
+        if (linesVersion == widthLinesVersion && hasGraph == widthGraph && tr == widthFontRef && sk == widthStyleKey) {
             return cachedMaxWidth;
         }
         int max = 0;
@@ -320,8 +497,9 @@ public class InfoModule extends HudModule {
             int w = tr.width(lines.get(i));
             if (w > max) max = w;
         }
-        cachedMaxWidth = Math.max(max, graph(AuroraConfig.get()) ? 60 : 40);
-        widthLinesRef = lines;
+        cachedMaxWidth = Math.max(max, hasGraph ? 60 : 40);
+        widthLinesVersion = linesVersion;
+        widthGraph = hasGraph;
         widthFontRef = tr;
         widthStyleKey = sk;
         return cachedMaxWidth;
@@ -349,12 +527,21 @@ public class InfoModule extends HudModule {
             int bottom = y + (graphIndex + 1) * lh + 20;
             var target = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
             int goal = 1_000_000 / target.fps(cfg.perfCustomFps);
+            int runStart = -1, runH = 0, runColor = 0;
             for (int i = 0; i < 60; i++) {
                 int us = HardwareMonitor.graphMicros(i);
-                if (us == 0) continue;
-                int height = Math.clamp(Math.round(us * 8f / goal), 1, 20);
-                ctx.fill(x + i, bottom - height, x + i + 1, bottom,
-                        us >= 50000 ? 0xffff6666 : us > goal ? 0xffffbe54 : color);
+                int barH = us == 0 ? 0 : Math.clamp(Math.round(us * 8f / goal), 1, 20);
+                int barColor = us >= 50000 ? 0xffff6666 : us > goal ? 0xffffbe54 : color;
+                if (barH == runH && (barH == 0 || barColor == runColor)) continue;
+                if (runStart >= 0 && runH > 0) {
+                    ctx.fill(x + runStart, bottom - runH, x + i, bottom, runColor);
+                }
+                runStart = barH > 0 ? i : -1;
+                runH = barH;
+                runColor = barColor;
+            }
+            if (runStart >= 0 && runH > 0) {
+                ctx.fill(x + runStart, bottom - runH, x + 60, bottom, runColor);
             }
         }
         for (int i = 0; i < lines.size(); i++) {

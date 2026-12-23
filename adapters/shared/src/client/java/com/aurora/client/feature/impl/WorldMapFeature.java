@@ -15,7 +15,8 @@ import net.minecraft.client.Minecraft;
  */
 public class WorldMapFeature implements Feature {
     public static final String ID = "world_map";
-
+    private net.minecraft.client.KeyMapping openMapping;
+    private boolean openMappingResolved;
 
     @Override public String id() { return ID; }
 
@@ -27,10 +28,14 @@ public class WorldMapFeature implements Feature {
     @Override
     public void onTick(Minecraft client) {
         AuroraConfig cfg = AuroraConfig.get();
+        if (!openMappingResolved) {
+            openMapping = AuroraKeybinds.mapping("key.aurora.world_map");
+            openMappingResolved = openMapping != null;
+        }
 
         // Open-map keybind — only in-game with no other screen open, and
         // only when the module card is enabled.
-        if (AuroraKeybinds.consumePress("key.aurora.world_map")
+        if (AuroraKeybinds.consumePress(openMapping)
                 && cfg.worldMapEnabled
                 && com.aurora.client.adapter.NativeUi.screen(client) == null
                 && client.player != null

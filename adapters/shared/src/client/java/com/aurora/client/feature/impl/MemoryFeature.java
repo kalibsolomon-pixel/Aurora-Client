@@ -9,7 +9,6 @@ import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.memory.MemoryRecorder;
 import com.aurora.client.memory.MemoryRecording;
-import com.aurora.client.memory.MemoryRecordingHud;
 import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.util.AuroraKeybinds;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -36,7 +35,6 @@ public class MemoryFeature implements Feature {
             MemoryViewer.onDisconnect();
         });
         MemoryViewer.register();
-        MemoryRecordingHud.register();
         com.aurora.client.memory.MemoryPanelScreen.register();
         MemoryRecording.recoverUnfinished();
     }

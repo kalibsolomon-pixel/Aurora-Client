@@ -34,6 +34,7 @@ public final class FontHook {
     }
 
     private static final class State {
+        final Thread owner = Thread.currentThread();
         int measuring;
         final Layout[] labels = new Layout[512];
         boolean skipNextSequenceSwap;
@@ -41,11 +42,41 @@ public final class FontHook {
     }
 
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
+    private static volatile State fastState;
+
+    private static State state() {
+        State st = fastState;
+        if (st != null && st.owner == Thread.currentThread()) return st;
+        st = STATE.get();
+        if (fastState == null) fastState = st;
+        return st;
+    }
+
+    /** Pins the single-read fast path to the render thread at frame start. */
+    static void claimRenderThread() {
+        State st = fastState;
+        if (st == null || st.owner != Thread.currentThread()) {
+            fastState = STATE.get();
+        }
+    }
 
     // Cache only source layout, never positioned vertices, texture handles or mutable caller components.
     // Each thread has a fixed number of slots. Changing case, raster scale or font replaces the style.
     private static volatile long generation;
     public static void invalidateLayouts() { generation++; }
+    public static long layoutGeneration() { return generation; }
+    public static boolean canCachePreparedText() { return layoutHookHealthy(); }
+
+    /** Generation-cached health of SdfFontManagerMixin (one volatile word, matching SdfTextSupport). */
+    private static volatile long layoutHookHealth = -1;
+
+    private static boolean layoutHookHealthy() {
+        long gen = MixinHealth.generation(), cached = layoutHookHealth;
+        if (cached >= 0 && cached >>> 1 == gen) return (cached & 1) != 0;
+        boolean ok = !MixinHealth.stoodDown("SdfFontManagerMixin") && !MixinHealth.failed("SdfFontManagerMixin");
+        layoutHookHealth = (gen << 1) | (ok ? 1 : 0);
+        return ok;
+    }
 
     private static final class Layout {
         final Font font;
@@ -69,8 +100,7 @@ public final class FontHook {
 
     private static Layout lookup(State state, Font font, Style style, String text) {
         // Without the font manager lifecycle hook we cannot guarantee invalidation on reload.
-        if (text.length() > 192 || !AuroraConfig.get().perfTextLayoutCache
-                || MixinHealth.stoodDown("SdfFontManagerMixin") || MixinHealth.failed("SdfFontManagerMixin")) return null;
+        if (text.length() > 192 || !AuroraConfig.get().perfTextLayoutCache || !layoutHookHealthy()) return null;
         int hash = text.hashCode();
         int slot = (hash ^ (hash >>> 16)) & (state.labels.length - 1);
         Layout hit = state.labels[slot];
@@ -80,7 +110,7 @@ public final class FontHook {
     }
 
     public static boolean sequenceHasCustomFont(FormattedCharSequence sequence) {
-        CustomFontCheck check = STATE.get().customFontCheck;
+        CustomFontCheck check = state().customFontCheck;
         check.found = false;
         sequence.accept(check);
         return check.found;
@@ -116,7 +146,7 @@ public final class FontHook {
                                                       int color, boolean dropShadow, int light) {
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null || text == null) return null;
-        State st = STATE.get();
+        State st = state();
         Layout layout = lookup(st, self, style, text);
         FormattedCharSequence seq;
         if (layout != null) seq = layout.sequence;
@@ -136,7 +166,7 @@ public final class FontHook {
 
     public static FormattedCharSequence modifySequence(FormattedCharSequence sequence) {
         if (sequence == null) return null;
-        State st = STATE.get();
+        State st = state();
         if (st.skipNextSequenceSwap) return sequence;
         if (AuroraFontRenderer.isCustomFontSequence(sequence)) return sequence;
         Style style = AuroraFontRenderer.getActiveStyle();
@@ -147,7 +177,7 @@ public final class FontHook {
 
     public static int widthString(Font self, String text) {
         if (text == null || text.isEmpty()) return -1;
-        State st = STATE.get();
+        State st = state();
         if (st.measuring > 0) return -1;
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null) return -1;
@@ -177,7 +207,7 @@ public final class FontHook {
 
     public static int widthCharSequence(Font self, FormattedCharSequence text) {
         if (text == null) return -1;
-        State st = STATE.get();
+        State st = state();
         if (st.measuring > 0) return -1;
         if (AuroraFontRenderer.isCustomFontSequence(text)) return -1;
         Style style = AuroraFontRenderer.getActiveStyle();
@@ -188,7 +218,7 @@ public final class FontHook {
 
     public static int widthFormatted(Font self, FormattedText text) {
         if (text == null || text == FormattedText.EMPTY) return -1;
-        State st = STATE.get();
+        State st = state();
         if (st.measuring > 0) return -1;
         if (AuroraFontRenderer.isCustomFontText(text)) return -1;
         if (text instanceof Component c && c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return -1;
@@ -199,7 +229,7 @@ public final class FontHook {
 
     public static List<FormattedCharSequence> split(Font self, FormattedText text, int maxWidth) {
         if (text == null) return null;
-        State st = STATE.get();
+        State st = state();
         if (st.measuring > 0) return null;
         if (AuroraFontRenderer.isCustomFontText(text)) return null;
         if (text instanceof Component c && c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return null;
@@ -211,7 +241,7 @@ public final class FontHook {
 
     public static int wordWrapHeight(Font self, FormattedText text, int maxWidth) {
         if (text == null) return -1;
-        State st = STATE.get();
+        State st = state();
         if (st.measuring > 0) return -1;
         if (AuroraFontRenderer.isCustomFontText(text)) return -1;
         if (text instanceof Component c && c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return -1;
@@ -235,7 +265,7 @@ public final class FontHook {
             return tail ? text.substring(text.length() - n) : text.substring(0, n);
         }
         // Fallback for rare Unicode case-mapping length changes.
-        State st = STATE.get();
+        State st = state();
         st.measuring++;
         try {
             if (self.width(AuroraFontRenderer.styledLiteral(text, style)) <= maxWidth) return text;

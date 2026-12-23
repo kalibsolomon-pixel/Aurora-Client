@@ -12,6 +12,8 @@ import org.lwjgl.glfw.GLFW;
 /** Minecraft 26.1 bindings. No native type crosses into the core. */
 public final class NativePorts {
     private NativePorts() {}
+    /** No-op on GLFW lines (SDL3 keyboard-state pointer caching applies on 26.3+). */
+    public static void refreshInput() {}
     public static void install() {
         FrameClock.install(() -> GLFW.glfwGetTime());
         AuroraKey.install(new InputPort() {

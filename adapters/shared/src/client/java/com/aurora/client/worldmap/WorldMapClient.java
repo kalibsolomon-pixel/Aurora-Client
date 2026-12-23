@@ -77,13 +77,14 @@ public final class WorldMapClient {
     public static void tick(Minecraft mc) {
         WorldMapClient wm = instance;
         if (wm == null) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        boolean needed = cfg.worldMapEnabled || (cfg.minimapEnabled && cfg.minimapShowTerrain);
+        if (!needed && wm.live == null && wm.retiring.isEmpty() && wm.globalResults.isEmpty()) return;
         wm.requestsRemaining = LOADS_PER_TICK;
         wm.uploadsRemaining = 2;
         Runnable global;
         while ((global = wm.globalResults.poll()) != null) global.run();
         wm.drainRetiring();
-        AuroraConfig cfg = AuroraConfig.get();
-        boolean needed = cfg.worldMapEnabled || (cfg.minimapEnabled && cfg.minimapShowTerrain);
         if (!needed || mc.level == null || mc.player == null) {
             wm.leave();
             return;

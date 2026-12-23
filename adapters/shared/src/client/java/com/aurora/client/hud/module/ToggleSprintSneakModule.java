@@ -48,9 +48,9 @@ public class ToggleSprintSneakModule extends HudModule {
     private static final String BRACKET_SNEAK  = "[Sneak]";
     private static final String SEPARATOR      = " ";
 
-    // Font-measured label widths keyed by (Font, AuroraFontRenderer.styleKey()).
+    // Font-measured label widths keyed by (Font, AuroraFontRenderer.metricsKey()).
     private Font measuredFont;
-    private int measuredStyleKey = Integer.MIN_VALUE;
+    private long measuredStyleKey = Long.MIN_VALUE;
     private int sprintLabelW;
     private int sneakLabelW;
     private int onW;
@@ -63,7 +63,7 @@ public class ToggleSprintSneakModule extends HudModule {
     private AuroraConfig.ToggleSprintDisplayMode cachedWidthMode;
     private boolean cachedWidthSprint;
     private boolean cachedWidthSneak;
-    private int cachedWidthStyleKey = Integer.MIN_VALUE;
+    private long cachedWidthStyleKey = Long.MIN_VALUE;
     private Font cachedWidthFont;
     private int cachedWidthValue = 80;
 
@@ -99,7 +99,7 @@ public class ToggleSprintSneakModule extends HudModule {
     }
 
     private void ensureLabelWidths(Font tr) {
-        int sk = AuroraFontRenderer.styleKey();
+        long sk = AuroraFontRenderer.metricsKey();
         if (tr == measuredFont && sk == measuredStyleKey) return;
         measuredFont = tr;
         measuredStyleKey = sk;
@@ -117,7 +117,7 @@ public class ToggleSprintSneakModule extends HudModule {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 80;
         Font tr = client.font;
-        int sk = AuroraFontRenderer.styleKey();
+        long sk = AuroraFontRenderer.metricsKey();
         AuroraConfig.ToggleSprintDisplayMode mode = AuroraConfig.get().toggleSprintSneakDisplayMode;
         boolean sprint = ToggleSprintFeature.isSprintToggled();
         boolean sneak = ToggleSprintFeature.isSneakToggled();

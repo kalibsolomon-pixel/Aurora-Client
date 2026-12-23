@@ -3,6 +3,7 @@ package com.aurora.client.ui.component;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.ui.util.NativeShapeRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.SwitchGeometry;
 import com.aurora.client.ui.util.UiLayerCache;
@@ -346,13 +347,33 @@ public final class MaterialSurface {
         int off = AuroraAnim.lerpArgb(KNOB_FACE, color(ThemeToken.MATERIAL_PANEL), .28f);
         int knob = disabled ? color(ThemeToken.ON_BACKGROUND_MUTED) : AuroraAnim.lerpArgb(off, inspectorThumb(), on);
 
+        int originX = Math.round((x + w * .5f) * scale - width * .5f);
+        int originY = Math.round((y + h * .5f) * scale - height * .5f);
+        int rim = edge == face ? 0 : Math.max(1, Math.round(scale * .6f));
+
+        // GPU SDF fast path: zero NativeImage / DynamicTexture allocations for switch capsules.
+        if (!RenderUtil.isCapturing()) {
+            float inv = 1f / scale;
+            float ox = originX * inv, oy = originY * inv;
+            float outerR = (height * .5f) * inv;
+            boolean ok = rim == 0 || NativeShapeRenderer.draw(g, scale, ox, oy, width * inv, height * inv, outerR, 0f, edge | 0xff000000, false);
+            if (ok) {
+                float innerW = (width - 2 * rim) * inv, innerH = (height - 2 * rim) * inv;
+                ok = NativeShapeRenderer.draw(g, scale, ox + rim * inv, oy + rim * inv, innerW, innerH, innerH * .5f, 0f, face | 0xff000000, false);
+                if (ok) {
+                    float d = diameter * inv;
+                    if (NativeShapeRenderer.draw(g, scale, ox + (gap + travel) * inv, oy + gap * inv, d, d, d * .5f, 0f, knob | 0xff000000, false)) {
+                        return;
+                    }
+                }
+            }
+        }
+
         g.pose().pushMatrix();
         try {
             g.pose().scale(1f / scale, 1f / scale);
             // Snap the center after sizing so odd rows and half-pixel heights stay aligned.
-            g.pose().translate(Math.round((x + w * .5f) * scale - width * .5f),
-                    Math.round((y + h * .5f) * scale - height * .5f));
-            int rim = edge == face ? 0 : Math.max(1, Math.round(scale * .6f));
+            g.pose().translate(originX, originY);
             if (rim > 0) capsule(g, 0, 0, width, height, edge);
             capsule(g, rim, rim, width - 2 * rim, height - 2 * rim, face);
             capsule(g, gap + travel, gap, diameter, diameter, knob);
@@ -372,10 +393,40 @@ public final class MaterialSurface {
         int split = left + gripWidth / 2;
         int well = disabled ? color(ThemeToken.MATERIAL_PANEL) | 0xff000000 : inspectorTrack();
         if (disabled) fill = AuroraAnim.lerpArgb(well, fill | 0xff000000, (fill >>> 24) / 255f);
+        int originX = Math.round(x * scale);
+        int originY = Math.round((y + h * .5f) * scale - height * .5f);
+
+        // GPU SDF fast path: draws the split track and grip capsule with zero off-screen mask textures.
+        if (!RenderUtil.isCapturing()) {
+            float inv = 1f / scale;
+            float ox = originX * inv, oy = originY * inv;
+            float lw = width * inv, lh = height * inv, lr = lh * .5f;
+            float gw = gripWidth * inv, gh = (height + 2 * overhang) * inv;
+            float gx = ox + left * inv, gy = oy - overhang * inv;
+            int fillOpaque = fill | 0xff000000;
+            int splitLogical = Math.round(ox + split * inv);
+            int topClip = (int) Math.floor(oy) - 2, botClip = (int) Math.ceil(oy + lh) + 2;
+            int leftClip = (int) Math.floor(ox) - 2, rightClip = (int) Math.ceil(ox + lw) + 2;
+            boolean ok = true;
+            if (split > 0 && splitLogical > leftClip) {
+                g.enableScissor(leftClip, topClip, splitLogical, botClip);
+                ok = NativeShapeRenderer.draw(g, scale, ox, oy, lw, lh, lr, 0f, fillOpaque, false);
+                g.disableScissor();
+            }
+            if (ok && split < width && rightClip > splitLogical) {
+                g.enableScissor(splitLogical, topClip, rightClip, botClip);
+                ok = NativeShapeRenderer.draw(g, scale, ox, oy, lw, lh, lr, 0f, well | 0xff000000, false);
+                g.disableScissor();
+            }
+            if (ok && NativeShapeRenderer.draw(g, scale, gx, gy, gw, gh, Math.min(gw, gh) * .5f, 0f, grip | 0xff000000, false)) {
+                return;
+            }
+        }
+
         g.pose().pushMatrix();
         try {
             g.pose().scale(1f / scale, 1f / scale);
-            g.pose().translate(Math.round(x * scale), Math.round((y + h * .5f) * scale - height * .5f));
+            g.pose().translate(originX, originY);
             var mask = capsuleMask(width, height);
             mask.blitSlice(g, 0, split, fill);
             mask.blitSlice(g, split, width, well);
@@ -539,6 +590,36 @@ public final class MaterialSurface {
     private static void cached(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                int fill,int border,int kind,boolean shadow,float opacity,Light light) {
         float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        if (light == Light.FLAT && !shadow && kind != 2 && kind != 102 && !RenderUtil.isCapturing()
+                && (opacity >= 1f || fill == 0 || border == 0)) {
+            int effFill = opacity < 1f && fill != 0 ? AuroraAnim.scaleAlpha(fill, opacity) : fill;
+            int effBorder = opacity < 1f && border != 0 ? AuroraAnim.scaleAlpha(border, opacity) : border;
+            if (radius <= 0f) {
+                int x0 = Math.round(x * scale), y0 = Math.round(y * scale);
+                int x1 = x0 + Math.max(1, Math.round(w * scale)), y1 = y0 + Math.max(1, Math.round(h * scale));
+                int t = Math.max(1, Math.round(scale));
+                g.pose().pushMatrix();
+                try {
+                    g.pose().scale(1f / scale, 1f / scale);
+                    if (effFill != 0) g.fill(x0, y0, x1, y1, effFill);
+                    if (effBorder != 0) {
+                        g.fill(x0, y0, x1, y0 + t, effBorder);
+                        g.fill(x0, y1 - t, x1, y1, effBorder);
+                        g.fill(x0, y0 + t, x0 + t, y1 - t, effBorder);
+                        g.fill(x1 - t, y0 + t, x1, y1 - t, effBorder);
+                    }
+                } finally {
+                    g.pose().popMatrix();
+                }
+                return;
+            }
+            boolean drawnFill = effFill == 0 || NativeShapeRenderer.draw(g, scale, x, y, w, h, radius, 0f, effFill, false);
+            if (drawnFill) {
+                if (effBorder == 0 || NativeShapeRenderer.draw(g, scale, x, y, w, h, radius, 1f, effBorder, false)) {
+                    return;
+                }
+            }
+        }
         int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         // No accent halos (Spxctra simplification, 2026-10-30): selection is the wash and
         // one accent edge; a primary action is its strong fill. Glow added no information.

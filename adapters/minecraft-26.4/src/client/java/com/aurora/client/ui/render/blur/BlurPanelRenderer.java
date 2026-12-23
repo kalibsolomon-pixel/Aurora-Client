@@ -67,6 +67,7 @@ public final class BlurPanelRenderer {
     private static final int[] demandLastFrame = new int[Priority.COUNT];
     private static final int[] demandThisFrame = new int[Priority.COUNT];
     private static final int[] claimedThisFrame = new int[Priority.COUNT];
+    private static int demandActiveFrames;
     private static volatile long poolEpoch;
     private static long slotEpoch = -1;
     private static int claimsThisFrame, outputCursor;
@@ -109,6 +110,7 @@ public final class BlurPanelRenderer {
 
         /** Called from {@link #beginFrame()} — closes out the frame that just finished. */
         static void flushFrame() {
+            if (!ENABLED && panels == 0 && declines == 0 && poolExhausted == 0) return;
             if (panels > 0) {
                 framesWithPanels++;
                 sumPanels += panels;
@@ -432,8 +434,10 @@ public final class BlurPanelRenderer {
 
     /** Destroys every rim mask, queued or live. Shutdown/reload only. */
     private static void releaseRimMasks() {
-        for (RimMask mask : pendingRimRelease) destroyRimMask(mask);
-        pendingRimRelease.clear();
+        if (!pendingRimRelease.isEmpty()) {
+            for (int i = 0, n = pendingRimRelease.size(); i < n; i++) destroyRimMask(pendingRimRelease.get(i));
+            pendingRimRelease.clear();
+        }
         for (RimMask mask : rimMasks.values()) destroyRimMask(mask);
         rimMasks.clear();
     }
@@ -581,6 +585,7 @@ public final class BlurPanelRenderer {
         lastOutputCallMs = nowMs;
         final int tier = priority.ordinal();
         demandThisFrame[tier]++;
+        demandActiveFrames = 2;
         // Slots the higher tiers are still expected to take this frame
         // (last frame's demand, less what they have already claimed).
         int reserved = 0;
@@ -614,6 +619,8 @@ public final class BlurPanelRenderer {
     }
 
     private static void rollDemand() {
+        if (demandActiveFrames <= 0) return;
+        demandActiveFrames--;
         System.arraycopy(demandThisFrame, 0, demandLastFrame, 0, Priority.COUNT);
         java.util.Arrays.fill(demandThisFrame, 0);
     }
@@ -623,6 +630,7 @@ public final class BlurPanelRenderer {
     }
 
     public static void runPendingCaptures() {
+        if (!PortableBlurRenderer.hasPending()) return;
         long perfStart = GlassStats.ENABLED ? System.nanoTime() : 0L;
         try { com.aurora.client.diagnostics.Timed.glass(PortableBlurRenderer::runPending); }
         catch (Throwable error) {
@@ -637,8 +645,10 @@ public final class BlurPanelRenderer {
         PortableBlurRenderer.beginFrame();
         com.aurora.client.render.WorldPostEffectRenderer.beginFrame();
         GlassStats.flushFrame();
-        for (RimMask mask : pendingRimRelease) destroyRimMask(mask);
-        pendingRimRelease.clear();
+        if (!pendingRimRelease.isEmpty()) {
+            for (int i = 0, n = pendingRimRelease.size(); i < n; i++) destroyRimMask(pendingRimRelease.get(i));
+            pendingRimRelease.clear();
+        }
         rollDemand();
         poolEpoch++;
     }

@@ -61,7 +61,7 @@ public class ArmorAlertFeature implements Feature {
         boolean trackArmor = cfg.armorAlertEnabled;
         boolean trackTools = cfg.toolDurabilityAlertEnabled;
         if (!trackArmor && !trackTools) {
-            resetSession();
+            if (hadRows || !LATCH.entries().isEmpty()) resetSession();
             return;
         }
         if (client == null || client.player == null) return;

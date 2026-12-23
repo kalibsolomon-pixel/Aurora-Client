@@ -131,6 +131,7 @@ final class InspectorHudPreview {
             6800, 6900, 7100, 7400, 7200, 6900, 6800, 7000, 7100, 6900
     };
     private final List<String> infoLines = new ArrayList<>(18);
+    private final InfoHud.Lines infoSampleBuf = new InfoHud.Lines(null);
     private int infoFingerprint = Integer.MIN_VALUE;
     private long infoStampMs;
     private int infoVersion;
@@ -246,9 +247,7 @@ final class InspectorHudPreview {
     private static final Identifier EFFECT_CONTAINER = Identifier.withDefaultNamespace("hud/effect_background");
     private static final Identifier EFFECT_CONTAINER_AMBIENT = Identifier.withDefaultNamespace("hud/effect_background_ambient");
 
-    private record SampleEffect(Identifier sprite, String name, String mins, String secs, String condensed, boolean ambient) {
-        String fullTime() { return mins != null ? mins + secs : secs; }
-    }
+    private record SampleEffect(Identifier sprite, String name, String mins, String secs, String condensed, boolean ambient) {}
 
     private static final SampleEffect[] SAMPLE_EFFECTS = {
             new SampleEffect(Identifier.withDefaultNamespace("mob_effect/speed"), "Speed II", "02", ":45", "2m", true),
@@ -314,29 +313,19 @@ final class InspectorHudPreview {
         };
     }
 
-    @FunctionalInterface
-    private interface ContentPainter {
-        void draw(GuiGraphicsExtractor g);
-    }
-
-    private static void drawCentered(GuiGraphicsExtractor g, int contentW, int contentH, int pad,
-                                     int stageX, int stageY, int stageW, int stageH,
-                                     float desiredScale, ContentPainter painter) {
+    private static void beginCentered(GuiGraphicsExtractor g, int contentW, int contentH, int pad,
+                                      int stageX, int stageY, int stageW, int stageH,
+                                      float desiredScale) {
         float scale = fitScale(contentW, contentH, pad, stageW, stageH, desiredScale);
         boolean unit = Math.abs(scale - 1f) < 0.001f;
         float drawX = stageX + (stageW - contentW * scale) * 0.5f;
         float drawY = stageY + (stageH - contentH * scale) * 0.5f;
         g.pose().pushMatrix();
-        try {
-            if (unit) {
-                g.pose().translate(Math.round(drawX), Math.round(drawY));
-            } else {
-                g.pose().translate(drawX, drawY);
-                g.pose().scale(scale, scale);
-            }
-            painter.draw(g);
-        } finally {
-            g.pose().popMatrix();
+        if (unit) {
+            g.pose().translate(Math.round(drawX), Math.round(drawY));
+        } else {
+            g.pose().translate(drawX, drawY);
+            g.pose().scale(scale, scale);
         }
     }
 
@@ -377,18 +366,19 @@ final class InspectorHudPreview {
         }
         int w = width, h = height;
         int color = HudText.color(InfoHud.Group.PERFORMANCE.color(cfg), cfg.hudColor);
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            if (!cfg.infoSplit) HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.infoBgMode, cfg.infoBgColor, 1f);
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            if (!cfg.infoSplit) HudBackgrounds.draw(g, 0, 0, w, h, cfg.infoBgMode, cfg.infoBgColor, 1f);
             int x = 0;
             for (int group = 0; group < 3; group++) {
                 int first = infoBoundaries[group], end = infoBoundaries[group + 1];
                 if (first == end) continue;
                 var style = InfoHud.GROUPS.get(group);
                 int ink = HudText.color(style.color(cfg), cfg.hudColor);
-                if (cfg.infoSplit) HudBackgrounds.draw(ctx, x, 0, infoWidths[group],
+                if (cfg.infoSplit) HudBackgrounds.draw(g, x, 0, infoWidths[group],
                         (end - first) * lh + (group == 0 ? graphHeight : 0), style.background(cfg), style.fill(cfg), 1f);
                 for (int i = first; i < end; i++)
-                    HudTextPainter.draw(ctx, font, infoLines.get(i), x, (cfg.infoSplit ? i - first : i) * lh
+                    HudTextPainter.draw(g, font, infoLines.get(i), x, (cfg.infoSplit ? i - first : i) * lh
                             + (i > infoGraphIndex && (!cfg.infoSplit || group == 0) ? graphHeight : 0), ink);
                 if (cfg.infoSplit) x += infoWidths[group] + 12;
             }
@@ -400,15 +390,22 @@ final class InspectorHudPreview {
                 for (int i = 0; i < 60; i++) {
                     if (HardwareMonitor.graphMicros(i) > 0) { hasLive = true; break; }
                 }
+                int runStart = -1, runH = 0, runColor = 0;
                 for (int i = 0; i < 60; i++) {
                     int us = hasLive ? HardwareMonitor.graphMicros(i) : SAMPLE_FRAME_US[i];
-                    if (us == 0) continue;
-                    int barH = Math.clamp(Math.round(us * 8f / goal), 1, 20);
-                    ctx.fill(i, bottom - barH, i + 1, bottom,
-                            us >= 50000 ? 0xffff6666 : us > goal ? 0xffffbe54 : color);
+                    int barH = us == 0 ? 0 : Math.clamp(Math.round(us * 8f / goal), 1, 20);
+                    int barColor = us >= 50000 ? 0xffff6666 : us > goal ? 0xffffbe54 : color;
+                    if (barH == runH && (barH == 0 || barColor == runColor)) continue;
+                    if (runStart >= 0 && runH > 0) g.fill(runStart, bottom - runH, i, bottom, runColor);
+                    runStart = barH > 0 ? i : -1;
+                    runH = barH;
+                    runColor = barColor;
                 }
+                if (runStart >= 0 && runH > 0) g.fill(runStart, bottom - runH, 60, bottom, runColor);
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -421,7 +418,8 @@ final class InspectorHudPreview {
         infoStampMs = now;
         infoVersion++;
         infoLines.clear();
-        var sample = new InfoHud.Lines(cfg);
+        var sample = infoSampleBuf;
+        sample.reset(cfg);
 
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
@@ -492,7 +490,8 @@ final class InspectorHudPreview {
         if (cfg.infoWorld && cfg.infoShowBiome) {
             if (player != null && level != null) {
                 Holder<Biome> biome = level.getBiome(player.blockPosition());
-                sample.add(Row.BIOME, "Biome: " + biome.unwrapKey().map(k -> shortId(k.identifier())).orElse("?"));
+                var keyOpt = biome.unwrapKey();
+                sample.add(Row.BIOME, "Biome: " + (keyOpt.isPresent() ? shortId(keyOpt.get().identifier()) : "?"));
             } else {
                 sample.add(Row.BIOME, "Biome: plains");
             }
@@ -514,7 +513,9 @@ final class InspectorHudPreview {
             long ms;
             if (cfg.infoPlaytimePerWorld) {
                 String scope = WorldScope.current();
-                ms = ("none".equals(scope) || cfg.playtimePerWorld == null) ? 0L : cfg.playtimePerWorld.getOrDefault(scope, 0L);
+                ms = ("none".equals(scope) || cfg.playtimePerWorld == null) ? 0L
+                        : cfg.playtimePerWorld.getOrDefault(scope, 0L)
+                                + com.aurora.client.feature.impl.PlaytimeFeature.pendingMsFor(scope);
             } else {
                 ms = cfg.playtimeTotalMs;
             }
@@ -590,10 +591,13 @@ final class InspectorHudPreview {
         int w = font.width(SAMPLE_CPS_TEXT);
         int h = font.lineHeight;
         int color = HudText.color(cfg.cpsTextColor, cfg.hudColor);
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.cpsBgMode, cfg.cpsBgColor, 1f);
-            HudTextPainter.draw(ctx, font, SAMPLE_CPS_TEXT, 0, 0, color);
-        });
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.cpsBgMode, cfg.cpsBgColor, 1f);
+            HudTextPainter.draw(g, font, SAMPLE_CPS_TEXT, 0, 0, color);
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -615,10 +619,13 @@ final class InspectorHudPreview {
         int w = font.width(cachedPingText);
         int h = font.lineHeight;
         int color = cfg.pingHudTextColor != null ? cfg.pingHudTextColor : HudStatus.latencyColor(cachedPingMs);
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.pingHudBgMode, cfg.pingHudBgColor, 1f);
-            HudTextPainter.draw(ctx, font, cachedPingText, 0, 0, color);
-        });
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.pingHudBgMode, cfg.pingHudBgColor, 1f);
+            HudTextPainter.draw(g, font, cachedPingText, 0, 0, color);
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -635,10 +642,13 @@ final class InspectorHudPreview {
         int w = font.width(SAMPLE_REACH_TEXT);
         int h = font.lineHeight;
         int color = HudText.color(cfg.reachDisplayTextColor, cfg.hudColor);
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.reachBgMode, cfg.reachBgColor, 1f);
-            HudTextPainter.draw(ctx, font, SAMPLE_REACH_TEXT, 0, 0, color);
-        });
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.reachBgMode, cfg.reachBgColor, 1f);
+            HudTextPainter.draw(g, font, SAMPLE_REACH_TEXT, 0, 0, color);
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -671,19 +681,20 @@ final class InspectorHudPreview {
         float bgAlpha = (float) Math.clamp(cfg.keystrokesBgOpacity, 0.0, 1.0);
         boolean keycap = cfg.keystrokesKeyStyle == AuroraConfig.KeystrokesKeyStyle.KEYCAP;
 
-        drawCentered(g, KS_WIDTH, h, 5, stageX, stageY, stageW, stageH, desiredScale, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, KS_WIDTH, h, cfg.keystrokesBgMode, cfg.keystrokesBgColor, bgAlpha);
+        beginCentered(g, KS_WIDTH, h, 5, stageX, stageY, stageW, stageH, desiredScale);
+        try {
+            HudBackgrounds.draw(g, 0, 0, KS_WIDTH, h, cfg.keystrokesBgMode, cfg.keystrokesBgColor, bgAlpha);
             int cy = 0;
 
             if (cfg.keystrokesShowMovement) {
-                drawKeystrokeKey(ctx, font, KS_CELL + KS_GAP, cy, KS_CELL, KS_CELL,
+                drawKeystrokeKey(g, font, KS_CELL + KS_GAP, cy, KS_CELL, KS_CELL,
                         KS_SLOT_W, pressedSlot, mask, keycap, idle, accent, labelColor);
                 cy += KS_CELL + KS_GAP;
-                drawKeystrokeKey(ctx, font, 0, cy, KS_CELL, KS_CELL,
+                drawKeystrokeKey(g, font, 0, cy, KS_CELL, KS_CELL,
                         KS_SLOT_A, pressedSlot, mask, keycap, idle, accent, labelColor);
-                drawKeystrokeKey(ctx, font, KS_CELL + KS_GAP, cy, KS_CELL, KS_CELL,
+                drawKeystrokeKey(g, font, KS_CELL + KS_GAP, cy, KS_CELL, KS_CELL,
                         KS_SLOT_S, pressedSlot, mask, keycap, idle, accent, labelColor);
-                drawKeystrokeKey(ctx, font, (KS_CELL + KS_GAP) * 2, cy, KS_CELL, KS_CELL,
+                drawKeystrokeKey(g, font, (KS_CELL + KS_GAP) * 2, cy, KS_CELL, KS_CELL,
                         KS_SLOT_D, pressedSlot, mask, keycap, idle, accent, labelColor);
                 cy += KS_CELL + KS_GAP;
             }
@@ -691,17 +702,17 @@ final class InspectorHudPreview {
             if (cfg.keystrokesShowMouse) {
                 int mouseH = ksMouseHeight(cfg);
                 if (cfg.keystrokesShowMiddleMouse) {
-                    drawKeystrokeKey(ctx, font, 0, cy, KS_CELL, mouseH,
+                    drawKeystrokeKey(g, font, 0, cy, KS_CELL, mouseH,
                             KS_SLOT_LMB, pressedSlot, mask, keycap, idle, accent, labelColor);
-                    drawKeystrokeKey(ctx, font, KS_CELL + KS_GAP, cy, KS_CELL, mouseH,
+                    drawKeystrokeKey(g, font, KS_CELL + KS_GAP, cy, KS_CELL, mouseH,
                             KS_SLOT_MMB, pressedSlot, mask, keycap, idle, accent, labelColor);
-                    drawKeystrokeKey(ctx, font, (KS_CELL + KS_GAP) * 2, cy, KS_CELL, mouseH,
+                    drawKeystrokeKey(g, font, (KS_CELL + KS_GAP) * 2, cy, KS_CELL, mouseH,
                             KS_SLOT_RMB, pressedSlot, mask, keycap, idle, accent, labelColor);
                 } else {
                     int side = (KS_WIDTH - KS_GAP) / 2;
-                    drawKeystrokeKey(ctx, font, 0, cy, side, mouseH,
+                    drawKeystrokeKey(g, font, 0, cy, side, mouseH,
                             KS_SLOT_LMB, pressedSlot, mask, keycap, idle, accent, labelColor);
-                    drawKeystrokeKey(ctx, font, side + KS_GAP, cy, KS_WIDTH - side - KS_GAP, mouseH,
+                    drawKeystrokeKey(g, font, side + KS_GAP, cy, KS_WIDTH - side - KS_GAP, mouseH,
                             KS_SLOT_RMB, pressedSlot, mask, keycap, idle, accent, labelColor);
                 }
                 cy += mouseH + KS_GAP;
@@ -710,30 +721,30 @@ final class InspectorHudPreview {
             if (cfg.keystrokesShowCps && !cfg.keystrokesShowMouse) {
                 Component cpsComp = ksComponent(KS_SLOTS, KS_SAMPLE_CPS_LINE);
                 if (keycap) {
-                    keycaps().draw(ctx, 0, cy, KS_WIDTH, KS_CPS_H, 0f, 0f, idle, accent);
-                    drawKeystrokeLegend(ctx, font, cpsComp, KeycapProfile.topX(KS_WIDTH),
+                    keycaps().draw(g, 0, cy, KS_WIDTH, KS_CPS_H, 0f, 0f, idle, accent);
+                    drawKeystrokeLegend(g, font, cpsComp, KeycapProfile.topX(KS_WIDTH),
                             cy + KeycapProfile.topY(KS_CPS_H, 0f),
                             KeycapProfile.topWidth(KS_WIDTH), KeycapProfile.topHeight(KS_CPS_H),
                             ksFitScale(KeycapProfile.topWidth(KS_WIDTH), font.width(cpsComp), true), labelColor);
                 } else {
-                    ctx.fill(0, cy, KS_WIDTH, cy + KS_CPS_H, idle);
-                    drawKeystrokeLegend(ctx, font, cpsComp, 0, cy, KS_WIDTH, KS_CPS_H,
+                    g.fill(0, cy, KS_WIDTH, cy + KS_CPS_H, idle);
+                    drawKeystrokeLegend(g, font, cpsComp, 0, cy, KS_WIDTH, KS_CPS_H,
                             ksFitScale(KS_WIDTH, font.width(cpsComp), false), labelColor);
                 }
                 cy += KS_CPS_H + KS_GAP;
             }
 
             if (cfg.keystrokesShowSpacebar) {
-                drawKeystrokeKey(ctx, font, 0, cy, KS_WIDTH, KS_SPACE_H,
+                drawKeystrokeKey(g, font, 0, cy, KS_WIDTH, KS_SPACE_H,
                         KS_SLOT_SPACE, pressedSlot, mask, keycap, idle, accent, labelColor);
                 cy += KS_SPACE_H + KS_GAP;
             }
 
             if (cfg.keystrokesShowExtra) {
                 int side = (KS_WIDTH - KS_GAP) / 2;
-                drawKeystrokeKey(ctx, font, 0, cy, side, KS_CELL,
+                drawKeystrokeKey(g, font, 0, cy, side, KS_CELL,
                         KS_SLOT_SNEAK, pressedSlot, mask, keycap, idle, accent, labelColor);
-                drawKeystrokeKey(ctx, font, side + KS_GAP, cy, KS_WIDTH - side - KS_GAP, KS_CELL,
+                drawKeystrokeKey(g, font, side + KS_GAP, cy, KS_WIDTH - side - KS_GAP, KS_CELL,
                         KS_SLOT_SPRINT, pressedSlot, mask, keycap, idle, accent, labelColor);
                 cy += KS_CELL + KS_GAP;
             }
@@ -743,12 +754,14 @@ final class InspectorHudPreview {
                 for (int c = 0; c < KS_EXTRA_COLS; c++) {
                     int i = r * KS_EXTRA_COLS + c;
                     if (i >= extraCount) break;
-                    drawKeystrokeKey(ctx, font, c * (KS_CELL + KS_GAP), cy, KS_CELL, KS_CELL,
+                    drawKeystrokeKey(g, font, c * (KS_CELL + KS_GAP), cy, KS_CELL, KS_CELL,
                             KS_SLOT_EXTRA0 + i, pressedSlot, mask, keycap, idle, accent, labelColor);
                 }
                 cy += KS_CELL + KS_GAP;
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1003,10 +1016,13 @@ final class InspectorHudPreview {
             String text = "[Sprint]";
             int w = font.width(text) + 4;
             int h = font.lineHeight + 2;
-            drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-                HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
-                HudTextPainter.draw(ctx, font, text, 0, 0, onCol);
-            });
+            beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+            try {
+                HudBackgrounds.draw(g, 0, 0, w, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
+                HudTextPainter.draw(g, font, text, 0, 0, onCol);
+            } finally {
+                g.pose().popMatrix();
+            }
             return null;
         }
 
@@ -1021,29 +1037,35 @@ final class InspectorHudPreview {
             int gap = 16;
             int totalW = w1 + gap + w2;
             int h = font.lineHeight + 2;
-            drawCentered(g, totalW, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-                HudBackgrounds.draw(ctx, 0, 0, w1, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
-                HudTextPainter.draw(ctx, font, "Sprint: ", 0, 0, labelCol);
-                HudTextPainter.draw(ctx, font, "ON", sprintLabelW, 0, onCol);
+            beginCentered(g, totalW, h, 4, stageX, stageY, stageW, stageH, 1f);
+            try {
+                HudBackgrounds.draw(g, 0, 0, w1, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
+                HudTextPainter.draw(g, font, "Sprint: ", 0, 0, labelCol);
+                HudTextPainter.draw(g, font, "ON", sprintLabelW, 0, onCol);
 
                 int x2 = w1 + gap;
-                HudBackgrounds.draw(ctx, x2, 0, w2, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
-                HudTextPainter.draw(ctx, font, "Sneak: ", x2, 0, labelCol);
-                HudTextPainter.draw(ctx, font, "OFF", x2 + sneakLabelW, 0, offCol);
-            });
+                HudBackgrounds.draw(g, x2, 0, w2, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
+                HudTextPainter.draw(g, font, "Sneak: ", x2, 0, labelCol);
+                HudTextPainter.draw(g, font, "OFF", x2 + sneakLabelW, 0, offCol);
+            } finally {
+                g.pose().popMatrix();
+            }
             return null;
         }
 
         int w = Math.max(sprintLabelW + onW, sneakLabelW + offW) + 4;
         int h = font.lineHeight * 2 + 4;
         int row2Y = font.lineHeight + 2;
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
-            HudTextPainter.draw(ctx, font, "Sprint: ", 0, 0, labelCol);
-            HudTextPainter.draw(ctx, font, "ON", sprintLabelW, 0, onCol);
-            HudTextPainter.draw(ctx, font, "Sneak: ", 0, row2Y, labelCol);
-            HudTextPainter.draw(ctx, font, "OFF", sneakLabelW, row2Y, offCol);
-        });
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.sprintHudBgMode, cfg.sprintHudBgColor, 1f);
+            HudTextPainter.draw(g, font, "Sprint: ", 0, 0, labelCol);
+            HudTextPainter.draw(g, font, "ON", sprintLabelW, 0, onCol);
+            HudTextPainter.draw(g, font, "Sneak: ", 0, row2Y, labelCol);
+            HudTextPainter.draw(g, font, "OFF", sneakLabelW, row2Y, offCol);
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1060,12 +1082,15 @@ final class InspectorHudPreview {
         int w = maxW;
         int h = count * lh;
         int color = HudText.color(cfg.totemPopTextColor, cfg.hudColor);
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.totemPopBgMode, cfg.totemPopBgColor, 1f);
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.totemPopBgMode, cfg.totemPopBgColor, 1f);
             for (int i = 0; i < count; i++) {
-                HudTextPainter.draw(ctx, font, TOTEM_SAMPLE_LINES[i], 0, i * lh, color);
+                HudTextPainter.draw(g, font, TOTEM_SAMPLE_LINES[i], 0, i * lh, color);
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1113,65 +1138,67 @@ final class InspectorHudPreview {
 
         int count = n;
         int finalMaxText = maxText;
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
             if (vanilla) {
                 if (horizontal) {
                     int textSpace = hasText && finalMaxText > 0 ? font.lineHeight + ARMOR_TEXT_GAP : 0;
-                    HudBackgrounds.hotbarStrip(ctx, 0, textSpace, count, 1f, 1f);
+                    HudBackgrounds.hotbarStrip(g, 0, textSpace, count, 1f, 1f);
                     for (int i = 0; i < count; i++) {
                         Gear stack = armorScratch[i];
                         int iconX = 3 + i * HudBackgrounds.CELL_PITCH;
-                        icon(ctx, stack.texture, iconX, textSpace + 3);
-                        if (drawBars) drawDurabilityBar(ctx, stack, iconX + 2, textSpace + 16);
+                        icon(g, stack.texture, iconX, textSpace + 3);
+                        if (drawBars) drawDurabilityBar(g, stack, iconX + 2, textSpace + 16);
                         if (!armorTextScratch[i].isEmpty()) {
-                            drawFittedArmorText(ctx, font, armorTextScratch[i],
+                            drawFittedArmorText(g, font, armorTextScratch[i],
                                     iconX + ARMOR_ICON / 2f, 0, HudBackgrounds.CELL_PITCH - 3, textColor);
                         }
                     }
                 } else {
-                    HudBackgrounds.hotbarVerticalStrip(ctx, 0, 0, count, 1f);
+                    HudBackgrounds.hotbarVerticalStrip(g, 0, 0, count, 1f);
                     for (int i = 0; i < count; i++) {
                         Gear stack = armorScratch[i];
                         int rowY = i * HudBackgrounds.CELL_PITCH;
-                        icon(ctx, stack.texture, 3, rowY + 3);
-                        if (drawBars) drawDurabilityBar(ctx, stack, 5, rowY + 16);
+                        icon(g, stack.texture, 3, rowY + 3);
+                        if (drawBars) drawDurabilityBar(g, stack, 5, rowY + 16);
                         if (!armorTextScratch[i].isEmpty()) {
                             int tx = HudBackgrounds.CELL_PITCH + 2 + ARMOR_TEXT_GAP;
                             int ty = rowY + (HudBackgrounds.CELL_PITCH + 2 - font.lineHeight) / 2;
-                            HudTextPainter.draw(ctx, font, armorTextScratch[i], tx, ty, textColor);
+                            HudTextPainter.draw(g, font, armorTextScratch[i], tx, ty, textColor);
                         }
                     }
                 }
-                return;
-            }
-
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.armorHudBgMode, cfg.armorHudBgColor, 1f);
-            if (horizontal) {
-                int textSpace = hasText && finalMaxText > 0 ? font.lineHeight + ARMOR_TEXT_GAP : 0;
-                for (int i = 0; i < count; i++) {
-                    Gear stack = armorScratch[i];
-                    int iconX = i * ARMOR_PLAIN_PITCH;
-                    icon(ctx, stack.texture, iconX, textSpace);
-                    if (!armorTextScratch[i].isEmpty()) {
-                        drawFittedArmorText(ctx, font, armorTextScratch[i],
-                                iconX + ARMOR_ICON / 2f, 0, ARMOR_PLAIN_PITCH - 2, textColor);
-                    }
-                    if (drawBars) drawDurabilityBar(ctx, stack, iconX + 2, textSpace + 13);
-                }
             } else {
-                for (int i = 0; i < count; i++) {
-                    Gear stack = armorScratch[i];
-                    int rowY = i * ARMOR_ROW_H;
-                    int iconY = rowY + (ARMOR_ROW_H - ARMOR_ICON) / 2;
-                    icon(ctx, stack.texture, 0, iconY);
-                    if (!armorTextScratch[i].isEmpty()) {
-                        int ty = rowY + (ARMOR_ROW_H - font.lineHeight) / 2;
-                        HudTextPainter.draw(ctx, font, armorTextScratch[i], ARMOR_ICON + ARMOR_TEXT_GAP, ty, textColor);
+                HudBackgrounds.draw(g, 0, 0, w, h, cfg.armorHudBgMode, cfg.armorHudBgColor, 1f);
+                if (horizontal) {
+                    int textSpace = hasText && finalMaxText > 0 ? font.lineHeight + ARMOR_TEXT_GAP : 0;
+                    for (int i = 0; i < count; i++) {
+                        Gear stack = armorScratch[i];
+                        int iconX = i * ARMOR_PLAIN_PITCH;
+                        icon(g, stack.texture, iconX, textSpace);
+                        if (!armorTextScratch[i].isEmpty()) {
+                            drawFittedArmorText(g, font, armorTextScratch[i],
+                                    iconX + ARMOR_ICON / 2f, 0, ARMOR_PLAIN_PITCH - 2, textColor);
+                        }
+                        if (drawBars) drawDurabilityBar(g, stack, iconX + 2, textSpace + 13);
                     }
-                    if (drawBars) drawDurabilityBar(ctx, stack, 2, iconY + 13);
+                } else {
+                    for (int i = 0; i < count; i++) {
+                        Gear stack = armorScratch[i];
+                        int rowY = i * ARMOR_ROW_H;
+                        int iconY = rowY + (ARMOR_ROW_H - ARMOR_ICON) / 2;
+                        icon(g, stack.texture, 0, iconY);
+                        if (!armorTextScratch[i].isEmpty()) {
+                            int ty = rowY + (ARMOR_ROW_H - font.lineHeight) / 2;
+                            HudTextPainter.draw(g, font, armorTextScratch[i], ARMOR_ICON + ARMOR_TEXT_GAP, ty, textColor);
+                        }
+                        if (drawBars) drawDurabilityBar(g, stack, 2, iconY + 13);
+                    }
                 }
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1216,22 +1243,25 @@ final class InspectorHudPreview {
         if (condensed) {
             int w = grid.along() * POTION_CONTAINER_STEP - (POTION_CONTAINER_STEP - POTION_CONTAINER);
             int h = grid.lines() * POTION_CONTAINER_STEP - (POTION_CONTAINER_STEP - POTION_CONTAINER);
-            drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
+            beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+            try {
                 for (int i = 0; i < SAMPLE_EFFECTS.length; i++) {
                     SampleEffect e = SAMPLE_EFFECTS[i];
                     int cx = grid.alongSlot(i, false) * POTION_CONTAINER_STEP;
                     int cy = grid.lineSlot(i, false) * POTION_CONTAINER_STEP;
-                    ctx.blitSprite(NativePipelines.GUI_TEXTURED,
+                    g.blitSprite(NativePipelines.GUI_TEXTURED,
                             e.ambient ? EFFECT_CONTAINER_AMBIENT : EFFECT_CONTAINER,
                             cx, cy, POTION_CONTAINER, POTION_CONTAINER);
-                    ctx.blitSprite(NativePipelines.GUI_TEXTURED, e.sprite,
+                    g.blitSprite(NativePipelines.GUI_TEXTURED, e.sprite,
                             cx + (POTION_CONTAINER - POTION_ICON) / 2,
                             cy + (POTION_CONTAINER - POTION_ICON) / 2,
                             POTION_ICON, POTION_ICON);
-                    HudTextPainter.draw(ctx, font, e.condensed, cx + 2,
+                    HudTextPainter.draw(g, font, e.condensed, cx + 2,
                             cy + POTION_CONTAINER - font.lineHeight, textWhite);
                 }
-            });
+            } finally {
+                g.pose().popMatrix();
+            }
             return null;
         }
 
@@ -1241,38 +1271,42 @@ final class InspectorHudPreview {
         int maxTextW = POTION_MIN_NAME_W;
         for (SampleEffect e : SAMPLE_EFFECTS) {
             maxTextW = Math.max(maxTextW, font.width(e.name));
-            maxTextW = Math.max(maxTextW, font.width(e.fullTime()));
+            int tw = e.mins != null ? font.width(e.mins) + font.width(e.secs) : font.width(e.secs);
+            maxTextW = Math.max(maxTextW, tw);
         }
         int colW = iconW + POTION_ICON_GAP + maxTextW + 4;
         int w = grid.lines() * colW + (grid.lines() - 1) * POTION_COL_GAP;
         int h = (grid.along() - 1) * rowStride + rowH;
 
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            if (!vanilla) HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.potionBgMode, cfg.potionBgColor, 1f);
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            if (!vanilla) HudBackgrounds.draw(g, 0, 0, w, h, cfg.potionBgMode, cfg.potionBgColor, 1f);
             for (int i = 0; i < SAMPLE_EFFECTS.length; i++) {
                 SampleEffect e = SAMPLE_EFFECTS[i];
                 int colX = grid.lineSlot(i, false) * (colW + POTION_COL_GAP);
                 int rowY = grid.alongSlot(i, false) * rowStride;
                 if (vanilla) {
-                    ctx.blitSprite(NativePipelines.GUI_TEXTURED,
+                    g.blitSprite(NativePipelines.GUI_TEXTURED,
                             e.ambient ? EFFECT_CONTAINER_AMBIENT : EFFECT_CONTAINER,
                             colX, rowY, POTION_CONTAINER, POTION_CONTAINER);
                 }
-                ctx.blitSprite(NativePipelines.GUI_TEXTURED, e.sprite,
+                g.blitSprite(NativePipelines.GUI_TEXTURED, e.sprite,
                         colX + (iconW - POTION_ICON) / 2, rowY + (rowH - POTION_ICON) / 2,
                         POTION_ICON, POTION_ICON);
                 int textX = colX + iconW + POTION_ICON_GAP;
                 int line1Y = rowY + (rowH - (font.lineHeight * 2 + 1)) / 2;
                 int line2Y = line1Y + font.lineHeight + 1;
-                HudTextPainter.draw(ctx, font, e.name, textX, line1Y, textWhite);
+                HudTextPainter.draw(g, font, e.name, textX, line1Y, textWhite);
                 int tx = textX;
                 if (e.mins != null) {
-                    HudTextPainter.draw(ctx, font, e.mins, tx, line2Y, textGreen);
+                    HudTextPainter.draw(g, font, e.mins, tx, line2Y, textGreen);
                     tx += font.width(e.mins);
                 }
-                HudTextPainter.draw(ctx, font, e.secs, tx, line2Y, textWhite);
+                HudTextPainter.draw(g, font, e.secs, tx, line2Y, textWhite);
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1289,10 +1323,11 @@ final class InspectorHudPreview {
         int w = InventoryHudLayout.gridWidth(compact, itemCount);
         int h = InventoryHudLayout.gridHeight(compact, itemCount, showHotbar);
 
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.inventoryHudBgMode, cfg.inventoryHudBgColor, 1f);
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.inventoryHudBgMode, cfg.inventoryHudBgColor, 1f);
             if (cfg.inventoryHudBgMode == AuroraConfig.HudBackground.SOLID) {
-                drawInventoryGridLines(ctx, compact, itemCount, showHotbar);
+                drawInventoryGridLines(g, compact, itemCount, showHotbar);
             }
             for (int i = 0; i < itemCount; i++) {
                 Slot slot = INVENTORY[i];
@@ -1300,11 +1335,13 @@ final class InspectorHudPreview {
                 int sx = InventoryHudLayout.slotX(index) + InventoryHudLayout.ICON_INSET;
                 int sy = (compact ? InventoryHudLayout.compactSlotY(index) : InventoryHudLayout.fixedSlotY(index))
                         + InventoryHudLayout.ICON_INSET;
-                icon(ctx, slot.texture, sx, sy);
+                icon(g, slot.texture, sx, sy);
                 if (cfg.inventoryHudShowCounts && !slot.count.isEmpty())
-                    ctx.text(font, slot.count, sx + 17 - font.width(slot.count), sy + 9, 0xffffffff, true);
+                    g.text(font, slot.count, sx + 17 - font.width(slot.count), sy + 9, 0xffffffff, true);
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1346,16 +1383,19 @@ final class InspectorHudPreview {
         float desiredScale = Math.clamp((float) cfg.scoreboardScale, HudModule.MIN_SCALE, HudModule.MAX_SCALE);
         int textColor = cfg.scoreboardTextColor == null ? -1 : cfg.scoreboardTextColor;
 
-        drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, desiredScale, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.scoreboardBackground, cfg.scoreboardBgColor, 1f);
-            HudTextPainter.draw(ctx, font, "Scoreboard", (w - font.width("Scoreboard")) / 2, 0, textColor);
+        beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, desiredScale);
+        try {
+            HudBackgrounds.draw(g, 0, 0, w, h, cfg.scoreboardBackground, cfg.scoreboardBgColor, 1f);
+            HudTextPainter.draw(g, font, "Scoreboard", (w - font.width("Scoreboard")) / 2, 0, textColor);
             for (int i = 0; i < SCOREBOARD_NAMES.length; i++) {
                 int rowY = 10 + i * 9;
-                HudTextPainter.draw(ctx, font, SCOREBOARD_NAMES[i], 2, rowY, textColor);
+                HudTextPainter.draw(g, font, SCOREBOARD_NAMES[i], 2, rowY, textColor);
                 String score = SCOREBOARD_SCORES[i];
-                HudTextPainter.draw(ctx, font, score, w - 2 - font.width(score), rowY, textColor);
+                HudTextPainter.draw(g, font, score, w - 2 - font.width(score), rowY, textColor);
             }
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1378,29 +1418,32 @@ final class InspectorHudPreview {
         int totalW = entityW + gap + hudW;
         int totalH = Math.max(entityH, hudH);
 
-        drawCentered(g, totalW, totalH, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
+        beginCentered(g, totalW, totalH, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
             int entityY = (totalH - entityH) / 2;
             if (heartsMode) {
                 for (int i = 0; i < 10; i++) {
                     int hx = i * HEART_STEP;
-                    ctx.blitSprite(NativePipelines.GUI_TEXTURED, HEART_CONTAINER, hx, entityY, HEART_SIZE, HEART_SIZE);
+                    g.blitSprite(NativePipelines.GUI_TEXTURED, HEART_CONTAINER, hx, entityY, HEART_SIZE, HEART_SIZE);
                     if (i < 8) {
-                        ctx.blitSprite(NativePipelines.GUI_TEXTURED, HEART_FULL, hx, entityY, HEART_SIZE, HEART_SIZE);
+                        g.blitSprite(NativePipelines.GUI_TEXTURED, HEART_FULL, hx, entityY, HEART_SIZE, HEART_SIZE);
                     }
                 }
             } else {
-                ctx.fill(0, entityY, entityW, entityY + entityH, 0x66000000);
+                g.fill(0, entityY, entityW, entityY + entityH, 0x66000000);
                 int ty = entityY + 1;
-                HudTextPainter.draw(ctx, font, "\u2764 ", 2, ty, 0xFFFF5555);
-                HudTextPainter.draw(ctx, font, "16", 2 + heartW, ty, 0xFFFFFFFF);
+                HudTextPainter.draw(g, font, "\u2764 ", 2, ty, 0xFFFF5555);
+                HudTextPainter.draw(g, font, "16", 2 + heartW, ty, 0xFFFFFFFF);
             }
 
             int hudX = entityW + gap;
             int hudY = (totalH - hudH) / 2;
-            HudBackgrounds.draw(ctx, hudX, hudY, hudW, hudH, cfg.playerHealthHudBgMode, cfg.playerHealthHudBgColor, 1f);
-            ctx.blitSprite(NativePipelines.GUI_TEXTURED, HEART_FULL, hudX, hudY + (hudH - HEART_SIZE) / 2, HEART_SIZE, HEART_SIZE);
-            HudTextPainter.draw(ctx, font, hudText, hudX + HEART_SIZE + 2, hudY + (hudH - font.lineHeight) / 2 + 1, hudColor);
-        });
+            HudBackgrounds.draw(g, hudX, hudY, hudW, hudH, cfg.playerHealthHudBgMode, cfg.playerHealthHudBgColor, 1f);
+            g.blitSprite(NativePipelines.GUI_TEXTURED, HEART_FULL, hudX, hudY + (hudH - HEART_SIZE) / 2, HEART_SIZE, HEART_SIZE);
+            HudTextPainter.draw(g, font, hudText, hudX + HEART_SIZE + 2, hudY + (hudH - font.lineHeight) / 2 + 1, hudColor);
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 
@@ -1430,21 +1473,24 @@ final class InspectorHudPreview {
         int armorColor = HudText.color(cfg.armorAlertTextColor, cfg.hudColor);
         int potionColor = HudText.color(cfg.effectExpiryTextColor, cfg.hudColor);
 
-        drawCentered(g, totalW, totalH, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
+        beginCentered(g, totalW, totalH, 4, stageX, stageY, stageW, stageH, 1f);
+        try {
             int ax = (totalW - armorW) / 2;
-            HudBackgrounds.draw(ctx, ax, 0, armorW, armorH, cfg.armorAlertBgMode, cfg.armorAlertBgColor, 1f);
-            icon(ctx, GEAR[1].texture, ax, (armorH - ARMOR_ICON) / 2);
-            HudTextPainter.draw(ctx, font, cachedArmorAlertText, ax + ARMOR_ICON + 4,
+            HudBackgrounds.draw(g, ax, 0, armorW, armorH, cfg.armorAlertBgMode, cfg.armorAlertBgColor, 1f);
+            icon(g, GEAR[1].texture, ax, (armorH - ARMOR_ICON) / 2);
+            HudTextPainter.draw(g, font, cachedArmorAlertText, ax + ARMOR_ICON + 4,
                     (armorH - font.lineHeight) / 2, armorColor);
 
             int px = (totalW - potionW) / 2;
             int py = armorH + gap;
-            HudBackgrounds.draw(ctx, px, py, potionW, potionH, cfg.effectExpiryBgMode, cfg.effectExpiryBgColor, 1f);
-            ctx.blitSprite(NativePipelines.GUI_TEXTURED, ALERT_EFFECT_SPRITE, px, py + (potionH - POTION_ICON) / 2,
+            HudBackgrounds.draw(g, px, py, potionW, potionH, cfg.effectExpiryBgMode, cfg.effectExpiryBgColor, 1f);
+            g.blitSprite(NativePipelines.GUI_TEXTURED, ALERT_EFFECT_SPRITE, px, py + (potionH - POTION_ICON) / 2,
                     POTION_ICON, POTION_ICON);
-            HudTextPainter.draw(ctx, font, cachedEffectAlertText, px + POTION_ICON + POTION_ICON_GAP,
+            HudTextPainter.draw(g, font, cachedEffectAlertText, px + POTION_ICON + POTION_ICON_GAP,
                     py + (potionH - font.lineHeight) / 2, potionColor);
-        });
+        } finally {
+            g.pose().popMatrix();
+        }
         return null;
     }
 }

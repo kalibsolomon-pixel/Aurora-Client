@@ -30,7 +30,7 @@ class ArrangeMotionTest {
         float[] reflow = glide(Motion.SPRING_REFLOW, 86);
         float[] part = glide(Motion.SPRING_PART, 86);
         assertTrue(part[0] < reflow[0], "part " + part[0] + " ms vs reflow " + reflow[0] + " ms");
-        assertTrue(part[0] <= 300, "a one-slot shift lands within 300 ms: " + part[0]);
+        assertTrue(part[0] <= 120, "a one-slot shift lands within 120 ms: " + part[0]);
         assertTrue(part[1] < 0.5f, "no visible overshoot: " + part[1] + " px");
     }
 
@@ -44,8 +44,8 @@ class ArrangeMotionTest {
         motion.place("card", 30, 140, Motion.SPRING_DROP);
         now += FRAME;
         motion.reflowRect("card", 0, 0, 80, 80, now, false, rect);
-        // Continuous: the first frame after the drop starts where the card was let go.
-        assertTrue(rect[1] > 130 && rect[1] <= 140, "starts at the drop point: " + rect[1]);
+        // Continuous: the first frame after the drop starts near where the card was let go.
+        assertTrue(rect[1] > 115 && rect[1] <= 140, "starts near the drop point: " + rect[1]);
         for (int frame = 0; frame < 120; frame++) {
             now += FRAME;
             motion.reflowRect("card", 0, 0, 80, 80, now, false, rect);

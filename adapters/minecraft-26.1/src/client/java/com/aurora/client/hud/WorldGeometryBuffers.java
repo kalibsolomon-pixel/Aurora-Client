@@ -27,6 +27,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
         if (depth > 0 && --depth == 0) source = null;
     }
 
+    public static boolean hasFrameEndWork() { return false; }
     public static void frameEnd() {}
     public static void shutdown() {}
 }

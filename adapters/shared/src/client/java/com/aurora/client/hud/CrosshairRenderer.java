@@ -45,34 +45,37 @@ public final class CrosshairRenderer {
 
         // The GUI projection uses fractional dimensions. guiWidth/Height round up.
         var window = client.getWindow();
-        float cx = window.getWidth() / (2f * window.getGuiScale());
-        float cy = window.getHeight() / (2f * window.getGuiScale());
+        int guiScale = window.getGuiScale();
+        float cx = window.getWidth() / (2f * guiScale);
+        float cy = window.getHeight() / (2f * guiScale);
         boolean useIndicator = cfg.crosshairIndicatorEnabled && isAimingAtEntity(client);
 
-        drawConfigured(ctx, cfg, useIndicator, cx, cy, 1f);
+        drawConfigured(ctx, cfg, useIndicator, cx, cy, 1f, Math.max(1f, (float) guiScale));
         if (cfg.crosshairAttackIndicatorEnabled && client.player != null && !client.player.isSpectator()) {
-            var layout = useIndicator
-                    ? CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, cfg.crosshairIndicatorStyle,
-                            cfg.crosshairIndicatorSize, cfg.crosshairIndicatorThickness, cfg.crosshairIndicatorGap,
-                            cfg.crosshairIndicatorCustomWidth, cfg.crosshairIndicatorCustomHeight)
-                    : CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, cfg.crosshairStyle,
-                            cfg.crosshairSize, cfg.crosshairThickness, cfg.crosshairGap,
-                            cfg.crosshairCustomWidth, cfg.crosshairCustomHeight);
-            drawAttackIndicator(ctx, client, cx, cy, layout);
+            drawAttackIndicator(ctx, client, cfg, useIndicator, cx, cy);
         }
     }
 
-    private static void drawAttackIndicator(GuiGraphicsExtractor ctx, Minecraft client, float cx, float cy,
-                                            CrosshairAttackIndicator.Layout layout) {
+    private static void drawAttackIndicator(GuiGraphicsExtractor ctx, Minecraft client, AuroraConfig cfg,
+                                            boolean useIndicator, float cx, float cy) {
         LocalPlayer player = client.player;
         float cooldown = player.getAttackStrengthScale(0.0f);
         boolean ready = cooldown >= 1.0f && player.getCurrentItemAttackStrengthDelay() > 5.0f
                 && client.crosshairPickEntity instanceof LivingEntity target && target.isAlive();
+        if (!ready && cooldown >= 1.0f) return;
         var attackRange = player.getActiveItem().get(DataComponents.ATTACK_RANGE);
         if (ready && attackRange != null) {
             ready = client.hitResult != null && attackRange.isInRange(player, client.hitResult.getLocation());
+            if (!ready && cooldown >= 1.0f) return;
         }
-        if (!ready && cooldown >= 1.0f) return;
+
+        var layout = useIndicator
+                ? CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, cfg.crosshairIndicatorStyle,
+                        cfg.crosshairIndicatorSize, cfg.crosshairIndicatorThickness, cfg.crosshairIndicatorGap,
+                        cfg.crosshairIndicatorCustomWidth, cfg.crosshairIndicatorCustomHeight)
+                : CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, cfg.crosshairStyle,
+                        cfg.crosshairSize, cfg.crosshairThickness, cfg.crosshairGap,
+                        cfg.crosshairCustomWidth, cfg.crosshairCustomHeight);
 
         ctx.pose().pushMatrix();
         ctx.pose().translate(cx, cy + layout.top());
@@ -96,19 +99,30 @@ public final class CrosshairRenderer {
     /** Same centre, blend and pixel coverage in both the menu and the HUD. */
     public static void drawConfigured(GuiGraphicsExtractor ctx, AuroraConfig cfg, boolean indicator,
                                       float cx, float cy, float zoom) {
+        drawConfigured(ctx, cfg, indicator, cx, cy, zoom, MenuScaleContext.activeScale());
+    }
+
+    private static void drawConfigured(GuiGraphicsExtractor ctx, AuroraConfig cfg, boolean indicator,
+                                       float cx, float cy, float zoom, float activeScale) {
         ShapeCache cache = indicator ? REACH : NORMAL;
+        AuroraConfig.CrosshairStyle style = safe(indicator ? cfg.crosshairIndicatorStyle : cfg.crosshairStyle);
+        int size = Math.max(1, indicator ? cfg.crosshairIndicatorSize : cfg.crosshairSize);
+        int thick = Math.max(1, indicator ? cfg.crosshairIndicatorThickness : cfg.crosshairThickness);
+        int gap = Math.max(0, indicator ? cfg.crosshairIndicatorGap : cfg.crosshairGap);
+        int color = indicator ? cfg.crosshairIndicatorColor : cfg.crosshairColor;
+        if (style == AuroraConfig.CrosshairStyle.DOT || style == AuroraConfig.CrosshairStyle.CIRCLE
+                || style == AuroraConfig.CrosshairStyle.SQUARE) {
+            cache.drawRasterAt(ctx, style, size, thick, gap, color, cfg.crosshairVanillaBlend, activeScale * zoom, cx, cy, zoom);
+            return;
+        }
         ctx.pose().pushMatrix();
         ctx.pose().translate(cx, cy);
-        ctx.pose().scale(zoom, zoom);
-        cache.draw(ctx, safe(indicator ? cfg.crosshairIndicatorStyle : cfg.crosshairStyle),
-                Math.max(1, indicator ? cfg.crosshairIndicatorSize : cfg.crosshairSize),
-                Math.max(1, indicator ? cfg.crosshairIndicatorThickness : cfg.crosshairThickness),
-                Math.max(0, indicator ? cfg.crosshairIndicatorGap : cfg.crosshairGap),
-                indicator ? cfg.crosshairIndicatorColor : cfg.crosshairColor,
+        if (zoom != 1f) ctx.pose().scale(zoom, zoom);
+        cache.draw(ctx, style, size, thick, gap, color,
                 indicator ? cfg.crosshairIndicatorCustomPixels : cfg.crosshairCustomPixels,
                 indicator ? cfg.crosshairIndicatorCustomWidth : cfg.crosshairCustomWidth,
                 indicator ? cfg.crosshairIndicatorCustomHeight : cfg.crosshairCustomHeight,
-                cfg.crosshairVanillaBlend, MenuScaleContext.activeScale() * zoom);
+                cfg.crosshairVanillaBlend, activeScale * zoom);
         ctx.pose().popMatrix();
     }
 
@@ -200,6 +214,11 @@ public final class CrosshairRenderer {
 
         void drawRaster(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style, int size, int thickness,
                         int gap, int color, boolean invert, double scale) {
+            drawRasterAt(ctx, style, size, thickness, gap, color, invert, scale, 0f, 0f, 1f);
+        }
+
+        void drawRasterAt(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style, int size, int thickness,
+                          int gap, int color, boolean invert, double scale, float cx, float cy, float zoom) {
             if (runs == null || style != rasterStyle || size != rasterSize || thickness != rasterThickness
                     || gap != rasterGap || scale != rasterScale) {
                 runs = new CrosshairBatch(CrosshairRaster.raster(style, size, thickness, gap, scale));
@@ -209,7 +228,7 @@ public final class CrosshairRenderer {
                 rasterGap = gap;
                 rasterScale = scale;
             }
-            runs.draw(ctx, scale, color, invert);
+            runs.drawAt(ctx, cx, cy, zoom, scale, color, invert);
         }
 
         private int crossSize, crossThickness, crossGap;

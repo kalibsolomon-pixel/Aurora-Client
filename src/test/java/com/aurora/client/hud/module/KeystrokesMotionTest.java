@@ -33,4 +33,45 @@ class KeystrokesMotionTest {
         assertEquals("W", KeystrokesModule.shortKeyName(" W "));
         assertEquals("Scroll L", KeystrokesModule.shortKeyName("Scroll Lock"));
     }
+
+    @Test void flatKeyDeviceRectMatchesShapeRasterizerAcrossScalesAndPoses() {
+        float[] guiScales = {1f, 2f, 3f, 4f, 1.2931035f, 2.5f};
+        float[] modScales = {0.75f, 1f, 1.35f};
+        int[][] keys = {
+                {24, 0, 22, 22},
+                {0, 48, 34, 22},
+                {0, 72, 70, 14},
+                {0, 48, 70, 16}
+        };
+        int[] actual = new int[4];
+        int[] expected = new int[4];
+        for (float gui : guiScales) {
+            for (float ms : modScales) {
+                var pose = new org.joml.Matrix3x2f().translate(17.5f, 29.25f).scale(ms);
+                float density = gui * (float) Math.hypot(pose.m00(), pose.m01());
+                int padPx = Math.round(1 * density);
+                for (int[] k : keys) {
+                    var origin = pose.transformPosition(k[0] - 1, k[1] - 1, new org.joml.Vector2f());
+                    int px = Math.round(origin.x * gui);
+                    int py = Math.round(origin.y * gui);
+                    int[] count = {0};
+                    com.aurora.client.ui.util.ShapeRasterizer.drawRoundedRectAA(
+                            (x0, y0, x1, y1, color) -> {
+                                expected[0] = px + x0;
+                                expected[1] = py + y0;
+                                expected[2] = px + x1;
+                                expected[3] = py + y1;
+                                count[0]++;
+                            },
+                            density, 1f, 1f, k[2], k[3], 0f, 0xFF112233);
+                    assertEquals(1, count[0], "r=0 flat key must rasterize to one solid span");
+                    KeystrokesModule.flatKeyDeviceRect(
+                            pose.m00(), pose.m01(), pose.m10(), pose.m11(), pose.m20(), pose.m21(),
+                            gui, density, padPx, k[0], k[1], k[2], k[3], actual);
+                    assertArrayEquals(expected, actual,
+                            "mismatch for gui=" + gui + " ms=" + ms + " key=" + java.util.Arrays.toString(k));
+                }
+            }
+        }
+    }
 }

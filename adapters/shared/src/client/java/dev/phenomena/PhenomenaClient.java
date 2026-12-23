@@ -67,11 +67,13 @@ public final class PhenomenaClient {
           Timed.endTick(
               client -> {
                 boolean enabled = synchronizeEnabled();
-                boolean open = OPEN_KEY.justPressed(AuroraConfig.get().pulsarKey);
                 if (enabled) {
+                  boolean open = OPEN_KEY.justPressed(AuroraConfig.get().pulsarKey);
                   ClientCapture.tick();
                   diagnostics.tick(ClientCapture.now());
                   if (open) openDashboard(NativeUi.screen(client));
+                } else {
+                  OPEN_KEY.reset();
                 }
                 // Disabling capture must not strand already accepted durable writes or exports.
                 if (initialized && !stopping) {
