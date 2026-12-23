@@ -85,7 +85,9 @@ class SplitMenuTest {
         assertEquals(FeatureGroup.MEDIA, FeatureGroup.of("streamer_mode"));
         assertEquals(FeatureGroup.MEDIA, FeatureGroup.of("memory"));
         assertEquals(FeatureGroup.HUD, FeatureGroup.of("inventory_hud"));
-        assertTrue(groups.size() <= SplitLayout.sidebarRows(layout.sidebarHeight(layout.frame().y() + 96)));
+        int height = layout.sidebarHeight(layout.frame().y() + 96);
+        assertEquals(groups.size(), SplitLayout.sidebarRows(height, groups.size()));
+        assertEquals(6, SplitLayout.sidebarRows(height, 0));
         for (String map : List.of("waypoints", "minimap", "world_map"))
             assertEquals(FeatureGroup.MAPS, FeatureGroup.of(map));
     }

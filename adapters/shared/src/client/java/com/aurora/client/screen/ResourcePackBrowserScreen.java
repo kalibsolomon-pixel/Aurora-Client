@@ -95,11 +95,11 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     private int ox, oy, frameW, frameH;
 
     private void frameViewport() {
-        var split = SplitLayout.resolve(width, height);
-        sidebarWidth = split.sidebar();
-        var frame = split.frame();
+        var frame = SplitLayout.resolve(width, height).frame();
         ox = frame.x(); oy = frame.y();
         frameW = frame.width(); frameH = frame.height();
+        // Pack filters keep their quarter-width column independent of feature navigation.
+        sidebarWidth = Math.min(frameW - 330, Math.clamp(frameW / 4, 160, 180) + 4);
     }
 
     /** Runs {@code body} with the frame translation undone (screen-space coordinates). */

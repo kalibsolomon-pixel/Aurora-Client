@@ -445,7 +445,12 @@ final class SplitMenu {
             }
         }
 
-        private String contextFor(Row row) {
+        private record RowMetrics(int iconCenter, int iconSize, int labelInset) {}
+        private static final RowMetrics COMPACT = new RowMetrics(16, 16, 29);
+        private static final RowMetrics REGULAR = new RowMetrics(19, 18, 34);
+        private RowMetrics metrics;
+
+        private String contextFor(Row row, int room) {
             if (pageList() && row.open.getHeight() < 33) return null;
             if (pageList()) return switch (row.label) {
                 case "General" -> "Search, text, sound";
@@ -462,7 +467,7 @@ final class SplitMenu {
             if (row.module instanceof ControlResult hit) {
                 String trail = hit.description;
                 int divider = trail.indexOf(" / ");
-                if (divider > 0 && AuroraFontRenderer.captionWidth(font, trail) > row.open.getWidth() - 31)
+                if (divider > 0 && AuroraFontRenderer.captionWidth(font, trail) > room)
                     return trail.substring(0, divider);
                 return trail;
             }
@@ -473,11 +478,11 @@ final class SplitMenu {
 
         // Keep short names in the body font. Measure longer ones once per font and layout.
         private void drawName(GuiGraphicsExtractor g, Row row, int color) {
-            int left = x + 25, top = row.open.getY(), height = row.open.getHeight();
+            int left = x + metrics.labelInset, top = row.open.getY(), height = row.open.getHeight();
             List<Component> lines = fitted.get(row);
             if (lines == null) {
-                int room = Math.max(1, row.open.getWidth() - (arranging ? 50 : 31));
-                String detail = contextFor(row);
+                int room = Math.max(1, row.open.getWidth() - metrics.labelInset - (arranging ? 28 : 6));
+                String detail = contextFor(row, room);
                 String name = row.module == null ? row.label : via.getOrDefault(row.module.id, row.label);
                 if (detail != null) {
                     captions.put(row, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, detail, room)));
@@ -532,6 +537,7 @@ final class SplitMenu {
             x = bounds.frame().x() + 12;
             y = bounds.frame().y();
             width = bounds.sidebar() - 24;
+            metrics = width >= 160 ? REGULAR : COMPACT;
             top = y + (profiles ? 78 : 96);
             viewportHeight = bounds.sidebarHeight(top);
             endDrag();
@@ -568,9 +574,9 @@ final class SplitMenu {
                 });
                 control.setAvailable(true);
                 // Center the strip over the entire pane. Give edge tabs room for their longer names.
-                int tabWidth = width + 4;
+                int tabWidth = Math.max(width + 4, 135);
                 int left = i * tabWidth / TABS.length;
-                control.setBounds(x - 1 + left, y + 36, (i + 1) * tabWidth / TABS.length - left, 24);
+                control.setBounds(x + (width - tabWidth) / 2 + left, y + 36, (i + 1) * tabWidth / TABS.length - left, 24);
                 tabs.add(control);
                 register.accept(control);
             }
@@ -647,7 +653,9 @@ final class SplitMenu {
 
         private void refreshHint() {
             String hint = "Search all   Ctrl+K";
-            search.setHint(Component.literal(font.width(hint) <= search.getWidth() - 32 ? hint : "Search all"));
+            int room = search.getWidth() - 32;
+            if (font.width(hint) > room) hint = font.width("Search all") <= room ? "Search all" : "Search";
+            search.setHint(Component.literal(hint));
         }
 
         private boolean allCollapsed() { return collapsed.size() == GROUPS.size(); }
@@ -689,7 +697,12 @@ final class SplitMenu {
                 if (query.equals(filter) || query.startsWith(filter + " ")) mode = filter;
             filteredList = !mode.isEmpty();
             resultsVisible = filteredList || !SearchMatcher.normalize(query).isEmpty();
-            count = pageList() ? pages.size() : resultsVisible && !filteredList ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
+            if (pageList()) count = pages.size();
+            else if (resultsVisible && !filteredList) count = Math.max(1, viewportHeight / 36);
+            else {
+                boolean headingsOnly = !arranging && !resultsVisible && AuroraConfig.get().moduleCategories && allCollapsed();
+                count = SplitLayout.sidebarRows(viewportHeight, headingsOnly ? GROUPS.size() : 0);
+            }
             if (search != null) {
                 clear.setAvailable(!query.isEmpty());
                 categories.setAvailable(query.isEmpty() && !content.settings && AuroraConfig.get().moduleCategories);
@@ -1050,7 +1063,7 @@ final class SplitMenu {
         private void icon(GuiGraphicsExtractor g, String name, SemanticActionControl button, int mx, int my) {
             if (!button.isAvailable()) return;
             MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(name), button.getX() + 11, button.getY() + 11,
-                    13, color(button.isFocused() || button.isMouseOver(mx, my) ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND_SECONDARY));
+                    16, color(button.isFocused() || button.isMouseOver(mx, my) ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND_SECONDARY));
             if (button.isMouseOver(mx, my)) TooltipPresenter.offer(button,
                     button == categories ? (allCollapsed() ? "Expand all categories" : "Collapse all categories")
                             : button.getMessage().getString(),
@@ -1125,7 +1138,7 @@ final class SplitMenu {
                     g.text(font, heading, x + 6,
                             AuroraFontRenderer.roleTextY(font, headingY, h, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
-                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 12, tint);
+                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 16, tint);
                     continue;
                 }
                 boolean active = arranging ? i == held : pageList() ? pages.get(i) == page
@@ -1136,11 +1149,11 @@ final class SplitMenu {
                             row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder(), 0, false);
                 if (active) MaterialSurface.cached(g, x + 3, ry + 7, 2, h - 14, 1, accent, 0, 0, false);
                 float centerY = ry + h / 2f;
-                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, centerY, 13,
+                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + metrics.iconCenter, centerY, metrics.iconSize,
                         active || focused ? accent : muted);
                 drawName(g, row, active || focused ? accent : fg);
                 if (arranging) MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("drag_indicator"),
-                        x + width - 14, centerY, 13, active ? accent : muted);
+                        x + width - 14, centerY, 16, active ? accent : muted);
                 if (row.toggle != null) {
                     row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, centerY - 7, 28, 14, mx, my);
                 }

@@ -41,6 +41,11 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   than 200 units for controls and labels. If necessary, reduce the effective
   scale to fit 500 by 316 Aurora units without changing the saved preference.
   Use the same scale for drawing, scrolling and pointer input.
+- Give navigation up to 212 units of the existing frame. Widen it beyond
+  164 only once the detail pane can fit two columns. Use 18-unit feature
+  icons (16 in narrow sidebars) and aim for 28 units per row. At minimum
+  height, show six feature rows or all eight folded categories together.
+  The pack browser keeps its own filter column.
 - Choose the reorder icon or Settings → Appearance → Feature Order to arrange
   features. Drag a row or use Ctrl or Shift with the arrow keys. Escape cancels
   a drag. The checkmark or Escape leaves arrange mode. Feature Categories switches between preset groups and a flat list without losing the saved order. Moving a row switches to the flat list. Reset Feature Order restores the catalog order. Profiles keeps its search and actions in the
