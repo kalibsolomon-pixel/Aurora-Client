@@ -42,8 +42,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 
 ### 3.1 HUD Editor (Right Shift, in game) `{hudEditorKey}`
 
-- **Next widget** selects modules in turn, including hidden ones. Select a module to move, resize, hide, lock, configure or disable it. The toolbar also offers Undo, Redo, layout selection, Guides and Snap. Hold Alt to reach a covered widget.
-- **Drag a module** to move it. `{hud:drag}`
+- **Drag a module** to move it. Hold Alt to reach widgets under the editor buttons. `{hud:drag}`
 - In Settings > World & HUD > HUD Editor, **Alignment Guides** marks nearby edges and centers on the screen and other visible modules. **Snapping** aligns a module within three GUI pixels of a match. Hold Shift after starting a drag to move freely. Both options start off and stay with this installation. `{hudEditorAlignmentGuides}` `{hudEditorSnapping}`
 - **Drag a corner**: resize it (scale). `{hud:resize}`
 - **Shift + left-click**: open that module's Aurora settings. `{hud:openSettings}`
@@ -53,7 +52,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 - **Ctrl+Z** undoes a change. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it. One drag or resize counts as one change. Up to 64 changes stay available in the current editor session.
 - **Ctrl+click** selects unlocked widgets. Select at least three and press **Ctrl+X** for equal horizontal gaps or **Ctrl+V** for equal vertical gaps. The two outer edges stay fixed. Click empty space to clear the selection.
 - **Ctrl+R** copies the current layout for this exact GUI width and height. The saved size follows the profile. Changing the window or GUI scale selects a matching layout if one exists, otherwise the shared layout. **Ctrl+R** again removes this size's copy and restores the shared layout. Switching sizes clears editor history.
-- Press **H** in the HUD Editor to hide or show the shortcut guide. Aurora remembers this choice across profiles and restarts. `{hudEditorGuideHidden}`
+- Press **H** in the HUD Editor to hide or show the shortcut guide. It stays out of the way while dragging or when it would cover a widget. Aurora remembers your choice across profiles and restarts. `{hudEditorGuideHidden}`
 - **Reset Positions** button: clears all saved positions. `{hud:resetPositions}`
 - **Aurora Settings** button: opens the main Aurora screen. `{hud:openAurora}`
 - **Esc**: save the layout and leave. `{hud:exit}`
