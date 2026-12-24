@@ -39,7 +39,7 @@ public final class MemoryVoiceScreen extends NativeGui.ScreenBase implements The
     private double shownLevel = FLOOR;
 
     public MemoryVoiceScreen(Screen parent) {
-        super(Component.literal("Voice Recording"));
+        super(Component.literal("Voice & Privacy"));
         this.parent = parent;
     }
 
@@ -59,8 +59,8 @@ public final class MemoryVoiceScreen extends NativeGui.ScreenBase implements The
         x = (width - w) / 2;
         int first = rows == null ? 0 : rows.first();
         rows = new MemoryRows(font, menu, x + PAD, w - 2 * PAD + 3, this::addRenderableWidget);
-        rows.heading("Microphone");
-        rows.toggle("Record Microphone", "Records your voice into clips and recordings. Kept on your computer, and never sent anywhere.",
+        rows.heading("Microphone · Device and level test");
+        rows.toggle("Record Microphone", "Opens your microphone here and while capturing play. Choose which tracks to include separately at export.",
                 () -> cfg.memoryMicrophone, () -> { cfg.memoryMicrophone = !cfg.memoryMicrophone; AuroraConfig.save(); });
         rows.choice("Device", "The microphone to record.", () -> cfg.memoryMicrophoneDevice.isEmpty() ? "System Default" : name(cfg.memoryMicrophoneDevice), () -> {
             var items = new ArrayList<MemoryMenu.Item>();
@@ -74,8 +74,8 @@ public final class MemoryVoiceScreen extends NativeGui.ScreenBase implements The
                 MemoryRows.slider(() -> cfg.memoryMicrophoneThreshold, v -> cfg.memoryMicrophoneThreshold = (int) v,
                         threshold.min(), threshold.max(), threshold.step()),
                 () -> "−" + -cfg.memoryMicrophoneThreshold + " dB", AuroraConfig::save);
-        rows.heading("Simple Voice Chat");
         boolean mod = MemoryVoiceChat.available();
+        rows.heading(mod ? "Simple Voice Chat · Tell participants first" : "Requires Simple Voice Chat");
         rows.toggle("Record Voice Chat", mod ? "Records the players you hear in Simple Voice Chat, and you if Record Microphone is off. Tell them you're recording."
                         : "Needs the Simple Voice Chat mod.",
                 () -> cfg.memoryVoiceChat, () -> { cfg.memoryVoiceChat = !cfg.memoryVoiceChat; AuroraConfig.save(); }, () -> mod);

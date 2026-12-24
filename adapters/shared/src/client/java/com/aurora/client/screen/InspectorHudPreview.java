@@ -61,6 +61,7 @@ import java.util.Objects;
  */
 final class InspectorHudPreview {
     enum Kind {
+        SATURATION("Saturation preview", false),
         INFO("Info HUD preview", true),
         CPS("CPS preview", false),
         PING("Ping preview", false),
@@ -72,7 +73,10 @@ final class InspectorHudPreview {
         POTION("Potion HUD preview", true),
         INVENTORY("Inventory HUD preview", true),
         SCOREBOARD("Scoreboard preview", true),
-        HEALTH("Health preview", false),
+        HEALTH("Health preview", true),
+        HITBOX("Hitbox preview", true),
+        DAMAGE("Damage flash", true),
+        GLINT("Enchantment glint", true),
         ALERTS("Alerts preview", true);
 
         final String label;
@@ -90,6 +94,7 @@ final class InspectorHudPreview {
     static Kind forFeature(String id) {
         if (id == null) return null;
         return switch (id) {
+            case "saturation_bar" -> Kind.SATURATION;
             case "info_module" -> Kind.INFO;
             case "cps" -> Kind.CPS;
             case "ping" -> Kind.PING;
@@ -102,6 +107,9 @@ final class InspectorHudPreview {
             case "inventory_hud" -> Kind.INVENTORY;
             case "scoreboard" -> Kind.SCOREBOARD;
             case "player_health" -> Kind.HEALTH;
+            case "hitbox" -> Kind.HITBOX;
+            case "hit_color" -> Kind.DAMAGE;
+            case "glint_color" -> Kind.GLINT;
             case "alerts" -> Kind.ALERTS;
             default -> null;
         };
@@ -297,6 +305,7 @@ final class InspectorHudPreview {
     String render(GuiGraphicsExtractor g, Minecraft mc, AuroraConfig cfg, int stageX, int stageY, int stageW, int stageH) {
         if (mc == null || mc.font == null || stageW <= 0 || stageH <= 0) return null;
         return switch (kind) {
+            case SATURATION -> renderSaturation(g, stageX, stageY, stageW, stageH);
             case INFO -> renderInfo(g, mc, cfg, stageX, stageY, stageW, stageH);
             case CPS -> renderCps(g, mc.font, cfg, stageX, stageY, stageW, stageH);
             case PING -> renderPing(g, mc, cfg, stageX, stageY, stageW, stageH);
@@ -308,9 +317,100 @@ final class InspectorHudPreview {
             case POTION -> renderPotion(g, mc.font, cfg, stageX, stageY, stageW, stageH);
             case INVENTORY -> renderInventory(g, mc.font, cfg, stageX, stageY, stageW, stageH);
             case SCOREBOARD -> renderScoreboard(g, mc.font, cfg, stageX, stageY, stageW, stageH);
+            case HITBOX -> renderHitboxes(g, mc.font, cfg, stageX, stageY, stageW, stageH);
+            case DAMAGE, GLINT -> renderTint(g, cfg, stageX, stageY, stageW, stageH);
             case HEALTH -> renderHealth(g, mc.font, cfg, stageX, stageY, stageW, stageH);
             case ALERTS -> renderAlerts(g, mc.font, cfg, stageX, stageY, stageW, stageH);
         };
+    }
+
+    private static final String[] BOX_LABELS = {"Default", "Targeted", "Projectile"};
+
+    /** Screen-space example of the shared eye/look flags and projectile width/color gate. */
+    private static String renderHitboxes(GuiGraphicsExtractor g, Font font, AuroraConfig cfg,
+                                         int x, int y, int w, int h) {
+        int cell = 74;
+        for (String label : BOX_LABELS) cell = Math.max(cell, font.width(label) + 12);
+        beginCentered(g, cell * 3, 46 + font.lineHeight, 1, x, y, w, h, 1.25f);
+        try {
+            for (int i = 0; i < 3; i++) {
+                boolean target = i == 1;
+                boolean override = i == 2 && cfg.hitboxProjectileColorEnabled;
+                int color = override ? cfg.hitboxProjectileColor : target ? cfg.hitboxTargetColor : cfg.hitboxColor;
+                int stroke = Math.max(1, Math.round((float) (override ? cfg.hitboxProjectileLineWidth : cfg.hitboxLineWidth)));
+                int center = i * cell + cell / 2;
+                int left = center - 11, right = center + 11;
+                int top = i == 2 ? 10 : 1, bottom = i == 2 ? 32 : 40;
+                g.fill(left, top, right, top + stroke, color);
+                g.fill(left, bottom - stroke, right, bottom, color);
+                g.fill(left, top + stroke, left + stroke, bottom - stroke, color);
+                g.fill(right - stroke, top + stroke, right, bottom - stroke, color);
+                int eye = i == 2 ? 21 : 9;
+                if (target ? cfg.hitboxTargetEyeLine : cfg.hitboxEyeLine)
+                    g.fill(left, eye, right, eye + stroke, 0xFFFF5555);
+                if (target ? cfg.hitboxTargetLookDirection : cfg.hitboxLookDirection)
+                    g.fill(center, eye, center + 5 + (int) Math.round(1.5 * cfg.hitboxLookLength), eye + stroke, 0xFF5555FF);
+                HudTextPainter.draw(g, font, BOX_LABELS[i], center - font.width(BOX_LABELS[i]) / 2, 46, -1);
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+        return null;
+    }
+
+    /** Illustrate each effect on the same pack textures, without mutating the player's equipment. */
+    private String renderTint(GuiGraphicsExtractor g, AuroraConfig cfg, int x, int y, int w, int h) {
+        long ms = System.nanoTime() / 1_000_000L;
+        boolean damage = kind == Kind.DAMAGE;
+        boolean flash = cfg.reducedMotion || Math.floorMod(ms, 1800) < cfg.hitColorFlashTicks * 50;
+        beginCentered(g, 60, 16, 2, x, y, w, h, 3f);
+        try {
+            for (int i = 0; i < 3; i++) {
+                int left = i * 22;
+                var texture = GEAR[i == 2 ? 4 : i].texture;
+                icon(g, texture, left, 0);
+                if (damage) {
+                    if (flash && (i == 2 || cfg.hitColorTintArmor))
+                        g.blit(NativePipelines.GUI_TEXTURED, texture, left, 0, 0, 0, 16, 16, 16, 16, cfg.hitColor);
+                    if (i == 1) {
+                        int trim = flash && cfg.hitColorTintArmor && cfg.hitColorTintArmorTrims ? cfg.hitColor : 0xffffd37a;
+                        g.fill(left + 4, 11, left + 12, 12, trim);
+                    }
+                } else {
+                    boolean custom = i == 2 || cfg.glintColorTintArmor;
+                    int color = custom ? cfg.glintColor : 0xffad79ff;
+                    int alpha = (color >>> 24) * (custom ? cfg.glintColorIntensity : 100) / 100;
+                    int phase = cfg.reducedMotion ? 14 : (int) Math.floorMod(ms / 48, 22);
+                    for (int row = 0; row < 16; row++) {
+                        int start = Math.floorMod(phase + (custom && cfg.glintColorAlternative ? row : -row), 22) - 3;
+                        int from = Math.max(0, start), to = Math.min(16, start + 5);
+                        if (from < to && alpha > 0)
+                            g.blit(NativePipelines.GUI_TEXTURED, texture, left + from, row, from, row, to - from, 1,
+                                    16, 16, ThemeManager.withAlpha(color, alpha));
+                    }
+                }
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+        return null;
+    }
+
+    private static final Identifier FOOD = Identifier.withDefaultNamespace("hud/food_full");
+
+    private static String renderSaturation(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        beginCentered(g, 81, 9, 3, x, y, w, h, 2f);
+        try {
+            for (int i = 0; i < 10; i++) {
+                int left = 72 - i * 8;
+                g.blitSprite(NativePipelines.GUI_TEXTURED, FOOD, left, 0, 9, 9);
+                if (i < 5) g.blit(NativePipelines.GUI_TEXTURED, com.aurora.client.hud.SaturationOverlay.ICONS,
+                        left, 0, i < 4 ? 27 : 18, 0, 9, 9, 256, 256, 0xFFFFFFFF);
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+        return null;
     }
 
     private static void beginCentered(GuiGraphicsExtractor g, int contentW, int contentH, int pad,
@@ -660,6 +760,7 @@ final class InspectorHudPreview {
         int extraCount = extra == null ? 0 : Math.min(extra.size(), KS_MAX_EXTRA);
         boolean any = cfg.keystrokesShowMovement || cfg.keystrokesShowMouse || cfg.keystrokesShowCps
                 || cfg.keystrokesShowSpacebar || cfg.keystrokesShowExtra || extraCount > 0;
+        ksScale = 0;
         if (!any) return "No keys enabled";
 
         Font font = mc.font;
@@ -681,6 +782,9 @@ final class InspectorHudPreview {
         float bgAlpha = (float) Math.clamp(cfg.keystrokesBgOpacity, 0.0, 1.0);
         boolean keycap = cfg.keystrokesKeyStyle == AuroraConfig.KeystrokesKeyStyle.KEYCAP;
 
+        ksScale = fitScale(KS_WIDTH, h, 5, stageW, stageH, desiredScale);
+        ksX = stageX + (stageW - KS_WIDTH * ksScale) * .5f;
+        ksY = stageY + (stageH - h * ksScale) * .5f;
         beginCentered(g, KS_WIDTH, h, 5, stageX, stageY, stageW, stageH, desiredScale);
         try {
             HudBackgrounds.draw(g, 0, 0, KS_WIDTH, h, cfg.keystrokesBgMode, cfg.keystrokesBgColor, bgAlpha);
@@ -763,6 +867,49 @@ final class InspectorHudPreview {
             g.pose().popMatrix();
         }
         return null;
+    }
+
+    private float ksX, ksY, ksScale;
+
+    /** Use the same fitted preview geometry as the renderer, including compact mouse rows. */
+    boolean toggleKeyGroup(double mouseX, double mouseY) {
+        if (kind != Kind.KEYSTROKES || ksScale <= 0) return false;
+        double x = (mouseX - ksX) / ksScale, y = (mouseY - ksY) / ksScale;
+        if (x < 0 || x >= KS_WIDTH || y < 0) return false;
+        var cfg = AuroraConfig.get();
+        if (cfg.keystrokesShowMovement) {
+            if (y < KS_CELL && (x < KS_CELL + KS_GAP || x >= 2 * KS_CELL + KS_GAP)) return false;
+            if (y < KS_CELL * 2 + KS_GAP) {
+                cfg.keystrokesShowMovement = false;
+                AuroraConfig.save();
+                return true;
+            }
+            y -= 2 * (KS_CELL + KS_GAP);
+        }
+        if (cfg.keystrokesShowMouse) {
+            if (y < ksMouseHeight(cfg)) {
+                if (y >= KS_CELL) cfg.keystrokesShowCps = false;
+                else if (cfg.keystrokesShowMiddleMouse && x >= KS_CELL + KS_GAP && x < KS_CELL * 2 + KS_GAP)
+                    cfg.keystrokesShowMiddleMouse = false;
+                else cfg.keystrokesShowMouse = false;
+                AuroraConfig.save();
+                return true;
+            }
+            y -= ksMouseHeight(cfg) + KS_GAP;
+        } else if (cfg.keystrokesShowCps) {
+            if (y < KS_CPS_H) {
+                cfg.keystrokesShowCps = false;
+                AuroraConfig.save();
+                return true;
+            }
+            y -= KS_CPS_H + KS_GAP;
+        }
+        if (cfg.keystrokesShowSpacebar && y < KS_SPACE_H) cfg.keystrokesShowSpacebar = false;
+        else if (cfg.keystrokesShowExtra && y - (cfg.keystrokesShowSpacebar ? KS_SPACE_H + KS_GAP : 0) < KS_CELL)
+            cfg.keystrokesShowExtra = false;
+        else return false;
+        AuroraConfig.save();
+        return true;
     }
 
     private static int ksMouseHeight(AuroraConfig cfg) {
@@ -1380,7 +1527,7 @@ final class InspectorHudPreview {
         }
         int w = dataW + 4;
         int h = 10 + SCOREBOARD_NAMES.length * 9;
-        float desiredScale = Math.clamp((float) cfg.scoreboardScale, HudModule.MIN_SCALE, HudModule.MAX_SCALE);
+        float desiredScale = HudControls.scoreboardPercent(cfg) / 100f;
         int textColor = cfg.scoreboardTextColor == null ? -1 : cfg.scoreboardTextColor;
 
         beginCentered(g, w, h, 4, stageX, stageY, stageW, stageH, desiredScale);
@@ -1389,9 +1536,9 @@ final class InspectorHudPreview {
             HudTextPainter.draw(g, font, "Scoreboard", (w - font.width("Scoreboard")) / 2, 0, textColor);
             for (int i = 0; i < SCOREBOARD_NAMES.length; i++) {
                 int rowY = 10 + i * 9;
-                HudTextPainter.draw(g, font, SCOREBOARD_NAMES[i], 2, rowY, textColor);
+                HudTextPainter.draw(g, font, SCOREBOARD_NAMES[i], 2, rowY, i == 0 ? 0xffff5555 : i == 1 ? 0xff5555ff : textColor);
                 String score = SCOREBOARD_SCORES[i];
-                HudTextPainter.draw(g, font, score, w - 2 - font.width(score), rowY, textColor);
+                HudTextPainter.draw(g, font, score, w - 2 - font.width(score), rowY, 0xffff5555);
             }
         } finally {
             g.pose().popMatrix();
@@ -1415,11 +1562,16 @@ final class InspectorHudPreview {
         int hudColor = HudText.color(cfg.playerHealthHudTextColor, cfg.hudColor);
 
         int gap = 18;
-        int totalW = entityW + gap + hudW;
+        int first = Math.max(entityW, font.width("Above entities"));
+        int second = Math.max(hudW, font.width("My health"));
+        int totalW = first + gap + second;
         int totalH = Math.max(entityH, hudH);
-
-        beginCentered(g, totalW, totalH, 4, stageX, stageY, stageW, stageH, 1f);
+        int offset = (first - entityW) / 2;
+        beginCentered(g, totalW, totalH + font.lineHeight + 5, 4, stageX, stageY, stageW, stageH, 1f);
         try {
+            HudTextPainter.draw(g, font, "Above entities", (first - font.width("Above entities")) / 2, 0, -1);
+            HudTextPainter.draw(g, font, "My health", first + gap + (second - font.width("My health")) / 2, 0, -1);
+            g.pose().translate(offset, font.lineHeight + 5);
             int entityY = (totalH - entityH) / 2;
             if (heartsMode) {
                 for (int i = 0; i < 10; i++) {
@@ -1436,7 +1588,7 @@ final class InspectorHudPreview {
                 HudTextPainter.draw(g, font, "16", 2 + heartW, ty, 0xFFFFFFFF);
             }
 
-            int hudX = entityW + gap;
+            int hudX = first + gap + (second - hudW) / 2 - offset;
             int hudY = (totalH - hudH) / 2;
             HudBackgrounds.draw(g, hudX, hudY, hudW, hudH, cfg.playerHealthHudBgMode, cfg.playerHealthHudBgColor, 1f);
             g.blitSprite(NativePipelines.GUI_TEXTURED, HEART_FULL, hudX, hudY + (hudH - HEART_SIZE) / 2, HEART_SIZE, HEART_SIZE);

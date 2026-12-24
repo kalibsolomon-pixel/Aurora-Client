@@ -70,6 +70,17 @@ final class MemoryProjects {
         }, Minecraft.getInstance());
     }
 
+    static List<MemoryProject> library() { return library; }
+
+    static void resume(Minecraft mc, MemoryLibraryScreen parent, int index) {
+        if (!ready() || index < 0 || index >= library.size()) return;
+        if (index != project) shot = 0;
+        project = index;
+        var visit = new Visit(selected(), shot, Action.EDIT, null);
+        MemoryViewer.watch(mc, parent, visit.cut().source(MemoryClips.directory()),
+                new MemoryViewer.Start(0, MemoryCamera.Mode.FREE, null, null, visit));
+    }
+
     static void nextProject() {
         if (error != null) { load(); return; }
         if (!ready() || library.isEmpty()) return;
@@ -248,7 +259,7 @@ final class MemoryProjects {
         if (action != Action.EDIT) shot = 0;
         var movie = action == Action.EXPORT ? new MemoryProjectMovie(MemoryExport.directory(),
                 selected().cuts().size(), com.aurora.client.util.StreamerMode.hideOtherNames() ? "Reel" : selected().name(),
-                com.aurora.client.config.MemorySettings.export(com.aurora.client.config.AuroraConfig.get())) : null;
+                com.aurora.client.config.MemorySettings.projectExport(com.aurora.client.config.AuroraConfig.get())) : null;
         MemoryViewer.openProject(mc, new Visit(selected(), shot, action, movie), s.back);
     }
 }

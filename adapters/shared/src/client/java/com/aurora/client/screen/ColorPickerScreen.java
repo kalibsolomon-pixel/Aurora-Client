@@ -2,7 +2,6 @@ package com.aurora.client.screen;
 
 import com.aurora.client.adapter.NativeGui;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -48,7 +47,10 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
      *  (a per-button blur tinted each control by whatever sat behind it). */
     @Override public boolean parentGlassOnly() { return true; }
 
-    private final Screen parent;
+    private final PickerReturn destination;
+    private final int original;
+    private final boolean supportsAlpha;
+    private String hexDraft;
     private final IntConsumer onApply;
 
     private float hue, sat, lit, alpha;
@@ -61,6 +63,7 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
 
     private DragTarget dragging = DragTarget.NONE;
     private EditBox hexField;
+    private ButtonWidget applyButton;
     private boolean syncingHex;
     /** Live refusal message under the hex field (null = the text parses); design language §11.12. */
     private String hexError;
@@ -104,11 +107,17 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
     private enum DragTarget { NONE, PAD, HUE, ALPHA }
 
     public ColorPickerScreen(Screen parent, String title, int initial, IntConsumer onApply) {
+        this(parent, title, initial, true, onApply);
+    }
+
+    public ColorPickerScreen(Screen parent, String title, int initial, boolean supportsAlpha, IntConsumer onApply) {
         super(Component.literal(title));
-        this.parent = parent;
+        destination = new PickerReturn(parent);
+        this.supportsAlpha = supportsAlpha;
+        original = supportsAlpha ? initial : initial | 0xFF000000;
         this.onApply = onApply;
 
-        float[] hsla = ColorEntryHelper.argbToHsla(initial);
+        float[] hsla = ColorEntryHelper.argbToHsla(original);
         this.hue = hsla[0];
         this.sat = hsla[1];
         this.lit = hsla[2];
@@ -140,8 +149,9 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
         int edge = com.aurora.client.ui.util.UiDensity.TITLE_X;
         int header = com.aurora.client.ui.util.UiDensity.HEADER;
         int bh = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
-        int maxPad = Math.min(panelH - header - 20 - bh - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 12, panelW - 2 * edge - 2 * 20 - 30 - 128);
-        pickerSupportable = maxPad >= MIN_PAD;
+        int room = panelH - header - 20 - bh - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 12;
+        int maxPad = Math.min(room, panelW - 2 * edge - (supportsAlpha ? 88 : 54) - 128);
+        pickerSupportable = maxPad >= MIN_PAD && room >= 84;
         padSize = pickerSupportable ? maxPad : MIN_PAD; // unused when unsupported
         padX = panelX + edge;
         padY = panelY + header + 20;
@@ -156,13 +166,13 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
         alphaX = hueX + hueW + 14;
         alphaY = padY;
 
-        previewX = alphaX + alphaW + 20;
+        previewX = (supportsAlpha ? alphaX + alphaW : hueX + hueW) + 20;
         previewY = padY;
         // The preview is a SQUARE sample (owner ruling, 2026-10-30 — was a
         // wide previewW×24 rectangle); the hex field keeps the right
         // column's full width, not the sample's.
         int rightColW = panelX + panelW - edge - previewX;
-        previewW = Math.max(28, Math.min(60, rightColW));
+        previewW = Math.max(28, Math.min(Math.min(60, (rightColW - 8) / 2), room - 56));
         previewH = previewW;
 
         int hexY = previewY + previewH + 22;
@@ -172,8 +182,8 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
                     previewX, hexY, Math.min(108, Math.max(previewW, rightColW)), com.aurora.client.ui.util.UiDensity.FIELD_H,
                     Component.literal("Hex")
             );
-            hexField.setMaxLength(9);
-            hexField.setValue(formatHex(currentArgb()));
+            hexField.setMaxLength(64);
+            hexField.setValue(hexDraft == null ? formatHex(original) : hexDraft);
             hexField.setResponder(this::onHexChanged);
             this.addRenderableWidget(hexField);
         } else {
@@ -190,9 +200,9 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
                 cancelX, btnY, btnW, btnH,
                 Component.literal("Cancel"),
                 "Discards any edits and returns.",
-                () -> com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent)).glassBackground(true));
+                this::onClose).glassBackground(true));
 
-        this.addRenderableWidget(ButtonWidget.semantic(
+        applyButton = this.addRenderableWidget(ButtonWidget.semantic(
                 applyX, btnY, btnW, btnH,
                 Component.literal("Apply"),
                 "Applies the selected color and returns.",
@@ -201,8 +211,9 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
                     // field's own text is the user's to fix or Escape.
                     if (hexError != null) return;
                     onApply.accept(currentArgb());
-                    com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+                    onClose();
                 }).glassStyle(Button.GlassStyle.STAINED).primary(true));
+        applyButton.active = hexError == null;
     }
 
     private int currentArgb() {
@@ -210,7 +221,7 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
     }
 
     private String formatHex(int argb) {
-        return String.format("#%08X", argb);
+        return supportsAlpha ? String.format("#%08X", argb) : String.format("#%06X", argb & 0xFFFFFF);
     }
 
     /**
@@ -222,9 +233,11 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
      */
     private void onHexChanged(String s) {
         if (syncingHex) return;
-        Integer argb = HexText.parseArgbOrRgb(s);
+        hexDraft = s;
+        Integer argb = supportsAlpha ? HexText.parseArgbOrRgb(s) : HexText.parseRgb(s);
+        applyButton.active = argb != null;
         if (argb == null) {
-            hexError = "Use 6 hex digits, like 3A7BFF";
+            hexError = supportsAlpha ? "Use 6 or 8 hex digits" : "Use 6 hex digits";
             return;
         }
         hexError = null;
@@ -236,10 +249,12 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
         if (hexField == null) return;
         syncingHex = true;
         try {
-            hexField.setValue(formatHex(currentArgb()));
+            hexDraft = formatHex(currentArgb());
+            hexField.setValue(hexDraft);
             // The field now holds the canonical (valid) text — a refusal from
             // the text the user just replaced must not linger to block Apply.
             hexError = null;
+            applyButton.active = true;
         } finally {
             syncingHex = false;
         }
@@ -315,29 +330,23 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
         int hueMark = hueY + (int)(hue * hueH);
         ctx.fill(hueX - 2, hueMark - 1, hueX + hueW + 2, hueMark + 1, 0xFFFFFFFF);
 
-        UiLayerCache.drawSurface(ctx, alphaCache,
-                themeGen ^ scale * 31L ^ bits(hue) * 31L ^ bits(sat) * 17L ^ bits(lit), alphaX, alphaY, alphaW, alphaH,
-                () -> drawAlphaInto(ctx, 0, 0));
-        int alphaMark = alphaY + (int)((1f - alpha) * alphaH);
-        ctx.fill(alphaX - 2, alphaMark - 1, alphaX + alphaW + 2, alphaMark + 1, 0xFFFFFFFF);
+        if (supportsAlpha) {
+            UiLayerCache.drawSurface(ctx, alphaCache,
+                    themeGen ^ scale * 31L ^ bits(hue) * 31L ^ bits(sat) * 17L ^ bits(lit), alphaX, alphaY, alphaW, alphaH,
+                    () -> drawAlphaInto(ctx, 0, 0));
+            int alphaMark = alphaY + (int)((1f - alpha) * alphaH);
+            ctx.fill(alphaX - 2, alphaMark - 1, alphaX + alphaW + 2, alphaMark + 1, 0xFFFFFFFF);
+        }
 
-        float previewRadius = Math.min(previewH / 2f, MaterialSurface.FIELD_RADIUS);
-        UiLayerCache.drawSurface(ctx, previewCache,
-                themeGen ^ scale * 31L ^ previewW * 7919L ^ previewH * 17L, previewX, previewY, previewW, previewH,
-                () -> {
-                    drawCheckerboard(ctx, 0, 0, previewW, previewH);
-                    if (previewRadius > 0f) clipPreview(previewCache, previewW, previewH, previewRadius);
-                });
-        RenderUtil.drawRoundedRectAA(ctx, previewX, previewY, previewW, previewH, previewRadius, currentArgb());
-        // The preview, pad and strips use the same square frame as other color samples.
-        RenderUtil.drawRoundedOutlineAA(ctx, previewX, previewY, previewW, previewH,
-                previewRadius, 1.0f, 0xFFFFFFFF);
+        drawSample(ctx, themeGen, scale, previewX, original);
+        drawSample(ctx, themeGen, scale, previewX + previewW + 8, currentArgb());
 
         // Strip captions centered over their strips; field captions share the content column.
         AuroraFontRenderer.drawCentered(ctx, tr, Component.literal("Hue"), hueX + hueW / 2, hueY - 12, labelCol);
-        AuroraFontRenderer.drawCentered(ctx, tr, Component.literal("Alpha"), alphaX + alphaW / 2, alphaY - 12, labelCol);
-        ctx.text(tr, Component.literal("Preview"), previewX, previewY - 12, labelCol, false);
-        ctx.text(tr, Component.literal("Hex"), previewX, previewY + previewH + 10, labelCol, false);
+        if (supportsAlpha) AuroraFontRenderer.drawCentered(ctx, tr, Component.literal("Alpha"), alphaX + alphaW / 2, alphaY - 12, labelCol);
+        ctx.text(tr, Component.literal("Old"), previewX, previewY - 12, labelCol, false);
+        ctx.text(tr, Component.literal("Preview"), previewX + previewW + 8, previewY - 12, labelCol, false);
+        ctx.text(tr, Component.literal(supportsAlpha ? "Hex #AARRGGBB" : "Hex #RRGGBB"), previewX, previewY + previewH + 10, labelCol, false);
 
         // (No bespoke hex-field outline: the hex EditBox is themed end-to-end by
         // the mod-wide EditBoxMixin — fill, border, text and caret — through
@@ -355,6 +364,20 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
             int lines = room >= 2 * tr.lineHeight ? 2 : room >= tr.lineHeight ? 1 : 0;
             if (lines > 0) FieldMessage.drawWrapped(ctx, tr, hexError, msgX, msgY, msgW, lines);
         }
+    }
+
+    private void drawSample(GuiGraphicsExtractor ctx, long themeGen, int scale, int x, int argb) {
+        float previewRadius = Math.min(previewH / 2f, MaterialSurface.FIELD_RADIUS);
+        UiLayerCache.drawSurface(ctx, previewCache,
+                themeGen ^ scale * 31L ^ previewW * 7919L ^ previewH * 17L, x, previewY, previewW, previewH,
+                () -> {
+                    drawCheckerboard(ctx, 0, 0, previewW, previewH);
+                    if (previewRadius > 0f) clipPreview(previewCache, previewW, previewH, previewRadius);
+                });
+        RenderUtil.drawRoundedRectAA(ctx, x, previewY, previewW, previewH, previewRadius, argb);
+        // The preview, pad and strips use the same square frame as other color samples.
+        RenderUtil.drawRoundedOutlineAA(ctx, x, previewY, previewW, previewH,
+                previewRadius, 1.0f, 0xFFFFFFFF);
     }
 
     /** Version helper: stable key contribution for a float. */
@@ -463,7 +486,7 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
                 updateFromHue(mouseY);
                 return true;
             }
-            if (inBounds(mouseX, mouseY, alphaX, alphaY, alphaW, alphaH)) {
+            if (supportsAlpha && inBounds(mouseX, mouseY, alphaX, alphaY, alphaW, alphaH)) {
                 dragging = DragTarget.ALPHA;
                 updateFromAlpha(mouseY);
                 return true;
@@ -523,6 +546,27 @@ public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScr
 
     @Override
     public void onClose() {
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        destination.open(this.minecraft);
+    }
+
+    /** A screen can recreate its controls during init. Remember the opener's position in tab order. */
+    record PickerReturn(Screen parent, int index) {
+        PickerReturn(Screen parent) {
+            this(parent, focusedIndex(parent));
+        }
+
+        private static int focusedIndex(Screen screen) {
+            return screen == null || screen.getFocused() == null ? -1 : screen.children().indexOf(screen.getFocused());
+        }
+
+        void open(net.minecraft.client.Minecraft client) {
+            // Mouse dispatch can assign focus to the opener after the constructor has run.
+            int target = focusedIndex(parent);
+            if (target < 0) target = index;
+            com.aurora.client.adapter.NativeUi.setScreen(client, parent);
+            if (parent != null && target >= 0 && target < parent.children().size()) {
+                parent.setFocused(parent.children().get(target));
+            }
+        }
     }
 }

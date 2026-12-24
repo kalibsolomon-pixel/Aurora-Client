@@ -111,6 +111,23 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
         return new SettingRowLayout(height, lines, label, track, readout, inline);
     }
 
+    /** Drop the control to its own line if whole words do not fit beside it.
+     * Use the same boxes for painting, hit tests, value editing and focus. */
+    public SettingRowLayout stackIfClipped(String text, int width, int lineHeight, int subtitleHeight,
+                                            boolean reset, TextMetrics measure) {
+        if (lines.stream().noneMatch(line -> line.endsWith("…"))) return this;
+        int room = Math.max(1, width - label.x() - 8 - (reset ? RESET_W + RESET_GAP : 0));
+        if (room <= label.width()) return this;
+        var full = WordWrap.lines(text, room, 3, measure);
+        int top = full.size() * (lineHeight + 1) + subtitleHeight + 5;
+        int band = Math.max(UiDensity.SIMPLE_ROW, control.height() + 4);
+        var name = new UiDensity.Rect(label.x(), 0, room + (reset ? RESET_W + RESET_GAP : 0), top);
+        var face = new UiDensity.Rect(control.x(), top + (band - control.height()) / 2,
+                control.width(), control.height());
+        var readout = new UiDensity.Rect(value.x(), top, value.width(), band);
+        return new SettingRowLayout(top + band, full, name, face, readout, false);
+    }
+
     /** Reserve live status/credit content without changing control dimensions. */
     public SettingRowLayout withSubtitle(int subtitleHeight, int lineHeight) {
         if (subtitleHeight <= 0) return this;

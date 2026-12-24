@@ -37,6 +37,7 @@ final class JumpPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
+    measureSettings(c, true);
     var j = a.jumps;
     if (j.attributed() == 0) {
       c.heading("No hits linked to an opponent");
@@ -49,7 +50,8 @@ final class JumpPage implements PhenomenaScreen.Page {
           new KButton("Open History", () -> s.selectTab(UiState.Tab.HISTORY)).content());
       return;
     }
-    c.heading("Jump timing");
+    c.heading("When did you jump?", "client ticks from impact");
+    if (j.judged() == 0) c.text("No eligible timing samples. See the skipped hits below.");
     if (j.judged() > 0) {
       c.stats(List.of(
           count("Same tick", j.same(), "jumped on impact", "The jump and hit happened in the same client tick."),
@@ -64,7 +66,9 @@ final class JumpPage implements PhenomenaScreen.Page {
     if (j.unattributed() > 0) skipped.add(j.unattributed() + " with no opponent match");
     if (!skipped.isEmpty()) c.note("Skipped " + String.join(", ", skipped) + ".");
     if (j.peak() > 0) {
-      c.heading("Jump offsets", "ticks before (−) or after (+) the hit");
+      c.heading("How early or late were jumps?", "hits per tick");
+      c.text("Negative offsets are early and positive offsets are late. "
+          + (j.mixed() ? "Saved timing windows vary by recording." : "Saved window ±" + j.window() + " ticks."));
       c.block(c.chartHeight(18) + 18, new FlowCharts.OffsetStrip(j));
       c.note("Same-tick jumps count toward the window. Client timing alone cannot confirm reduced knockback.");
     }
@@ -72,7 +76,7 @@ final class JumpPage implements PhenomenaScreen.Page {
     String heading = "Latest with incoming hits";
     String when = dateTime(latest.fight.startEpochMillis());
     var review = new KButton("Review recording", () -> {
-      s.state.openFight(latest.fight.id());
+      s.state.openTrend(latest.fight.id());
       s.rebuild();
     }).content();
     var font = s.getFont();
@@ -84,6 +88,7 @@ final class JumpPage implements PhenomenaScreen.Page {
       c.heading(heading, when);
       c.actions(review);
     }
+    c.text("This recording · Jump window ±" + latest.fight.policy().jumpWindowTicks() + " client ticks.");
     hits(c, latest);
   }
 

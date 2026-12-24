@@ -59,7 +59,7 @@ class OwnerCorrectionTest {
         assertFalse(toggle.contains("drawValueLineCentered(ctx, x + LABEL_PAD"));
         String items = source("screen/setting/ItemScaleSetting.java");
         assertFalse(items.contains("7 * 36"));
-        assertTrue(items.contains("getOrCreateSliders(id)) h += slider.height()"));
+        assertTrue(items.contains("editor(id)) h += part.height()"));
         assertTrue(items.contains("slider.clearCompactMeasurement()"));
     }
     @Test void statusSubtitlesFitAlongsideAnUnchangedSwitchAndLabelInset() {

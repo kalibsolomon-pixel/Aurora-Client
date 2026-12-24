@@ -16,7 +16,7 @@ import java.util.List;
 final class MemoryExportQueue {
     static final int MAX = 20;
 
-    record Item(MemoryExportSettings settings, MemoryProject.Cut cut, String range) {}
+    record Item(MemoryExportSettings settings, MemoryProject.Cut cut, String range, String visuals, String sound) {}
 
     private final MemoryViewer.Session session;
     private final List<Item> items = new ArrayList<>();
@@ -46,7 +46,9 @@ final class MemoryExportQueue {
         }
         items.add(new Item(settings, MemoryProjects.capture(session),
                 MemoryTimelineView.formatPrecise(range.inMs() - session.timeline.startMs()) + " – "
-                        + MemoryTimelineView.formatPrecise(range.outMs() - session.timeline.startMs())));
+                        + MemoryTimelineView.formatPrecise(range.outMs() - session.timeline.startMs()),
+                MemoryOutputSummary.visuals(settings, session.edits), MemoryOutputSummary.sound(settings, session.edits,
+                        session.voice.has(MemoryVoice.Source.MICROPHONE), session.voice.has(MemoryVoice.Source.VOICE_CHAT))));
         MemoryNotices.editorStatus("Added to the queue");
     }
 

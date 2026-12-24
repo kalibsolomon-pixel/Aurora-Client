@@ -72,7 +72,7 @@ class ConfigSafetyNetTest {
         cfg.crosshairSize = 11;
         cfg.zoomLevel = 7;
         var copy = manager.importCopy(full, com.aurora.client.config.profile.PortableProfile.Section.APPEARANCE);
-        assertTrue(FeaturePreferences.toggleFavorite(cfg, "zoom"));
+        cfg.favoriteFeatureIds.add("zoom"); // Legacy data remains inert and local.
         for (int i = 0; i < 15; i++) FeaturePreferences.edited(cfg, "id" + i);
         FeaturePreferences.edited(cfg, "id12");
         assertTrue(manager.switchTo(copy));
@@ -81,7 +81,6 @@ class ConfigSafetyNetTest {
         assertEquals(List.of("zoom"), cfg.favoriteFeatureIds);
         assertEquals(10, cfg.recentFeatureIds.size());
         assertEquals("id12", cfg.recentFeatureIds.getFirst());
-        assertFalse(FeaturePreferences.toggleFavorite(cfg, "zoom"));
         var hud = manager.exportActive(com.aurora.client.config.profile.PortableProfile.Section.HUD);
         assertTrue(hud.contains("moduleLayouts"));
         assertFalse(hud.contains("crosshairSize"));

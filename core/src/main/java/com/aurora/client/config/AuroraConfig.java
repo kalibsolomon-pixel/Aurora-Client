@@ -408,8 +408,8 @@ public class AuroraConfig implements Cloneable {
 
     private static ThemeDefinition clientTheme() {
         var theme = ThemeDefinition.defaults();
-        theme.accent = 0xFF8DEECD;
-        theme.background = 0xFF122524;
+        theme.accent = 0xFFB5E3BE;
+        theme.background = 0xFF283540;
         theme.backgroundOpacity = 0.82;
         return theme;
     }

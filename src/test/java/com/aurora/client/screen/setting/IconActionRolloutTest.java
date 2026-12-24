@@ -299,16 +299,13 @@ class IconActionRolloutTest {
     // ---- Source pins: Particle cards (owner redesign 2026-11-12) ----
 
     @Test
-    void particleCardsPairASwitchWithANavigationAction() {
+    void particleCardsPairASwitchWithAnInlineEditor() {
         String s = src(PARTICLE_ROW);
-        // The expand-in-place disclosure is gone: the card opens the
-        // particle's own detail screen and carries its visibility switch.
-        assertFalse(s.contains("expanded = !expanded;"), "no in-place disclosure");
-        assertTrue(s.contains("return List.of(openControl, toggleControl);"),
-                "two controls in visual order: open, then the switch");
-        assertTrue(s.contains("new FeatureDetailScreen(com.aurora.client.adapter.NativeUi.screen(mc), detail())"),
-                "the card opens the particle's own detail screen");
-        assertTrue(s.contains(".resetWith(() -> {"), "Reset clears only this particle");
+        assertTrue(s.contains("collapsedControls = List.of(openControl, toggleControl);"),
+                "two collapsed controls in visual order");
+        assertTrue(s.contains("() -> host.toggle(this)"), "particle editor expands in place");
+        assertTrue(s.contains("part.controlsWithReset()"), "individual properties have reset actions");
+        assertTrue(s.contains("restore(cfg.particleScale, defaults.particleScale)"), "Reset respects shipped values");
         assertTrue(s.contains("() -> Component.literal(visible() ? \"On\" : \"Off\")"),
                 "the switch narrates On/Off");
         // The switch zone wins; everything else on the card opens.

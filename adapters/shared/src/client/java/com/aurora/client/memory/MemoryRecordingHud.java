@@ -31,11 +31,11 @@ public final class MemoryRecordingHud {
     private MemoryRecordingHud() {}
 
     public static void renderHud(net.minecraft.client.gui.GuiGraphicsExtractor g) {
-        if (!AuroraConfig.get().memoryRecordingIndicator) return;
+        boolean showRecording = AuroraConfig.get().memoryRecordingIndicator && MemoryRecording.active();
         boolean microphone = MemoryMicrophone.open() || MemoryMicrophone.problem() != null;
-        if (!MemoryRecording.active() && !microphone) return;
+        if (!showRecording && !microphone) return;
         Minecraft mc = Minecraft.getInstance();
-        if (!MemoryRecording.active()) {
+        if (!showRecording) {
             int size = MIC + 2 * PAD, x = mc.getWindow().getGuiScaledWidth() - size - PAD;
             RenderUtil.drawRoundedRectAA(g, x, PAD, size, size, AuroraTheme.RADIUS_SMALL, 0xB0000000);
             microphone(g, mc, x + size / 2f, PAD + size / 2f);

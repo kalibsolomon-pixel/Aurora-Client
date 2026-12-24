@@ -130,7 +130,9 @@ public abstract class FeatureSetting {
                 : com.aurora.client.ui.util.UiDensity.SIMPLE_ROW;
         if (trailing && subH > 0) minimumHeight = Math.max(36, lineHeight + subH + 10);
         String displayLabel = inspector && this instanceof ThemeOpacitySetting ? "Opacity" : label;
-        compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, displayLabel, width,
+        // A shared inner edge keeps a short label and its switch in the same reading area.
+        int innerWidth = inspector && !(this instanceof SectionHeaderSetting) ? Math.min(width, 322) : width;
+        compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, displayLabel, innerWidth,
                 lineHeight, font::width, trackW, minimumHeight);
         if (trailing) compactRow = compactRow.trailingSliderValue();
         if (inspector && this instanceof ColorSetting) compactRow = compactRow.colorField();
@@ -139,6 +141,9 @@ public abstract class FeatureSetting {
         // Keep both lines of an inspector label when a reset arrow appears beside it.
         measuredResetRoom = resetRoom || inspector && (trailing || this instanceof ColorSetting);
         if (measuredResetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(displayLabel, lineHeight, font::width);
+        if (inspector && !(this instanceof SectionHeaderSetting))
+            compactRow = compactRow.stackIfClipped(displayLabel, innerWidth, lineHeight, subH,
+                    measuredResetRoom && hasResetDefault(), font::width);
         compactLabelWidth = 0;
         for (String line : compactRow.lines()) compactLabelWidth = Math.max(compactLabelWidth, font.width(line));
         compactWidth = width;

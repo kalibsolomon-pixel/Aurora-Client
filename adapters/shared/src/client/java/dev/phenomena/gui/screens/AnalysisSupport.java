@@ -35,8 +35,55 @@ final class AnalysisSupport {
     return DataCache.aggregate(screen.state.scope.limit);
   }
 
+  static String captureStep() {
+    var cfg = PhenomenaClient.config;
+    if (!com.aurora.client.config.AuroraConfig.get().pulsarEnabled) return "Turn on Pulsar in Overview to track fights.";
+    if (!cfg.tracking) return "Turn on Automatic capture in Capture, or start a manual recording.";
+    if (!cfg.recording) return "Enable Record finished fights to keep automatic wins and losses on disk.";
+    if (!PhenomenaClient.liveWorld()) return "Join a world to record your first fight.";
+    return "Finish a fight with a win or loss, or start and end a manual recording.";
+  }
+
+  static void captureActions(Content c) {
+    c.actions(new KButton("Capture settings", () -> {
+          c.screen.showSetting("Automatic capture");
+          c.screen.rebuild();
+        }).content(),
+        new KButton("Memory settings", () -> com.aurora.client.memory.MemoryStatus.setup(c.screen)).content());
+  }
+
+  /** Per-page snapshot of measured samples. Capture status can change while the chart is open. */
+  static void readings(Content c, Aggregate a) {
+    String count = switch (c.screen.state.tab) {
+      case REACH -> hits(a.reachCount) + " measured";
+      case JUMP -> a.jumps.judged() + " judged hits";
+      default -> a.attempts + " attacks";
+    };
+    String last = a.fights == 0 ? "None" : Format.historyTime(a.chronological.getLast().startEpochMillis());
+    String sample = "Sample: " + recordings(a.fights) + " · " + count;
+    c.lines(2, new Blocks.Lines(new java.util.function.Supplier<>() {
+      private CaptureStatus.View previous;
+      private List<String> lines;
+      @Override public List<String> get() {
+        var current = c.screen.capture.view();
+        if (current != previous) {
+          previous = current;
+          lines = List.of("Capture: " + current.title() + " · Latest " + last, sample);
+        }
+        return lines;
+      }
+    }));
+  }
+
+  static void measureSettings(Content c, boolean targets) {
+    c.actions(new KButton(targets ? "Measurement targets" : "Hit confirmation",
+            () -> c.screen.combatSettings(targets))
+        .tooltip("Adjust how new fights are measured. Saved results stay the same.").content());
+  }
+
   /** Writes the empty state and returns true when no fight is in scope. */
   static boolean empty(Content c, Aggregate a) {
+    readings(c, a);
     if (a.fights > 0) return false;
     c.guide("query_stats", "No recordings yet", switch (c.screen.state.tab) {
       case REACH -> REACH_REQUIREMENTS;
@@ -44,9 +91,8 @@ final class AnalysisSupport {
       case JUMP -> "Record a fight to review the timing of your jumps after taking a hit.";
       default -> "Finish a recording to review your results here.";
     });
-    c.space(5);
-    c.actions(new KButton("Recording controls", () -> c.screen.selectTab(
-        dev.phenomena.gui.ui.UiState.Tab.OVERVIEW)).content());
+    c.text(captureStep());
+    captureActions(c);
     return true;
   }
 

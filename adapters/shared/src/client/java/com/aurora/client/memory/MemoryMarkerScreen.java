@@ -67,7 +67,7 @@ final class MemoryMarkerScreen extends NativeGui.ScreenBase implements ThemedScr
         int left = x + EDGE, right = x + w - EDGE;
         int bh = UiDensity.HEADER_BUTTON_H;
         addRenderableWidget(ButtonWidget.semantic(right - 54, y + UiDensity.HEADER_TOP, 54, bh,
-                Component.literal("Back"), "Return to Memories.", this::onClose));
+                Component.literal("Back"), "Return to Memory Library.", this::onClose));
         first = selected / perPage * perPage;
         int end = Math.min(first + perPage, matches.size());
         heading = AuroraFontRenderer.ellipsizeRole(font, title.getString(), right - x - UiDensity.TITLE_X - 60,

@@ -103,7 +103,7 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
   private final List<KButton> tabButtons = new ArrayList<>();
   /** Body holds the widgets, viewport is the scroll track, restClip hides partial rows and charts before scrolling. */
   private Rect frame, body, viewport, restClip;
-  private int divider, contentLeft, sectionInset, toolsLeft;
+  private int divider, contentLeft, sectionInset, toolsLeft, headerEnd;
   private boolean scopeInHeader;
   private static final String MORE = IconCatalog.glyph("expand_more");
   private static final String PULSE = IconCatalog.glyph("monitor_heart");
@@ -119,6 +119,10 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
   private Object builtKey;
   private float indicatorX = -1;
   private Consumer<KeyEvent> keyCapture;
+
+  public static PhenomenaScreen destination(Screen parent, String target) {
+    return new PhenomenaScreen(parent).showSetting(target);
+  }
 
   public PhenomenaScreen() { this(null); }
   public PhenomenaScreen(Screen parent) {
@@ -203,7 +207,20 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
     // The range picker shares the heading when the count and both actions fit.
     var tools = page.toolbar(this);
     int tx = contentLeft + toolbarWidth();
-    int headerEnd = frame.right() - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_W - 8;
+    headerEnd = frame.right() - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_W - 8;
+    if (page instanceof HistoryPage history) {
+      var record = history.recordButton();
+      int available = headerEnd - contentLeft - font.width(AuroraFontRenderer.role(Tab.HISTORY.label, AuroraFontRenderer.Role.TITLE)) - 6;
+      int buttonW = Math.min(available, record.preferredWidth(font) + 6);
+      history.headerRecording(buttonW >= 78);
+      if (buttonW >= 78) {
+        int h = UiDensity.HEADER_BUTTON_H;
+        headerEnd -= buttonW;
+        record.setX(headerEnd);
+        record.setY(frame.y() + UiDensity.headerTop(h));
+        addRenderableWidget(record.size(buttonW, h));
+      }
+    }
     scopeInHeader = tools.size() == 1 && tools.getFirst() instanceof KButton b && b.id.equals("scope")
         && headerEnd - contentLeft - tools.getFirst().getWidth() >=
             font.width(AuroraFontRenderer.role(state.tab.label, AuroraFontRenderer.Role.TITLE)) + 76;
@@ -282,13 +299,14 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
     }
     boolean loadingHistory = state.tab == Tab.HISTORY && (state.detail
         ? state.selectedFight != null && (replay.looking() || dev.phenomena.gui.DataCache.loading(state.selectedFight))
-        : replay.looking() && !state.historyQuery.isBlank());
+        : (replay.looking() || replay.checkingHistory())
+            && (!state.historyQuery.isBlank() || state.replayFilter != com.aurora.client.pulsar.PulsarMemory.ReplayFilter.ALL));
     scroll = state.clampScroll(contentHeight, viewport.h(), loadingHistory);
     focusScroll.set(scroll);
     placeWidgets();
 
     var close =
-        new KButton("Done", KButton.Style.PRIMARY, this::onClose).tooltip("Escape or the menu key");
+        new KButton("Done", KButton.Style.PRIMARY, this::onClose).tooltip("Escape · Dashboard key " + keyName());
     // The header action every Aurora window uses (was 48x16).
     int doneW = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, doneH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
     close.size(doneW, doneH);
@@ -344,13 +362,20 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
    */
   public PhenomenaScreen showSetting(String label) {
     if (label == null) return this;
-    state.select(Tab.SETTINGS);
-    state.settings = switch (label) {
-      case "Anonymize reports" -> UiState.SettingsSection.DATA;
-      case "Dashboard key" -> UiState.SettingsSection.CONTROLS;
-      default -> UiState.SettingsSection.CAPTURE;
-    };
+    state.destination(label);
     return this;
+  }
+
+  void combatSettings(boolean targets) {
+    state.destination("combat");
+    ((SettingsPage) pages.get(Tab.SETTINGS)).focusCombat(targets);
+    rebuild();
+  }
+
+  void resetWindow() {
+    state.resetWindow();
+    ((HistoryPage) pages.get(Tab.HISTORY)).resetLabels();
+    rebuild();
   }
 
   public void selectTab(Tab t) {
@@ -694,9 +719,9 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
     String context = page().context();
     if (context != null && (scopeInHeader || state.tab == Tab.HISTORY) && !titled) {
       int start = contextX + font.width(AuroraFontRenderer.role(state.tab.label, titleRole)) + 10;
-      int end = scopeInHeader ? toolsLeft : frame.right() - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_W;
+      int end = scopeInHeader ? toolsLeft : headerEnd;
       int room = end - 8 - start;
-      g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, context, room)),
+      g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, context, Math.max(0, room))),
           start, AuroraFontRenderer.captionBaseline(font, baseline, titleRole), Theme.MUTED(), false);
     } else if (context != null && toolsLeft - contextX > 40)
       g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(

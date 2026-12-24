@@ -6,7 +6,6 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.config.profile.ProfileSettings;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.config.profile.ProfileNameValidator;
-import com.aurora.client.config.profile.StarterProfile;
 import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.screen.setting.KeybindSetting;
 import com.aurora.client.theme.ThemeManager;
@@ -134,7 +133,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     private final com.aurora.client.ui.component.ToggleSwitch packsSwitch =
             new com.aurora.client.ui.component.ToggleSwitch(() -> ProfileSettings.PACKS.enabled(AuroraConfig.get()), v -> {}).capsule();
     private ButtonWidget folderBtn, sharingBtn;
-    private final List<ButtonWidget> starterButtons = new ArrayList<>();
+    private final List<ButtonWidget> profileActions = new ArrayList<>();
     /** Profile names and server bindings are independent immutable snapshots. */
     private String normalizedQuery = "";
     private List<String> allProfiles = List.of();
@@ -241,18 +240,20 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                 Component.literal("Share"), "Copy the active profile or import a profile from the clipboard.",
                 () -> com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, SplitMenu.sharing(this)))
                 .glassBackground(true).theming(Button.Theming.GHOST));
-        starterButtons.clear();
-        for (StarterProfile starter : StarterProfile.values()) {
-            String hint = switch (starter) {
-                case PVP -> "Solid HUD with FPS, ping, armor and effects. Includes hitboxes, crosshair and saturation.";
-                case SMP -> "Vanilla armor and effect slots, saturation, armor alerts, both maps and waypoints.";
-                case MINIMAL -> "Coordinates, saturation, hitboxes, world map and death locations.";
-            };
+        profileActions.clear();
+        for (String section : List.of("Compare Profiles", "Local Profile History", "Choose a Playstyle")) {
+            String label = section.equals("Local Profile History") ? "History" : section;
             ButtonWidget button = ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
-                    Component.literal("Create " + starter.label()), "Creates a new profile without switching.",
-                    () -> createStarter(starter)).glassBackground(true);
-            button.tooltip(Component.literal(hint));
-            starterButtons.add(this.addRenderableWidget(button));
+                    Component.literal(label), "Open " + section, () -> {
+                        if (section.equals("Choose a Playstyle")) {
+                            var screen = (FeatureDetailScreen) new SplitMenu(this).settings("General");
+                            screen.revealMatch(section, "Quick Start");
+                            com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, screen);
+                        } else {
+                            com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, SplitMenu.profileTool(this, section));
+                        }
+                    }).glassBackground(true);
+            profileActions.add(this.addRenderableWidget(button));
         }
         headerLayoutWidth = -1;
         layoutHeaderIfNeeded();
@@ -286,27 +287,12 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         sharingBtn.setX(left + half + 4);
         sharingBtn.setY(y + 90);
         sharingBtn.setWidth(width - half - 4);
-        for (int i = 0; i < starterButtons.size(); i++) {
-            ButtonWidget button = starterButtons.get(i);
+        for (int i = 0; i < profileActions.size(); i++) {
+            ButtonWidget button = profileActions.get(i);
             button.setX(left);
             button.setY(y + 126 + i * (UiDensity.HEADER_BUTTON_H + 6));
             button.setWidth(width);
         }
-    }
-
-    private void createStarter(StarterProfile starter) {
-        String name;
-        try {
-            name = ProfileManager.getInstance().createStarter(starter);
-        } catch (IllegalStateException failed) {
-            flash("Could not create " + starter.label());
-            return;
-        }
-        searchField.setValue("");
-        double limit = maxScroll();
-        var card = contentLayout().byId(rowLayoutId(name));
-        if (card != null) scroll.set(Math.clamp(card.y(0) - listClipTop(), 0, limit));
-        flash("Created " + name);
     }
 
     private void toggleSeparateControls() {
@@ -372,7 +358,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         packsChip.renderGlassPass(ctx);
         folderBtn.renderGlassPass(ctx);
         sharingBtn.renderGlassPass(ctx);
-        for (ButtonWidget button : starterButtons) button.renderGlassPass(ctx);
+        for (ButtonWidget button : profileActions) button.renderGlassPass(ctx);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
     }
 

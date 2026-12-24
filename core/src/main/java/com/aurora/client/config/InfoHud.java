@@ -86,6 +86,26 @@ public final class InfoHud {
         };
     }
 
+    /** Screen order runs from the most significant digit to the least significant. */
+    public static Row[] ordered(Group group, int order) {
+        Row[] rows = choices(group).clone();
+        if (!validOrder(order, rows.length)) return rows;
+        for (int i = rows.length - 1; i >= 0; i--, order /= 10) rows[i] = choices(group)[order % 10 - 1];
+        return rows;
+    }
+
+    public static int move(Group group, int order, int from, int to) {
+        Row[] rows = ordered(group, order);
+        if (from < 0 || to < 0 || from >= rows.length || to >= rows.length || from == to) return order;
+        Row moved = rows[from];
+        if (from < to) System.arraycopy(rows, from + 1, rows, from, to - from);
+        else System.arraycopy(rows, to, rows, to + 1, from - to);
+        rows[to] = moved;
+        int result = 0;
+        for (Row row : rows) result = result * 10 + row.id;
+        return result;
+    }
+
     public static int rank(int order, int id) {
         int index = 0;
         for (; order > 0; order /= 10) {

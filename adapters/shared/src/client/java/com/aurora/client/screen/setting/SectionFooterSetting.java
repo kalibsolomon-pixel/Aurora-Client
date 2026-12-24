@@ -5,7 +5,7 @@ import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.util.FormattedCharSequence;
+import com.aurora.client.ui.util.WordWrap;
 
 import java.util.List;
 
@@ -34,19 +34,35 @@ public class SectionFooterSetting extends FeatureSetting {
 
     private int lastWidth = 240;
     private int cachedWidth = -1;
-    private List<FormattedCharSequence> cachedLines = List.of();
+    private List<net.minecraft.network.chat.Component> cachedLines = List.of();
 
-    public SectionFooterSetting(String text) {
-        super(text);
-    }
-
+    private final java.util.function.Supplier<String> content;
+    private String last;
     private int cachedStyle;
 
-    /** The footer is a caption (§4.1), wrapped in the caption's own measure. */
+    public SectionFooterSetting(String text) {
+        this("", () -> text);
+    }
+
+    public SectionFooterSetting(String label, java.util.function.Supplier<String> content) {
+        super(label);
+        this.content = content;
+    }
+
+    @Override protected void measureCompactChildren(int width) {
+        lastWidth = width;
+        ensureLines(Minecraft.getInstance().font, width);
+    }
+
     private void ensureLines(Font tr, int width) {
+        if (tr == null) return;
         int style = AuroraFontRenderer.styleKey();
-        if (width == cachedWidth && style == cachedStyle && !cachedLines.isEmpty()) return;
-        cachedLines = tr.split(AuroraFontRenderer.caption(label), Math.max(40, width - LABEL_PAD - 4));
+        String text = content.get();
+        if (width == cachedWidth && style == cachedStyle && java.util.Objects.equals(text, last)) return;
+        last = text;
+        cachedLines = WordWrap.lines(text, Math.max(1, width - 2 * LABEL_PAD), 64,
+                word -> tr.width(AuroraFontRenderer.caption(word))).stream()
+                .map(AuroraFontRenderer::caption).toList();
         cachedWidth = width;
         cachedStyle = style;
     }
@@ -69,7 +85,7 @@ public class SectionFooterSetting extends FeatureSetting {
         lastWidth = width;
         ensureLines(tr, width);
         int ty = y + PAD_ABOVE;
-        for (FormattedCharSequence line : cachedLines) {
+        for (var line : cachedLines) {
             ctx.text(tr, line, x + LABEL_PAD, ty, AuroraTheme.TEXT_DIM, false);
             ty += AuroraFontRenderer.captionPitch(tr);
         }

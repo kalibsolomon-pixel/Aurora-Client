@@ -57,14 +57,14 @@ public final class MemoryConfirmScreen extends NativeGui.ScreenBase implements T
 
     static MemoryConfirmScreen project(Screen parent, java.nio.file.Path file, Runnable leave) {
         return new MemoryConfirmScreen(parent, file, "Unsaved project shot",
-                "Leaving discards your changes to this shot. Stay and choose Save Shot to update the project.",
+                "Discarding loses changes to this shot. The source clip stays intact. Stay and choose Save shot to update the project.",
                 Prompt.DISCARD, leave);
     }
 
     static MemoryConfirmScreen unsaved(Screen parent, java.nio.file.Path file, boolean conflict, Runnable leave) {
         return new MemoryConfirmScreen(parent, file, "Unsaved changes",
                 (conflict ? "The edits file changed outside Memory. " : "Memory could not save your latest edits. ")
-                + "Leaving now discards your unsaved changes. Stay to retry with Ctrl+S.",
+                + "Discarding loses unsaved markers, cuts and camera or scene edits. Footage stays intact. Stay to retry with Ctrl+S.",
                 Prompt.DISCARD, leave);
     }
 
@@ -118,7 +118,7 @@ public final class MemoryConfirmScreen extends NativeGui.ScreenBase implements T
         addRenderableWidget(ButtonWidget.semantic(right - 112, bottom, 112, bh, Component.literal(failed ? "Try again" : "Leave and Watch"),
                 failed ? "Check the file again." : "Leaves this world and plays the clip.", watch)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
-        addRenderableWidget(ButtonWidget.semantic(right - 112 - 6 - 64, bottom, 64, bh, Component.literal(failed ? "Back" : "Cancel"),
+        addRenderableWidget(ButtonWidget.semantic(right - 112 - 6 - 64, bottom, 64, bh, Component.literal(failed ? "Back" : "Stay"),
                 failed ? "Return to the previous screen." : "Stay in this world.", this::onClose));
     }
 

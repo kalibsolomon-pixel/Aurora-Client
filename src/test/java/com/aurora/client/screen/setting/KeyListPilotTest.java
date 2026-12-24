@@ -97,15 +97,26 @@ class KeyListPilotTest {
 
     @Test
     void duplicateCaptureClosesAsAcceptedNoOpWithoutSave() {
-        // Shipped policy preserved: duplicates are ignored silently. The
-        // pilot corrects the persistence half — no mutation, no save.
+        // Report the duplicate and leave the list and persistence untouched.
         Fixture f = fixture(List.of(A, B));
         begin(f);
         assertTrue(f.row.onKeyPress(com.aurora.client.TestKeyboard.nativeKey(A), 0));
+        assertTrue(f.row.captureLabel().contains("Already added"));
         assertEquals(List.of(A, B), f.list);
         assertEquals(0, f.mutations.get());
         assertEquals(0, f.saves.get());
         assertFalse(f.row.listeningState());
+    }
+
+    @Test
+    void lastSlotAndLimitHaveDistinctLabels() {
+        var f = fixture(java.util.stream.IntStream.range(4, 15).boxed().toList());
+        assertTrue(f.row.captureLabel().contains("Last slot"));
+        begin(f);
+        assertTrue(f.row.onKeyPress(com.aurora.client.TestKeyboard.nativeKey(15), 0));
+        assertTrue(f.row.captureLabel().contains("List full"));
+        assertEquals(12, f.list.size());
+        assertEquals(1, f.saves.get());
     }
 
     @Test

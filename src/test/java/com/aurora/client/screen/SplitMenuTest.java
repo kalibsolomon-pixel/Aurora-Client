@@ -187,12 +187,19 @@ class SplitMenuTest {
     @Test void globalSearchRoutesControlsPagesAndProfilesBeforeFeatureToggles() {
         String menu = SourceTree.read("screen/SplitMenu.java");
         assertTrue(menu.contains("indexedProfiles.equals(profiles)"));
-        assertTrue(menu.contains("screen.revealMatch(via.get(id)"));
-        assertTrue(menu.contains("new ProfileOptionsScreen("));
-        String add = menu.substring(menu.indexOf("private void add(Module"), menu.indexOf("m::toggle"));
-        assertTrue(add.contains("if (m instanceof ControlResult hit)"));
+        String route = menu.substring(menu.indexOf("private void inspect(Module module,"),
+                menu.indexOf("private int start()"));
+        assertTrue(route.contains("screen.revealMatch(match,"));
+        assertTrue(route.contains("new ProfileOptionsScreen("));
+        assertTrue(route.contains("if (module instanceof ControlResult hit) screen.reveal("));
+        assertTrue(route.contains("new SplitMenu(origin)"));
         for (String prefix : List.of("profile/", "page/", "waypoint/", "manager/"))
-            assertTrue(add.contains(prefix), prefix);
+            assertTrue(route.contains(prefix), prefix);
+        assertFalse(route.contains(".toggle()"));
+        assertFalse(route.contains(".setEnabled("));
+        assertTrue(menu.contains("suggestions.restore(returnIndex, returnOffset)"));
+        assertTrue(menu.contains("suggestions.show(search, layout, font, choices)"));
+        assertFalse(menu.contains("@favorites"));
     }
 
     @Test void sidebarReusesControlsAndSeparatesNavigationFromToggling() {

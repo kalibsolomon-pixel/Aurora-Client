@@ -101,8 +101,8 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
         boolean modelsReady = this.minecraft.isGameLoadFinished()
                 && models != null && models != EntityModelSet.EMPTY && models != failedModels;
         waitingForResources = !modelsReady;
-        boolean memory = com.aurora.client.config.AuroraConfig.get().memoryEnabled;
-        composition = MenuComposition.layout(this.width, this.height, memory ? 4 : 3);
+        // Playback and managing saved clips remain available with capture disabled.
+        composition = MenuComposition.layout(this.width, this.height, 4);
         accountOpen = false;
         accountMotion.reset();
         fittedKey = Integer.MIN_VALUE;
@@ -123,8 +123,9 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
             gated.tooltip(offline);
         }
         ButtonWidget settings = addCard(3, Component.translatable("aurora.button.settings"), "settings",
-                "Open Minecraft's options.",
+                "Minecraft Options",
                 () -> NativeUi.setScreen(this.minecraft, NativeUi.optionsScreen(this.minecraft, this)));
+        settings.tooltip(Component.literal("Minecraft Options"));
         if (AuroraModMenuApi.available()) {
             addCard(4, Component.translatable("aurora.button.mods"), "extension",
                     "Open Mod Menu's list of installed mods.",
@@ -143,12 +144,10 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
         addRenderableWidget(IconButton.brand(aurora.x(), aurora.y(), aurora.width(), Component.translatable("aurora.button.aurora_settings"),
                 () -> NativeUi.setScreen(this.minecraft, AuroraScreen.openMenu())));
         int slot = 1;
-        if (memory) {
-            var library = composition.icon(slot++);
-            addRenderableWidget(IconButton.glyph(library.x(), library.y(), library.width(), Component.literal("Memories"),
-                    () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
-                    () -> NativeUi.setScreen(this.minecraft, new com.aurora.client.memory.MemoryLibraryScreen(this))));
-        }
+        var library = composition.icon(slot++);
+        addRenderableWidget(IconButton.glyph(library.x(), library.y(), library.width(), Component.literal("Memory Library"),
+                () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
+                () -> NativeUi.setScreen(this.minecraft, new com.aurora.client.memory.MemoryLibraryScreen(this))));
         var fullscreen = composition.icon(slot++);
         addRenderableWidget(IconButton.glyph(fullscreen.x(), fullscreen.y(), fullscreen.width(),
                 Component.translatable("options.fullscreen"),

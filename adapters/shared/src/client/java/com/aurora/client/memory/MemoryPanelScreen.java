@@ -1,7 +1,6 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.adapter.NativeGui;
-
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.MemoryFeature;
@@ -14,11 +13,14 @@ import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.IconButton;
+import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -35,11 +37,11 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
     private boolean saving, markedAtPause;
     private final Screen parent;
     private int x, y, w, h;
-    private ButtonWidget clip;
+    private ButtonWidget clip, microphone;
     private boolean checking;
     private boolean active, paused, playing;
     private int ticks;
-    private String length, detail, recording;
+    private String length, detail, recording, voice;
     private float fraction;
 
     public MemoryPanelScreen(Screen parent) {
@@ -52,17 +54,23 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         this.openedAt = openedAt;
     }
 
-    /** A Memory icon in the pause menu's top-left corner while Memory is on (vanilla toasts use the top right). */
+    /** The pause menu keeps both routes available with capture off. Vanilla toasts occupy the top right. */
     public static void register() {
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-            if (!(screen instanceof net.minecraft.client.gui.screens.PauseScreen) || !AuroraConfig.get().memoryEnabled) return;
+            if (!(screen instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
             long pauseTime = MemoryRecorder.BUFFER.lastTimeMs();
-            int size = 20;
-            com.aurora.client.adapter.NativeFabric.addWidget(screen,
-                    com.aurora.client.ui.component.IconButton.glyph(8, 8, size, Component.literal("Memory"),
-                            () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
-                            () -> NativeUi.setScreen(client, new MemoryPanelScreen(screen, pauseTime))));
+            addShortcut(screen, 8, "Memory capture", "videocam",
+                    () -> NativeUi.setScreen(client, new MemoryPanelScreen(screen, pauseTime)));
+            addShortcut(screen, 8 + 20 + GAP, "Memory Library", "video_library",
+                    () -> NativeUi.setScreen(client, new MemoryLibraryScreen(screen)));
         });
+    }
+
+    private static void addShortcut(Screen screen, int x, String label, String icon, Runnable open) {
+        var button = IconButton.glyph(x, 8, 20, Component.literal(label), () -> IconCatalog.glyph(icon), open);
+        // The vanilla pause screen does not draw Aurora's tooltip layer.
+        button.setTooltip(Tooltip.create(button.getMessage()));
+        com.aurora.client.adapter.NativeFabric.addWidget(screen, button);
     }
 
     @Override public boolean parentGlassOnly() { return true; }
@@ -71,7 +79,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
     protected void init() {
         var frame = UiDensity.window(width, height);
         w = frame.width();
-        h = Math.min(frame.height(), 222);
+        h = Math.min(frame.height(), 240);
         x = frame.x();
         y = (height - h) / 2;
         int left = x + UiDensity.FRAME_EDGE;
@@ -79,14 +87,14 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         int bh = UiDensity.HEADER_BUTTON_H;
         int top = y + UiDensity.headerTop(bh);
         int done = left + inner - UiDensity.HEADER_BUTTON_W;
-        int libraryW = font.width("Library") + 14 + 2 * (Button.ICON_EM + Button.ICON_GAP);
+        int libraryW = Math.min(inner - UiDensity.HEADER_BUTTON_W - 110, font.width("Memory Library") + 20);
         addRenderableWidget(ButtonWidget.semantic(done - GAP - libraryW, top, libraryW, bh,
-                Component.literal("Library"), "Browse your clips and recordings.",
-                () -> NativeUi.setScreen(minecraft, new MemoryLibraryScreen(this))).icon(IconCatalog.glyph("video_library")));
-        addRenderableWidget(ButtonWidget.semantic(done - 2 * GAP - libraryW - 24, top, 24, bh,
-                Component.literal("Voice Recording"), "Record your microphone and voice chat.",
+                Component.literal("Memory Library"), "Browse clips, recordings, projects and trash.",
+                () -> NativeUi.setScreen(minecraft, new MemoryLibraryScreen(this))));
+        microphone = addRenderableWidget(ButtonWidget.semantic(done - 2 * GAP - libraryW - 24, top, 24, bh,
+                Component.literal("Voice & Privacy"), "Microphone and Simple Voice Chat settings.",
                 () -> NativeUi.setScreen(minecraft, new MemoryVoiceScreen(this)))
-                .iconOnly(IconCatalog.glyph(AuroraConfig.get().memoryMicrophone ? "mic" : "mic_off")));
+                .iconOnly(IconCatalog.glyph(MemoryMicrophone.open() ? "mic" : "mic_off")));
         addRenderableWidget(ButtonWidget.semantic(done, top, UiDensity.HEADER_BUTTON_W, bh,
                 Component.literal("Done"), "Back to the game menu.", this::onClose)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
@@ -97,7 +105,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         playing = MemoryRecorder.playing();
         int half = (inner - GAP) / 2;
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
-        int actions = bottom - 54;
+        int actions = bottom - 48;
         int markerW = Math.min(inner / 3, Math.max(inner / choices.length, font.width("From marker") + 20));
         int step = (inner - markerW) / FROM_MARKER;
         for (int i = 0; i < choices.length; i++) {
@@ -124,11 +132,17 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
                 Component.literal(MemoryRecording.checking() ? "Cancel Start" : active ? "Stop Recording" : "Start Recording"),
                 checking ? "Cancel the storage check." : active ? "Stop and save this recording." : "Save a full session to disk until you stop.",
                 () -> { MemoryRecording.toggle(minecraft); rebuildWidgets(); })
-                .destructive(active)).active = active || playing;
-        addRenderableWidget(ButtonWidget.semantic(left + half + GAP, bottom, inner - half - GAP, bh,
-                Component.literal(paused ? "Resume Recording" : "Pause Recording"),
-                paused ? "Continue from a new keyframe." : "Skip the paused time during playback.",
-                () -> { MemoryRecording.togglePause(); rebuildWidgets(); })).active = active;
+                .destructive(active)).active = checking || active || playing;
+        if (!active && (!AuroraConfig.get().memoryEnabled || MemoryStatus.needsKeys() || !playing)) {
+            addRenderableWidget(ButtonWidget.semantic(left + half + GAP, bottom, inner - half - GAP, bh,
+                    Component.literal(MemoryStatus.needsKeys() ? "Set up keys" : "Memory settings"),
+                    "Configure capture without leaving this world.", () -> MemoryStatus.setup(this)));
+        } else {
+            addRenderableWidget(ButtonWidget.semantic(left + half + GAP, bottom, inner - half - GAP, bh,
+                    Component.literal(paused ? "Resume" : "Pause"),
+                    paused ? "Continue from a new keyframe." : "Playback skips paused time.",
+                    () -> { MemoryRecording.togglePause(); rebuildWidgets(); })).active = active;
+        }
         select(selected);
     }
 
@@ -167,33 +181,28 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         boolean fromMarker = selected == FROM_MARKER;
         long marked = MemoryRecorder.BUFFER.sinceMarkerMs(through);
         var preview = MemoryRecorder.BUFFER.preview(fromMarker ? Long.MAX_VALUE : target, selected != 0 && !fromMarker, through);
-        for (var choice : choices) choice.active = cfg.memoryEnabled && !saving;
+        boolean capturing = cfg.memoryEnabled && !MemoryRecorder.waitingForNextSession();
+        for (var choice : choices) choice.active = capturing && !saving;
         choices[FROM_MARKER].active &= marked > 0;
-        clip.active = !saving && cfg.memoryEnabled && (fromMarker ? marked > 0 : preview.ready() && preview.durationMs() > 0);
-        fraction = fromMarker ? Math.min(1f, marked / (float) Math.max(1, preview.durationMs()))
+        clip.active = !saving && capturing && (fromMarker ? marked > 0 : preview.ready() && preview.durationMs() > 0);
+        fraction = !capturing ? 0 : fromMarker ? Math.min(1f, marked / (float) Math.max(1, preview.durationMs()))
                 : Math.min(1f, preview.durationMs() / (float) Math.max(1, target));
-        length = saving ? "Saving clip…"
-                : fromMarker ? marked > 0 ? "From marker" + MemoryText.SEPARATOR + MemoryTimelineView.formatPrecise(marked) : "Marker unavailable"
-                : (selected == 0 ? "Clip buffer" : "Next clip") + MemoryText.SEPARATOR
-                    + MemoryNotices.duration(preview.durationMs()) + " available";
-        detail = !cfg.memoryEnabled ? "Turn on Memory in Aurora settings."
-                : MemoryRecorder.waitingForNextSession() ? "Clips start when you next join a world."
-                : fromMarker ? marked > 0 ? "Highlighted footage" + MemoryText.SEPARATOR
-                    + MemoryTimelineView.formatPrecise(preview.durationMs()) + " buffered" + MemoryText.SEPARATOR
-                    + MemoryLibrary.formatSize(preview.bytes()) + " in RAM"
+        length = "Recent play" + MemoryText.SEPARATOR + MemoryStatus.recent(preview);
+        detail = !cfg.memoryEnabled ? "Enable Memory in settings, then join a world to capture."
+                : MemoryRecorder.waitingForNextSession() ? "Join again to start capturing."
+                : saving ? "Saving clip…"
+                : fromMarker ? marked > 0 ? "This save only · From marker · " + MemoryTimelineView.formatPrecise(marked)
                     : "Add a marker and play on, or choose another length."
-                : !preview.ready() ? "Preparing the first frame…"
+                : !preview.ready() || preview.durationMs() == 0 ? "Return to the game to buffer footage."
                 : (selected == 0 ? "Target " : "This save only · Up to ") + MemoryNotices.duration(target) + MemoryText.SEPARATOR
                     + MemoryLibrary.formatSize(preview.bytes()) + " of " + cfg.memoryBufferMb + " MB RAM";
-        if (MemoryRecording.checking()) recording = "Checking storage";
-        else if (MemoryRecording.preparing()) {
-            recording = (MemoryCapture.waitingForFrame() ? "Finishing previous frame " : "Preparing ")
-                    + MemoryCapture.preparationPercent() + "%"
-                    + (minecraft.isPaused() ? MemoryText.SEPARATOR + "Return to the game to continue" : "");
-        } else {
-            recording = active ? (paused ? "Paused" : "Recording") + MemoryText.SEPARATOR
-                    + MemoryNotices.elapsed(MemoryRecording.elapsedMs()) : "Full recording";
-        }
+        choices[FROM_MARKER].tooltip(Component.literal(marked > 0 ? "This save only · From the latest marker."
+                : "Add a marker and play on first. No footage follows a buffered marker yet."));
+        recording = "Full recording" + MemoryText.SEPARATOR + MemoryStatus.recording();
+        voice = MemoryStatus.voice();
+        clip.tooltip(clip.active ? null : Component.literal(detail));
+        microphone.icon(IconCatalog.glyph(MemoryMicrophone.open() ? "mic" : "mic_off"));
+        microphone.tooltip(Component.literal(voice));
     }
 
     @Override
@@ -206,7 +215,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
     }
 
     @Override public Component getNarrationMessage() {
-        return Component.literal("Memory. " + length + ". " + detail + ". " + recording);
+        return Component.literal("Memory. " + length + ". " + detail + ". " + recording + ". " + voice);
     }
 
     @Override
@@ -218,15 +227,17 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         g.text(font, AuroraFontRenderer.role(title.getString(), AuroraFontRenderer.Role.TITLE), x + UiDensity.TITLE_X,
                 AuroraFontRenderer.roleTextY(font, y + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                 ink, false);
-        int top = y + UiDensity.HEADER + 8;
+        int top = y + UiDensity.HEADER + 4;
         int bottom = y + h - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_H;
-        int boxH = bottom - 54 - UiDensity.HEADER_BUTTON_H - 2 * GAP - top;
+        int boxH = bottom - 48 - UiDensity.HEADER_BUTTON_H - 2 * GAP - top;
         MaterialSurface.inset(g, left, top, inner, boxH, MaterialSurface.FIELD_RADIUS, false);
         int tx = left + 8, tw = inner - 16;
         var heading = AuroraFontRenderer.Role.HEADING;
         g.text(font, AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(font, length, tw, heading), heading),
-                tx, top + 7, ink, false);
-        int bar = top + boxH / 2 - 2;
+                tx, top + 4, ink, false);
+        g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, voice, tw)), tx,
+                AuroraFontRenderer.captionY(font, top + boxH - 13, -1), ink, false);
+        int bar = top + (boxH - 12) / 2 - 2;
         RenderUtil.drawRoundedRectAA(g, tx, bar, tw, 4, AuroraTheme.RADIUS_SMALL, ThemeManager.withAlpha(ink, 0x30));
         if (fraction > 0) {
             float span = Math.max(1, tw * fraction);
@@ -239,7 +250,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
             }
         }
         g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, detail, tw)), tx,
-                AuroraFontRenderer.captionY(font, top + boxH - 15, -1),
+                AuroraFontRenderer.captionY(font, top + boxH - 26, -1),
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         int rx = x + UiDensity.TITLE_X;
         if (active) {
@@ -251,6 +262,9 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         g.text(font, AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(font, recording,
                 left + inner - rx, role), role), rx, bottom - 16, ink, false);
         super.extractRenderState(g, mx, my, delta);
+        if (microphone.isFocused()) TooltipPresenter.offerFocused(microphone, voice,
+                microphone.getX(), microphone.getY(), microphone.getWidth(), microphone.getHeight());
+        TooltipPresenter.draw(g, 0, 0, width, height);
     }
 
     @Override public void onClose() { NativeUi.setScreen(minecraft, parent); }

@@ -322,7 +322,7 @@ public class SliderSetting extends FeatureSetting {
         if (compactRow != null && MaterialSurface.inspector()) {
             var box = compactRow.value();
             int left = x + box.x();
-            int top = y + (box.height() - VALUE_FIELD_H) / 2;
+            int top = y + box.y() + (box.height() - VALUE_FIELD_H) / 2;
             MaterialSurface.inspectorField(ctx, left, top, box.width(), VALUE_FIELD_H, focused);
             if (focused) valueColor = MaterialSurface.inspectorInk();
             AuroraFontRenderer.drawCentered(ctx, tr, fittedValue, left + box.width() / 2,
@@ -430,7 +430,7 @@ public class SliderSetting extends FeatureSetting {
         // Vertically centered on where the readout text sits (y+6, ~9px line)
         // so opening the editor doesn't visibly jump the value's position.
         valueField.setX(compactRow == null ? x + width - 14 - VALUE_FIELD_W : x + compactRow.value().x());
-        valueField.setY(compactRow == null ? y + 2 : y + (compactRow.value().height() - VALUE_FIELD_H) / 2);
+        valueField.setY(compactRow == null ? y + 2 : y + compactRow.value().y() + (compactRow.value().height() - VALUE_FIELD_H) / 2);
         valueField.setWidth(compactRow != null && MaterialSurface.inspector() ? compactRow.value().width() : VALUE_FIELD_W);
     }
 

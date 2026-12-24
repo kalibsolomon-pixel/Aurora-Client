@@ -94,6 +94,23 @@ public final class HardwareMonitor {
     }
     private static long summaryRevision;
     public static long summaryRevision() { return summaryRevision; }
+    public static boolean hasRun(int index) {
+        return index >= 0 && index < history().runs().size();
+    }
+
+    public static void select(int index) {
+        if (!hasRun(index)) return;
+        selected = index;
+        summaryRevision++;
+    }
+
+    public static String run(int index, boolean settings) {
+        var runs = history().runs();
+        if (index < 0 || index >= runs.size()) return "";
+        var run = runs.get(index);
+        return settings ? run.settings() : run.label();
+    }
+
     public static void cycle() { summaryRevision++; selected = (selected + 1) % Math.max(1, history().runs().size()); }
     public static String entry(boolean settings) {
         var runs = history().runs();
@@ -143,6 +160,20 @@ public final class HardwareMonitor {
             case NONE -> null;
         };
     }
+    private static String trialState = "No active trial";
+
+    public static String trialState() {
+        if (arming) return "Preparing change";
+        return revert == null ? trialState : "Testing · " + revert.impact;
+    }
+
+    public static String confidence() {
+        if (completed == null) return "No measurement";
+        if (completed.chunk || "Variable workload".equals(advice().forecast())) return "Limited · varying workload";
+        if (comparison != null && comparison.comparable()) return "Two comparable runs";
+        return "One run · repeat to confirm";
+    }
+
     public static boolean hasTrial() { return revert != null; }
     public static boolean canTry() {
         return !arming && !hasTrial() && completed != null && completed.matches(Minecraft.getInstance())
@@ -193,10 +224,11 @@ public final class HardwareMonitor {
     public static void revert() {
         if (revert == null) return;
         if (revert.option.get() == revert.from) {
+            trialState = "Trial undone";
             revert.option.set(revert.to);
             Minecraft.getInstance().options.save();
         }
-        else notifyPlayer("Kept your newer setting");
+        else { trialState = "Kept your newer setting"; notifyPlayer(trialState); }
         completed = null;
         goal = null;
         advice = new HardwareAdvice("No measurement", "Trial ended", "Measure again");
@@ -204,6 +236,7 @@ public final class HardwareMonitor {
     }
     public static void keep() {
         if (!canKeep()) return;
+        trialState = "Trial kept";
         Minecraft.getInstance().options.save();
         clearTrial();
     }

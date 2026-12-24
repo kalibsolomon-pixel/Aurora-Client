@@ -76,6 +76,8 @@ public final class UiState {
 
   /** Selected fight in History; detail view when {@link #detail} is true. */
   public String selectedFight;
+  /** Pinned comparison survives a trip into Memory playback and back. */
+  public String comparisonId;
 
   /** Keep the same History search across details and Memory playback. */
   public String historyQuery = "";
@@ -204,6 +206,46 @@ public final class UiState {
     tab = t;
   }
 
+  /** Explicit dashboard links keep the user's History filters and list position. */
+  public void destination(String target) {
+    switch (target.toLowerCase(Locale.ROOT)) {
+      case "overview" -> select(Tab.OVERVIEW);
+      case "reach" -> select(Tab.REACH);
+      case "aim" -> select(Tab.AIM);
+      case "jump" -> select(Tab.JUMP);
+      case "history" -> {
+        closeDetail();
+        select(Tab.HISTORY);
+        return;
+      }
+      default -> {
+        settings = switch (target.toLowerCase(Locale.ROOT)) {
+          case "combat", "fight boundaries", "hit confirmation", "measurement targets", "target reach",
+              "reach tolerance", "jump candidate window", "damage confirmation window", "result grace" -> SettingsSection.COMBAT;
+          case "appearance", "point markers", "grid lines", "reduced motion" -> SettingsSection.APPEARANCE;
+          case "data", "anonymize reports", "include motion traces", "open after export" -> SettingsSection.DATA;
+          case "controls", "dashboard key", "reset window" -> SettingsSection.CONTROLS;
+          default -> SettingsSection.CAPTURE;
+        };
+        select(Tab.SETTINGS);
+      }
+    }
+    setScroll(0);
+  }
+
+  /** Keep saved fights and recordings while resetting the dashboard view. */
+  public void resetWindow() {
+    scroll.clear();
+    selectedFight = comparisonId = null;
+    closeDetail();
+    resetAttacks();
+    clearHistoryFilters();
+    scope = Scope.LAST_25;
+    sort = HistoryQuery.Sort.NEWEST;
+    weapon = null;
+    aimHeatmap = false;
+  }
+
   /** Overview totals include all weapons. Open the corresponding measurements at the top. */
   public void openMetric(Tab destination) {
     select(destination);
@@ -227,6 +269,7 @@ public final class UiState {
 
   /** Forget a deleted fight everywhere it is referenced. */
   public void forget(String id) {
+    if (Objects.equals(comparisonId, id)) comparisonId = null;
     if (Objects.equals(selectedFight, id)) {
       selectedFight = null;
       resetAttacks();

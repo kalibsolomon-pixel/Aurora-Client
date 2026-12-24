@@ -105,9 +105,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         if (catalog != null && !sidebar.content.settings) {
             fullHeaderDescription += "\n" + catalog.fairPlay().label + ". " + catalog.fairPlayNote()
                     + (catalog.fairPlay() == com.aurora.client.feature.FeatureCatalog.FairPlay.INFORMATION_ADVANTAGE
-                    ? " Check your server's rules before enabling." : "")
-                    + "\nCtrl+D to " + (AuroraConfig.get().favoriteFeatureIds.contains(meta.id)
-                    ? "remove from Favorites." : "add to Favorites.");
+                    ? " Check your server's rules before enabling." : "");
         }
         if (this.font == null || summary == null || summary.isBlank()) {
             descriptionLines = List.of();
@@ -154,9 +152,9 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private String openedProfile;
     private Object[] initialValues;
 
-    void favoriteChanged(boolean added) {
-        layoutHeader();
-        resetToast.flash(added ? "Added to Favorites" : "Removed from Favorites", 1500L);
+    void focusMaster() {
+        scroll.set(0);
+        sidebar.focusMaster();
     }
 
     void arrangeFeatures() { sidebar.arrange(); }
@@ -216,7 +214,19 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
 
     private void refreshLayoutScoped() {
         long fontKey = FeatureSetting.compactMeasurementKey();
+        Object anchor = null;
+        double anchorOffset = 0;
         if (compact() && layoutFontKey != fontKey) {
+            // Keep the focused row (or the first visible row) at the same viewport offset.
+            var focus = FeatureSetting.getFocused();
+            for (int i = 0; i < rowsLayout.size(); i++) {
+                var box = rowsLayout.at(i);
+                if (!rowsLayout.visible(box, layoutScroll())) continue;
+                if (anchor != null && (focus == null || box.key() != focus.row())) continue;
+                anchor = box.key();
+                anchorOffset = box.y(0) - rowsLayout.viewport().y - scroll.current();
+            }
+            sidebar.content.resize(compactFrame.width() - ROW_LEFT - rowRight(), split.previewHeight());
             layoutHeader();
             TOP_PAD = compactFrame.y() + bodyOffset();
         }
@@ -309,6 +319,10 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         int extent = Math.max(0, nextTop - top - ROW_GAP);
         if (compact()) fitBody(extent);
         rowsLayout.finish(new ClipBand(listX + ROW_LEFT, top, LIST_W - ROW_LEFT - rowRight(), bodyBottom() - top), extent);
+        if (anchor != null) {
+            var box = rowsLayout.bounds(anchor);
+            if (box != null) scroll.set(Math.clamp(box.y(0) - top - anchorOffset, 0, rowsLayout.maxScroll()));
+        }
         var fixedBand = new ClipBand(listX + ROW_LEFT, TOP_PAD, LIST_W - ROW_LEFT - rowRight(), top - TOP_PAD);
         fixedLayout.begin(fixedBand);
         if (pinned != null) fixedLayout.place(pinned, meta.id + "/pinned", fixedBand.x, fixedBand.y,
@@ -399,7 +413,10 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
 
     /** Scrolls {@code setting} (or the paired row holding it) into view and briefly outlines it (see {@link #pendingReveal}). Returns this screen. */
     public FeatureDetailScreen reveal(FeatureSetting setting) {
-        if (setting != null && meta.settings.contains(setting.row())) pendingReveal = setting.row();
+        if (setting != null && meta.settings.contains(setting.row())) {
+            pendingReveal = setting.row();
+            if (pendingReveal.section() != null) pendingReveal.section().expandForReveal();
+        }
         return this;
     }
 
@@ -992,6 +1009,11 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             if (titleSwitch) {
                 int end = titleX + titleWidth;
                 sidebar.paintTitleSwitch(ctx, end + 6, centerY, effMouseX, effMouseY);
+                if ((meta.id.equals("ping") || meta.id.equals("cps")) && end + 49 < titleRight) {
+                    String scope = AuroraFontRenderer.ellipsizeCaption(font, "Standalone HUD", titleRight - end - 49);
+                    ctx.text(font, AuroraFontRenderer.caption(scope), end + 44, centerY - 4,
+                            MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+                }
             }
             ctx.pose().pushMatrix();
             ctx.pose().translate(titleX, centerY);
@@ -1059,7 +1081,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // Children: Done button.
         super.extractRenderState(ctx, effMouseX, effMouseY, delta);
 
-        com.aurora.client.ui.component.TooltipPresenter.drawInPanes(ctx, frameX, windowY, frameW, windowH,
+        if (sidebar.suggestions.open()) sidebar.suggestions.draw(ctx, effMouseX, effMouseY);
+        else com.aurora.client.ui.component.TooltipPresenter.drawInPanes(ctx, frameX, windowY, frameW, windowH,
                 frameX + split.sidebar());
         } finally {
             if (winPosed) ctx.pose().popMatrix();
@@ -1095,6 +1118,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent _ev, boolean _doubleClicked) {
         if (windowMotion.isClosing()) return true;
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
+        if (sidebar.suggestions.click(mouseX, mouseY, button)) return true;
         // A canonical capture owner (Keybind or KeyList) owns the next
         // pointer event as a cancellation gesture. Consume it before
         // vanilla children or a different row can act, so one click can
@@ -1193,6 +1217,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent _ev, double dx, double dy) {
         if (windowMotion.isClosing()) return true;
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
+        if (sidebar.suggestions.drag(mouseY)) return true;
         if (sidebar.drag(mouseY)) return true;
         if (compact() && scroll.isDragging()) {
             refreshLayout();
@@ -1210,6 +1235,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     @Override
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent _ev) {
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
+        sidebar.suggestions.release();
         scroll.endThumbDrag();
         sidebar.endDrag();
         if (activeDragSetting != null) {
@@ -1222,6 +1248,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         FeatureSetting focused = FeatureSetting.getFocused();
+        if (sidebar.suggestions.wheel(vertical)) return true;
         if (sidebar.scroll(mouseX, vertical)) return true;
         if (focused != null && focused.onScroll(vertical)) return true;
 

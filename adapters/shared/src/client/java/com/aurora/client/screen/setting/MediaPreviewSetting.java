@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** The preview and the HUD share a single spectrum while either is visible. */
 public final class MediaPreviewSetting extends FeatureSetting {
+    private final TrackTitle marquee = new TrackTitle();
     private final SpectrumBars bars = new SpectrumBars();
     private long second = -1, duration = -1;
     private String clock = "", artist, subtitle = "Now Playing";
@@ -34,7 +35,7 @@ public final class MediaPreviewSetting extends FeatureSetting {
         String time = state.active() && duration > 0 ? AuroraFontRenderer.ellipsize(font, clock, room / 2, 0) : "";
         int timeWidth = font.width(time);
         String title = state.active() ? state.title() : MediaPlayback.status();
-        g.text(font, AuroraFontRenderer.ellipsize(font, title, room, 0), x + 8, y + 4, primary, false);
+        marquee.draw(g, font, state, title, x + 8, y + 4, room, primary, false);
         if (state.playing() != playing || !state.artist().equals(artist)) {
             artist = state.artist();
             playing = state.playing();

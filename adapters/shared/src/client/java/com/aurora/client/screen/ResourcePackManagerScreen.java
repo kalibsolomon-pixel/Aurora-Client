@@ -193,6 +193,13 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
     }
 
     private boolean refreshAfterInstall;
+    private String revealFile;
+
+    /** Find the new ZIP without touching the pending enabled list or applying any packs. */
+    void showInstalled(String file) {
+        revealFile = file;
+        packsChanged();
+    }
 
     /** An install may finish while the browser is open or after returning to this manager. */
     void packsChanged() {
@@ -205,6 +212,17 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         if (refreshAfterInstall && !packDrag.active()) {
             refreshAfterInstall = false;
             rescanDiskAndModel(true);
+            if (revealFile != null) {
+                searchField.setValue(revealFile);
+                leftScroll.set(0);
+                for (int i = 0; i < selectedEntries.size(); i++) {
+                    if (selectedEntries.get(i).getId().equals("file/" + revealFile)) {
+                        rightScroll.set(Math.min(i * (ROW_H + ROW_GAP), Math.max(0, rightContentHeight() - listH)));
+                        break;
+                    }
+                }
+                revealFile = null;
+            }
         }
     }
 

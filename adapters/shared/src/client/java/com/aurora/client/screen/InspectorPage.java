@@ -83,7 +83,7 @@ final class InspectorPage {
             case "vanilla_hud" -> "Move, resize or hide Minecraft HUD elements.";
             case "chat" -> "Customize chat messages, search and history.";
             case "media_controls" -> "Control playback and show the current track.";
-            case "memory" -> "Save the last few minutes of play as a clip.";
+            case "memory" -> "Save recent play, record from now, edit clips and export.";
             default -> fallback;
         };
     }
@@ -93,22 +93,60 @@ final class InspectorPage {
         switch (feature.id) {
             case "animations" -> {
                 preview = null;
-                if (com.aurora.client.health.MixinHealth.stoodDown("ThirdPersonPoseMixin")) {
-                    rows.add(new StatusRow("Player poses", () -> "Managed by Not Enough Animations"));
-                } else if (com.aurora.client.health.MixinHealth.failed("ThirdPersonPoseMixin")
-                        || com.aurora.client.health.MixinHealth.failed("AvatarMotionStateMixin")
-                        || com.aurora.client.health.MixinHealth.failed("AvatarMotionMixin")) {
-                    rows.add(new StatusRow("Player preview", () -> "Pose support failed to load"));
-                } else {
-                    AnimationPreview model = new AnimationPreview();
-                    rows.add(model);
-                    rows.add(model.selector());
+                int perspective = 0;
+                for (var row : feature.settings) {
+                    if (row instanceof SectionHeaderSetting header) {
+                        perspective = switch (header.label) {
+                            case "First person" -> 1;
+                            case "Third person" -> 2;
+                            default -> 0;
+                        };
+                        if (header.label.equals("Eating & Item Use")) columns.put(header, 0);
+                    }
+                    rows.add(row);
+                    if (perspective != 0) columns.put(row, perspective);
+                    if (!(row instanceof SectionHeaderSetting) || !row.label.equals("Eating & Item Use")) continue;
+                    if (com.aurora.client.health.MixinHealth.stoodDown("ThirdPersonPoseMixin")) {
+                        rows.add(new StatusRow("Player poses", () -> "Managed by Not Enough Animations"));
+                    } else if (com.aurora.client.health.MixinHealth.failed("ThirdPersonPoseMixin")
+                            || com.aurora.client.health.MixinHealth.failed("AvatarMotionStateMixin")
+                            || com.aurora.client.health.MixinHealth.failed("AvatarMotionMixin")) {
+                        rows.add(new StatusRow("Player preview", () -> "Pose support failed to load"));
+                    } else {
+                        var model = new AnimationPreview();
+                        rows.add(model);
+                        rows.add(model.selector());
+                    }
                 }
-                rows.addAll(feature.settings);
+            }
+            case "toggle_sprint_sneak" -> {
+                preview = InspectorPreview.forFeature(feature.id);
+                int side = 0;
+                for (var row : feature.settings) {
+                    if (row instanceof KeybindSetting) {
+                        // Keep key capture and reset on the native row, including when columns stack.
+                        side++;
+                        column(side, side == 1 ? "Sprint" : "Sneak", List.of(row));
+                    } else {
+                        if (row instanceof SectionHeaderSetting) {
+                            if (row.label.equals("Sprint & Sneak Keys")) continue;
+                            if (row.label.equals("Appearance")) rows.add(preview);
+                            columns.put(row, 0);
+                        }
+                        rows.add(row);
+                    }
+                }
+            }
+            case "hitbox" -> {
+                preview = InspectorPreview.forFeature(feature.id);
+                for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
+                rows.add(preview);
+                for (var row : feature.settings) if (!(row instanceof KeybindSetting)) rows.add(row);
             }
             case "crosshair" -> {
                 preview = new InspectorPreview(InspectorPreview.Mode.CROSSHAIR);
                 rows.add(preview);
+                rows.add(preview.sightSelector());
                 // Preserve the registry's paired rows as units so their popup and drag owners stay intact.
                 var appearance = new ArrayList<FeatureSetting>();
                 var dimensions = new ArrayList<FeatureSetting>();
@@ -118,19 +156,19 @@ final class InspectorPage {
                     if (row instanceof CrosshairPreviewSetting) continue;
                     if (row instanceof SectionHeaderSetting && row.label.equals("Crosshair")) continue;
                     if (row instanceof SectionHeaderSetting) indicators = true;
-                    if (indicators) tail.add(row);
+                    if (row instanceof PixelCanvasSetting canvas) {
+                        tail.add(new SectionHeaderSetting(canvas));
+                        tail.add(canvas.toolSelector());
+                        tail.add(canvas);
+                    } else if (indicators) tail.add(row);
                     else if (row instanceof SegmentedSetting<?>) rows.add(row);
-                    else if (row instanceof PixelCanvasSetting) {
-                        rows.add(new SectionHeaderSetting(row));
-                        rows.add(row);
-                    } else if (row.rowParts().getFirst() instanceof SliderSetting) dimensions.add(row);
+                    else if (row.rowParts().getFirst() instanceof SliderSetting) dimensions.add(row);
                     else appearance.add(row);
                 }
                 column(1, "Dimensions", dimensions);
-                if (dimensions.size() > 1 && !appearance.isEmpty()) {
-                    var strokes = dimensions.getLast();
-                    appearance.add(new Hint("invert_colors", "Blending inverts colors behind the crosshair.",
-                            "Blending inverts background colors.").visibleWhen(() -> paired && strokes.isVisible()));
+                if (!appearance.isEmpty()) {
+                    appearance.add(new Hint("invert_colors", "Blending inverts the scene behind both crosshairs.",
+                            "Blending inverts both crosshairs."));
                 }
                 column(2, "Appearance", appearance);
                 rows.addAll(tail);
@@ -148,12 +186,21 @@ final class InspectorPage {
             }
             default -> {
                 preview = InspectorPreview.forFeature(feature.id);
-                if (preview != null) rows.add(preview);
-                rows.addAll(feature.settings);
+                if (preview != null && switch (feature.id) {
+                    case "armor_hud", "inventory_hud", "potion_hud" -> true;
+                    default -> false;
+                }) {
+                    for (var row : feature.settings) {
+                        if (row instanceof SectionHeaderSetting && row.label.equals("Appearance")) rows.add(preview);
+                        rows.add(row);
+                    }
+                } else {
+                    if (preview != null) rows.add(preview);
+                    rows.addAll(feature.settings);
+                }
                 switch (feature.id) {
-                    case "player_health", "block_overlay", "toggle_sprint_sneak", "armor_hud",
-                            "inventory_hud", "nametags", "streamer_mode", "ping", "totem_pop", "keystrokes", "world_map",
-                            "info_module", "overlays" -> pairSections();
+                    case "player_health", "nametags", "streamer_mode", "ping", "totem_pop", "keystrokes", "world_map",
+                            "info_module" -> pairSections();
                 }
             }
         }
@@ -201,14 +248,15 @@ final class InspectorPage {
         }
         for (var entry : page.entries()) {
             if (preview != null && (entry.id.equals("theme") || entry.id.equals("settings_page.menu_scale"))) continue;
-            rows.add(new SectionHeaderSetting(entry.displayName).description(entry.pageSummary));
+            String heading = entry.id.equals("server_list") ? "Multiplayer lists" : entry.displayName;
+            rows.add(new SectionHeaderSetting(heading).description(entry.pageSummary));
             if (!entry.noSettingsToggle && !entry.pageGroup) {
                 rows.add(new BooleanSetting("Enabled", entry::isEnabled, entry::setEnabled));
             }
             rows.addAll(entry.settings);
         }
         switch (page.label()) {
-            case "General", "Keybinds", "World & HUD", "Performance" -> {
+            case "Keybinds", "World & HUD", "Performance" -> {
                 pairSections();
                 expandPairs = !page.label().equals("World & HUD");
             }
@@ -218,7 +266,6 @@ final class InspectorPage {
             case "Appearance" -> "Adjust the menu size, colors, text and glass.";
             case "World & HUD" -> "Adjust world visuals, HUD alignment and the player list.";
             case "Keybinds" -> "Choose a shortcut to rebind it. Escape clears a binding.";
-            case "Multiplayer" -> "Organize your multiplayer server list.";
             case "Performance" -> "Tune input, rendering and background work.";
             case "Diagnostics" -> "Measure performance, compare tests and check compatibility.";
             case "Tools" -> "Manage screenshots, resource packs and profile sharing.";
@@ -276,7 +323,10 @@ final class InspectorPage {
     }
 
     void resize(int width, int height) {
-        paired = SplitLayout.columnWidth(width) - INSETS >= 200;
+        var client = net.minecraft.client.Minecraft.getInstance();
+        var font = client == null ? null : client.font;
+        int minimum = font == null ? 200 : Math.max(200, font.width("Background opacity") + 110);
+        paired = SplitLayout.columnWidth(width) - INSETS >= minimum;
         if (preview != null) preview.resize(height);
     }
 

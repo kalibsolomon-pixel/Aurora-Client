@@ -267,6 +267,15 @@ public class PixelCanvasSetting extends FeatureSetting {
     private int lastWidth = 240;
 
     // Drag state
+    private enum Tool { PAINT, ERASE }
+    private Tool tool = Tool.PAINT;
+    private boolean painting;
+    public FeatureSetting toolSelector() {
+        return new SegmentedSetting<>("Left button", Tool.class, () -> tool, next -> tool = next)
+                .description("Drag with the left button to use this tool. Right drag always erases.")
+                .visibleWhen(this::meetsVisibilityCondition);
+    }
+
     private boolean dragging = false;
     private int dragButton = -1;
     private int lastCellX = -1, lastCellY = -1;
@@ -582,14 +591,14 @@ public class PixelCanvasSetting extends FeatureSetting {
         // On smaller canvases the status line and instructions share a slot.
         if (MaterialSurface.inspector() && lo.hasHintColumn()) {
             int hx = lo.hintX();
-            drawHint(ctx, tr, hx, lo.sizeRowY(), "edit", "Left-click to draw");
+            drawHint(ctx, tr, hx, lo.sizeRowY(), "edit", tool == Tool.PAINT ? "Left drag paints" : "Left drag erases");
             drawHint(ctx, tr, hx, lo.clearBtnY(), "ink_eraser", "Right-click to erase");
         } else if (MaterialSurface.inspector() && lo.sideBySide() && statusLines.isEmpty()) {
             int divider = lo.instructionRuleY();
             ctx.fill(lo.contentLeft(), divider, lo.contentLeft() + lo.statusMaxW(), divider + 1,
                     com.aurora.client.theme.ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));
             int hintY = lo.instructionY();
-            drawHint(ctx, tr, lo.contentLeft(), hintY, "edit", "Left-click to draw");
+            drawHint(ctx, tr, lo.contentLeft(), hintY, "edit", tool == Tool.PAINT ? "Left drag paints" : "Left drag erases");
             drawHint(ctx, tr, lo.contentLeft(), hintY + 28, "ink_eraser", "Right-click to erase");
         }
 
@@ -653,8 +662,8 @@ public class PixelCanvasSetting extends FeatureSetting {
                     wpx + 8, wpy + 6 + tr.lineHeight + 2, STATUS_INFO, false);
 
             warnBtnY = wpy + 6 + (tr.lineHeight + 2) * 2 + 2;
-            warnBtnApplyX = wpx + 8;
-            warnBtnCancelX = warnBtnApplyX + 92;
+            warnBtnCancelX = wpx + 8;
+            warnBtnApplyX = warnBtnCancelX + 70;
             drawWarnButton(ctx, tr, warnBtnApplyX, warnBtnY, 86, 16, "Apply Anyway",
                     mouseX, mouseY, warnPending == null);
             drawWarnButton(ctx, tr, warnBtnCancelX, warnBtnY, 64, 16, "Cancel",
@@ -1081,7 +1090,8 @@ public class PixelCanvasSetting extends FeatureSetting {
         releaseFocus();
 
         if (MaterialSurface.inspector()) status = null;
-        fillLine(cell[0], cell[1], cell[0], cell[1], button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+        painting = button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && tool == Tool.PAINT;
+        fillLine(cell[0], cell[1], cell[0], cell[1], painting);
         dragging = true;
         dragButton = button;
         lastCellX = cell[0];
@@ -1100,7 +1110,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         }
         if (cell[0] == lastCellX && cell[1] == lastCellY) return true;
 
-        fillLine(lastCellX, lastCellY, cell[0], cell[1], button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+        fillLine(lastCellX, lastCellY, cell[0], cell[1], painting);
         lastCellX = cell[0];
         lastCellY = cell[1];
         return true;

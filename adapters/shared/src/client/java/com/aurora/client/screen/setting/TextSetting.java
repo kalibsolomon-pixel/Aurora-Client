@@ -52,6 +52,13 @@ public class TextSetting extends FeatureSetting {
     private boolean syncing;
     private SemanticActionControl interactionControl;
 
+    private boolean transientInput;
+
+    public TextSetting transientInput() {
+        transientInput = true;
+        return this;
+    }
+
     public TextSetting(String label, Supplier<String> getter, Consumer<String> setter) {
         super(label);
         this.getter = getter;
@@ -68,7 +75,7 @@ public class TextSetting extends FeatureSetting {
         this.field.setResponder(value -> {
             if (syncing || isDisabled()) return;
             setter.accept(value);
-            AuroraConfig.save();
+            if (!transientInput) AuroraConfig.save();
         });
     }
 

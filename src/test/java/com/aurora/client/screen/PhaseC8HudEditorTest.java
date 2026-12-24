@@ -29,6 +29,17 @@ class PhaseC8HudEditorTest {
     }
 
     @Test
+    void editingFramesKeepTheirHandlesWithoutPaintingTitles() {
+        String src = source();
+        int start = src.indexOf("private void drawOutlines(");
+        String frames = src.substring(start, src.indexOf("private static void drawCornerHandle(", start));
+        assertFalse(frames.contains("displayName()"));
+        assertFalse(frames.contains("ctx.text("));
+        assertTrue(frames.contains("drawCornerHandle("));
+        assertTrue(src.contains("Component.literal(\"Disable \" + m.displayName())"));
+    }
+
+    @Test
     void hintDescribesTheRealAffordanceAndNoPhantomKeyExists() {
         String src = source();
         assertTrue(src.contains("Click X to disable feature"),

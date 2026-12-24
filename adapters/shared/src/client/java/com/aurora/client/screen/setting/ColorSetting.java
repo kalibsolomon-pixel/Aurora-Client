@@ -98,6 +98,8 @@ public class ColorSetting extends FeatureSetting {
 
     private static final int HEX_GAP = 8;
     private static final java.util.HexFormat HEX = java.util.HexFormat.of().withUpperCase();
+    private int originalColor;
+    private Integer factorySwatch;
     private int cachedArgb;
     private String cachedHex;
 
@@ -133,6 +135,7 @@ public class ColorSetting extends FeatureSetting {
      */
     public ColorSetting resetDefault(IntSupplier supplier) {
         int value = supplier.getAsInt();
+        if (this instanceof AccentSetting) factorySwatch = value;
         installReset(() -> getter.getAsInt() != value, () -> {
             dragging = DragTarget.NONE;
             setExpanded(false);
@@ -303,6 +306,21 @@ public class ColorSetting extends FeatureSetting {
         }
 
         drawPreview(ctx);
+        int left = previewX + PREVIEW_S + 4;
+        int end = editorX + editorWidth - PANEL_PAD;
+        if (left + PREVIEW_S <= end) {
+            ctx.fill(left, previewY, left + PREVIEW_S, previewY + PREVIEW_S, fade(originalColor));
+            AuroraShapes.outline(ctx, left, previewY, PREVIEW_S, PREVIEW_S, fade(AuroraTheme.TEXT_DIM), 0);
+        }
+        if (factorySwatch != null && left + PREVIEW_S * 2 + 4 <= end) {
+            int swatch = end - PREVIEW_S;
+            ctx.fill(swatch, previewY, end, previewY + PREVIEW_S, fade(factorySwatch | 0xFF000000));
+            AuroraShapes.outline(ctx, swatch, previewY, PREVIEW_S, PREVIEW_S, fade(AuroraTheme.TEXT_DIM), 0);
+            var font = Minecraft.getInstance().font;
+            int room = swatch - left - PREVIEW_S - 8;
+            if (room > 0) ctx.text(font, AuroraFontRenderer.ellipsize(font, "Default", room, 0),
+                    left + PREVIEW_S + 4, AuroraFontRenderer.textY(font, previewY, PREVIEW_S), fade(AuroraTheme.TEXT_DIM), false);
+        }
         if (posed) ctx.pose().popMatrix();
     }
 
@@ -332,6 +350,21 @@ public class ColorSetting extends FeatureSetting {
         mouseX = com.aurora.client.ui.util.OverlayMotion.unscale(mouseX, swatchX + swatchW, editorProgress);
         mouseY = com.aurora.client.ui.util.OverlayMotion.unscale(mouseY, editorPivot, editorProgress);
 
+        int end = editorX + editorWidth - PANEL_PAD;
+        if (factorySwatch != null && previewX + PREVIEW_S * 3 + 8 <= end
+                && Widget.inBounds(mouseX, mouseY, end - PREVIEW_S, previewY, PREVIEW_S, PREVIEW_S)) {
+            applyResetColor(factorySwatch);
+            com.aurora.client.config.AuroraConfig.save();
+            seedFromCurrent();
+            return true;
+        }
+        if (previewX + PREVIEW_S * 2 + 4 <= end
+                && Widget.inBounds(mouseX, mouseY, previewX + PREVIEW_S + 4, previewY, PREVIEW_S, PREVIEW_S)) {
+            applyResetColor(originalColor);
+            com.aurora.client.config.AuroraConfig.save();
+            seedFromCurrent();
+            return true;
+        }
         if (Widget.inBounds(mouseX, mouseY, padX, padY, padSize, padSize)) {
             dragging = DragTarget.PAD;
             updateFromPad(mouseX, mouseY);
@@ -388,6 +421,7 @@ public class ColorSetting extends FeatureSetting {
      */
     private void toggleExpanded() {
         if (!expanded) {
+            originalColor = getter.getAsInt();
             seedFromCurrent();
             setExpanded(true);
             requestFocus();

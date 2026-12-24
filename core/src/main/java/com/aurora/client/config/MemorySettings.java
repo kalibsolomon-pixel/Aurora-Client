@@ -20,8 +20,17 @@ public final class MemorySettings {
 
     /** The export window's choices as they stand, made valid. */
     public static MemoryExportSettings export(AuroraConfig cfg) {
+        return export(cfg, cfg.memoryExportFormat);
+    }
+
+    /** Resolve the project's video format before a single-clip GIF can suppress requested audio. */
+    public static MemoryExportSettings projectExport(AuroraConfig cfg) {
+        return export(cfg, MemoryExportPlan.Format.MP4).forReel();
+    }
+
+    private static MemoryExportSettings export(AuroraConfig cfg, MemoryExportPlan.Format format) {
         var rate = cfg.memoryExportFrameRate == null ? MemoryExportPlan.FrameRate.FPS_60 : cfg.memoryExportFrameRate;
-        return new MemoryExportSettings(cfg.memoryExportFormat, cfg.memoryExportCodec, cfg.memoryExportEncoder,
+        return new MemoryExportSettings(format, cfg.memoryExportCodec, cfg.memoryExportEncoder,
                 cfg.memoryExportQuality, cfg.memoryExportBitrate, cfg.memoryExportResolution,
                 cfg.memoryExportWidth, cfg.memoryExportHeight, cfg.memoryExportCustomFps > 0 ? cfg.memoryExportCustomFps : rate.fps,
                 cfg.memoryExportBlur, cfg.memoryExportSmooth, cfg.memoryExportHud,
