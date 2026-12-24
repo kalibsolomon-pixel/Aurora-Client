@@ -44,7 +44,7 @@ The untimed remainder is mostly the mouse-delta, font-width, entity-smoothing an
 
 The hitbox renderer skips empty visibility snapshots and target-only frames with no target. On 26.2 each vertex buffer slot reuses its full slice until the underlying buffer changes. The shield overlay stores the current entity ID as a primitive on the rendering thread.
 
-Custom text reuses the last immutable style merge per thread when both source and font are identical. Icon fonts keep their own styles. Empty UI retirement queues skip iteration, and pending resources still release at the start of a frame. For a regression check, enable both hitbox modes, alternate targets, and compare render-thread allocation samples with custom HUD text visible. Keep these measurements separate from the factory-default release check.
+Custom text keeps two immutable style merges per thread for the current font so alternating label and value colors can reuse both. Changing the font invalidates both entries. Icon fonts keep their own styles. Empty UI retirement queues skip iteration, and pending resources still release at the start of a frame. For a regression check, enable both hitbox modes, alternate targets, and compare render-thread allocation samples with custom HUD text visible. Keep these measurements separate from the factory-default release check.
 
 ## Baseline runs
 
