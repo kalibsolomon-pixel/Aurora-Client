@@ -232,6 +232,41 @@ class ParityTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 acceptance.verify(ROOT, acceptance.record(ROOT, logs, baseline=True), extended=affected)
 
+    def test_release_checks_both_graphics_apis_and_rejects_incomplete_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(acceptance, 'fingerprint', return_value='same'):
+            logs = Path(temporary)
+            self._populate_valid_logs(logs, 'same')
+            evidence = acceptance.record(ROOT, logs, release=True)
+            expected = []
+            for mc in acceptance.versions(ROOT):
+                expected.append((mc, 'OPENGL', 'baseline'))
+                expected.append((mc, 'VULKANMOD', 'C-vulkanmod') if mc in ('1.21.11', '26.1.2')
+                                else (mc, 'VULKAN', 'baseline'))
+            self.assertEqual(expected, [(r['minecraft'], r['backend'], r['set']) for r in evidence['rows']])
+            for index in range(len(expected)):
+                bad = copy.deepcopy(evidence)
+                bad['rows'].pop(index)
+                with self.assertRaises(ValueError):
+                    acceptance.verify(ROOT, bad, release=True)
+            with self.assertRaises(ValueError):
+                acceptance.verify(ROOT, evidence)  # Full matrix still requires the other mod combinations.
+            with self.assertRaises(ValueError):
+                acceptance.verify(ROOT, acceptance.record(ROOT, logs, baseline=True), release=True)
+
+    def test_release_rejects_missing_backend_and_incompatible_pins(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'gradle').mkdir()
+            (root / 'tools/matrix').mkdir(parents=True)
+            versions = root / 'gradle/minecraft-versions.json'
+            pins = root / 'tools/matrix/pins-26.2.json'
+            for backends, allowed in [(['OPENGL'], ['OPENGL']), (['OPENGL', 'VULKAN'], ['OPENGL'])]:
+                versions.write_text(json.dumps({'26.2': {'backends': backends}}))
+                pins.write_text(json.dumps({'minecraft': '26.2', 'sets': {'baseline': []},
+                                            'set_backends': {'baseline': allowed}}))
+                with self.assertRaises(ValueError):
+                    list(acceptance.required_rows(root, release=True))
+
     def test_release_baseline_requires_one_healthy_world_on_each_version(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(acceptance, 'fingerprint', return_value='same'):
             logs = Path(temporary)

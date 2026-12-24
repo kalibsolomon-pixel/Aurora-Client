@@ -1,6 +1,6 @@
 # Tested mod matrix
 
-This file records which combinations of Minecraft, renderers and mods were tested with Aurora. Every release checks OpenGL on each version and includes extended coverage where the runtime changed as described below.
+This file records which combinations of Minecraft, renderers and mods were tested with Aurora. Every release checks OpenGL and Vulkan on each supported version.
 
 ## Minecraft 1.21.11 (2026-12-21, unreleased)
 
@@ -181,18 +181,20 @@ versions/hashes, and closes only game windows opened during that invocation.
 Do not run builds or other GPU tests during judged measurements. The owner’s
 live `run/` is not a parity fixture.
 
-## Release baseline and extended matrix
+## Release coverage and optional compatibility checks
 
-Run `python -B tools/parity_acceptance.py plan --changed` from a complete checkout with release tags.
-The planner compares the working tree with the latest release tag on the first-parent
-history starting at the parent of HEAD. Rechecking a tagged release therefore
-uses the preceding release as its baseline.
-It includes deletions, both sides of renames and untracked files. Every line keeps its OpenGL baseline.
+Run `python -B tools/parity_acceptance.py plan --release`. Each supported version
+gets one OpenGL world and one Vulkan world. Both use the baseline set where
+Minecraft provides the renderer. The two older versions use the pinned
+`C-vulkanmod` set for Vulkan. This makes twelve launches across six versions.
+Use the same selector when recording and verifying the evidence.
 
-- Native adapter changes and pin updates add every supported combination for the affected versions. The 26.4 adapter also serves 26.4.1. Changes to a shared binding cover every line that selects it in `gradle/minecraft-versions.json`.
-- Shared adapter changes include rendering, mixins and pack loading. All shared adapter changes require the full matrix because game callbacks also live outside renderer packages.
-- Ports, shared resource and rendering code, mod compatibility declarations, version and dependency changes, build scripts and matrix tooling require all lines. This includes changes to the parity builder, acceptance planner and overhead checker. All three scripts are part of the evidence fingerprint. A version-only bump in `gradle.properties` is exempt.
-- Documentation, tests and ordinary core settings changes alone keep the six baselines. Missing tags or shallow history require full coverage.
+For a compatibility investigation, omit the selector to run every supported
+combination, or use `--changed` to expand coverage on affected versions.
+The latter compares the working tree with the preceding release tag, includes
+both sides of renames, and falls back to all combinations if history is
+incomplete. Shared rendering changes expand coverage on every version.
+The release check always requires both graphics APIs.
 
 The complete matrix covers 28 combinations. Pins declare applicable backends.
 Iris is always OpenGL-only. 1.21.11 and 26.1.2 use VulkanMod for Vulkan.
@@ -206,10 +208,10 @@ Iris is always OpenGL-only. 1.21.11 and 26.1.2 use VulkanMod for Vulkan.
 | 26.4 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 | 26.4.1 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 
-The six baseline boots each produce six reports, with all four judged runs within
+The twelve release boots each produce six reports, with all four judged runs within
 0.25 ms mean / 0.40 ms p95, zero glass captures and at most 100 fills. Every
 adapter must report its complete native mixin set and all features working.
-`tools/parity_acceptance.py` validates the selected rows (`--changed` for
+`tools/parity_acceptance.py` validates the selected rows (`--release` for
 publication, all combinations when omitted) and binds the
 retained evidence to the runtime/build/pin inputs. The publication workflow
 fails closed when the evidence is missing, stale, incomplete or over budget.

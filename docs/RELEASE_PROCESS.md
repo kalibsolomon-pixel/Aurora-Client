@@ -90,11 +90,11 @@ set to one version/channel/source; schema 2 single-artifact metadata remains
 readable for historical releases. Bundle, draft and public verification reject
 missing, extra, duplicate, wrong-line or mixed-source artifacts.
 
-Fetch release tags and run `python -B tools/parity_acceptance.py plan --changed`
-before preparing fixtures. The [matrix policy](MOD_MATRIX.md) keeps an OpenGL
-world boot on every supported version and adds the affected mod and backend
-combinations. Use a full checkout of the release candidate. Publication
-recomputes the selection from that checkout with the reviewed verifier.
+Run `python -B tools/parity_acceptance.py plan --release` before preparing fixtures.
+The [matrix policy](MOD_MATRIX.md) requires two launches per version. Use
+OpenGL and native Vulkan on 26.2 and newer. Use OpenGL and the pinned
+VulkanMod set on 1.21.11 and 26.1.2. The publication workflow checks the exact
+same rows against the requested source using the reviewed verifier.
 
 Use disposable version-matched single-player worlds, factory Aurora settings
 and six diagnostic reports per row. For example, on Windows with the world
@@ -107,7 +107,7 @@ remapped runtime JAR from `build/minecraft-1.21.11/libs/` and verify it on Java 
 ```powershell
 $version = ((Get-Content gradle.properties | Select-String '^mod_version=').Line -split '=')[1]
 $work = "build/release-$version"
-$rows = python -B tools/parity_acceptance.py plan --changed
+$rows = python -B tools/parity_acceptance.py plan --release
 if ($LASTEXITCODE) { throw 'Could not plan release coverage' }
 foreach ($row in $rows) {
     $mc, $backend, $set = $row -split ' '
@@ -120,13 +120,14 @@ foreach ($row in $rows) {
     if ($LASTEXITCODE) { throw "Budget failed for $row" }
 }
 $evidence = "docs/releases/evidence/$version-parity.json"
-python -B tools/parity_acceptance.py record --changed --logs "$work/acceptance" --evidence $evidence
+python -B tools/parity_acceptance.py record --release --logs "$work/acceptance" --evidence $evidence
 if ($LASTEXITCODE) { throw 'Recording failed' }
-python -B tools/parity_acceptance.py verify --changed --evidence $evidence
+python -B tools/parity_acceptance.py verify --release --evidence $evidence
 ```
 
 Commit passing evidence with the version bump and notes. Omit the selector
-for separate full-matrix investigations. Use `--baseline` only to reproduce
+for full-matrix investigations. Use `--changed` for change-based coverage and
+`--baseline` to reproduce
 historical baseline runs.
 
 For the quickest publication, dispatch **Publish Aurora Release** after the

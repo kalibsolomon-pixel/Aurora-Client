@@ -80,9 +80,9 @@ jobs:
           --repo "$GITHUB_REPOSITORY"
           --version "$RELEASE_VERSION"
           --channel "$RELEASE_CHANNEL"
-      - name: Check world baselines and required mod and renderer combinations
+      - name: Check one OpenGL and one Vulkan world on every supported version
         run: >-
-          python3 tools/parity_acceptance.py verify --changed --source-root source
+          python3 tools/parity_acceptance.py verify --release --source-root source
           --evidence "source/docs/releases/evidence/${RELEASE_VERSION}-parity.json"
       # Only reuse a successful master push from this repository's build workflow.
       # Pull requests build merge previews, which cannot identify a release commit.

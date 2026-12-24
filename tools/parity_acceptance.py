@@ -1,7 +1,7 @@
 """Record and verify per-line GPU acceptance, bound to the runtime source inputs.
 
 record consumes fresh matrix logs/results under <logs>/<minecraft>/<backend>/.
-Use plan --changed to list release rows, then record and verify with --changed.
+Use plan --release to list both graphics APIs, then record and verify with --release.
 Without a selector the full matrix is required. --baseline is for historical checks.
 """
 import argparse
@@ -95,8 +95,22 @@ def release_lines(root):
     return extended_lines(root, paths)
 
 
-def required_rows(root, baseline=False, *, extended=None):
+def required_rows(root, baseline=False, *, extended=None, release=False):
     for mc, version in versions(root).items():
+        if release:
+            # Always exercise both APIs, even when a release changes only configuration.
+            # Older versions need the pinned VulkanMod set to reach Vulkan.
+            backends = set(version['backends'])
+            if backends not in ({'OPENGL', 'VULKAN'}, {'OPENGL', 'VULKANMOD'}):
+                raise ValueError(f'Expected OpenGL and one Vulkan backend for {mc}')
+            pins = json.loads((root / f'tools/matrix/pins-{mc}.json').read_text(encoding='utf-8'))
+            for backend in ('OPENGL', 'VULKAN' if 'VULKAN' in backends else 'VULKANMOD'):
+                name, mods = ('C-vulkanmod', ['vulkanmod']) if backend == 'VULKANMOD' else ('baseline', [])
+                if (pins.get('minecraft') != mc or pins['sets'].get(name) != mods
+                        or backend not in pins.get('set_backends', {}).get(name, backends)):
+                    raise ValueError(f'Missing {backend} release set for {mc}')
+                yield mc, backend, name
+            continue
         if baseline or (extended is not None and mc not in extended):
             yield mc, 'OPENGL', 'baseline'
             continue
@@ -139,10 +153,10 @@ def validate_runs(runs):
             raise ValueError('Overhead acceptance failed')
 
 
-def verify(root, evidence, baseline=False, *, extended=None):
+def verify(root, evidence, baseline=False, *, extended=None, release=False):
     if evidence.get('sourceInputsSha256') != fingerprint(root):
         raise ValueError('GPU evidence does not match the current runtime/build/pin inputs')
-    expected = set(required_rows(root, baseline, extended=extended))
+    expected = set(required_rows(root, baseline, extended=extended, release=release))
     actual = [(r['minecraft'], r['backend'], r['set']) for r in evidence['rows']]
     if len(actual) != len(expected) or set(actual) != expected:
         raise ValueError(f'GPU evidence must cover exactly the requested rows: {sorted(expected)}')
@@ -159,10 +173,10 @@ def has_vulkanmod_in_log(text):
     )
 
 
-def record(root, logs, baseline=False, *, extended=None):
+def record(root, logs, baseline=False, *, extended=None, release=False):
     expected_fp = fingerprint(root)
     rows = []
-    for mc, backend, name in required_rows(root, baseline, extended=extended):
+    for mc, backend, name in required_rows(root, baseline, extended=extended, release=release):
         directory = logs / mc / backend
         log = directory / (name + '-latest.log')
         log_bytes = log.read_bytes()
@@ -212,7 +226,7 @@ def record(root, logs, baseline=False, *, extended=None):
                          healthy=healthy, clean=clean, mixins=count, logSha256=log_sha256,
                          runs=measurements(text)))
     evidence = dict(schemaVersion=1, sourceInputsSha256=expected_fp, rows=rows)
-    verify(root, evidence, baseline, extended=extended)
+    verify(root, evidence, baseline, extended=extended, release=release)
     return evidence
 
 
@@ -224,21 +238,23 @@ def main():
     parser.add_argument('--logs', type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--baseline', action='store_true', help='Check only the OpenGL baseline on every version')
+    mode.add_argument('--release', action='store_true', help='One OpenGL and one Vulkan world per version')
     mode.add_argument('--changed', action='store_true', help='Require extended coverage for affected lines')
     args = parser.parse_args()
+    release = args.release
     extended = release_lines(args.source_root) if args.changed else None
     if args.command == 'plan':
-        for row in required_rows(args.source_root, args.baseline, extended=extended):
+        for row in required_rows(args.source_root, args.baseline, extended=extended, release=release):
             print(*row)
         return
     if not args.evidence or (args.command == 'record' and not args.logs):
         parser.error('record needs --logs and --evidence, verify needs --evidence')
     if args.command == 'record':
-        evidence = record(args.source_root, args.logs, args.baseline, extended=extended)
+        evidence = record(args.source_root, args.logs, args.baseline, extended=extended, release=release)
         args.evidence.parent.mkdir(parents=True, exist_ok=True)
         args.evidence.write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
     else:
-        verify(args.source_root, json.loads(args.evidence.read_text(encoding='utf-8')), args.baseline, extended=extended)
+        verify(args.source_root, json.loads(args.evidence.read_text(encoding='utf-8')), args.baseline, extended=extended, release=release)
     print('All supported lines pass health and overhead checks for the selected rows.')
 
 
