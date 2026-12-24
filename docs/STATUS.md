@@ -1,7 +1,20 @@
 # Aurora Client status
 
-Updated 2026-12-22. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-23. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
+
+## Aurora Client 3.16.1
+
+[Aurora Client 3.16.1](releases/RELEASE_NOTES_3.16.1.md) adds the Memory
+timeline, projects and export queue, waypoint folders and block painting,
+and an Aurora Sky preview. The shared menu now separates search from feature
+filters and keeps text size independent of window size. HUD editing uses
+direct manipulation without a selection toolbar or floating widget titles.
+Menus, HUD elements and world overlays reuse more of their rendering work.
+
+All 28 [compatibility checks](releases/evidence/3.16.1-parity.json) passed
+across six Minecraft versions. After warm-up, the highest mean CPU time
+was 0.072 ms per frame and the highest 95th percentile was 0.159 ms.
 
 ## Aurora Client 3.16.0
 
