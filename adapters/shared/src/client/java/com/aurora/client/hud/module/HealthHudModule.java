@@ -15,6 +15,7 @@ import net.minecraft.resources.Identifier;
  * apple). Its own switch, independent of the health drawn above entities.
  */
 public class HealthHudModule extends HudModule {
+    private final HudTextCache labels = new HudTextCache(1);
     public static final String ID = "health";
 
     private static final Identifier HEART = Identifier.withDefaultNamespace("hud/heart/full");
@@ -82,6 +83,6 @@ public class HealthHudModule extends HudModule {
         int tx = x + ICON + ICON_GAP;
         int ty = y + (h - font.lineHeight) / 2 + 1;
         int color = com.aurora.client.theme.HudText.color(AuroraConfig.get().playerHealthHudTextColor, AuroraConfig.get().hudColor);
-        com.aurora.client.hud.HudTextPainter.draw(ctx, font, readout.text(), tx, ty, color);
+        labels.draw(0, ctx, font, readout.text(), tx, ty, color);
     }
 }

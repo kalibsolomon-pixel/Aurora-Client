@@ -19,7 +19,11 @@ import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.TimedTransition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import com.aurora.client.adapter.NativePipelines;
+import com.aurora.client.ui.util.NativeShapeRenderer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
+import org.joml.Matrix3x2f;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -154,6 +158,8 @@ final class InspectorPreview extends FeatureSetting {
         clipWidth = width;
         clipHeight = height;
         clipRadius = radius;
+        // A deferred scene may still hold the previous silhouette after a resize.
+        if (stripCount != 0) stripData = new int[stripData.length];
         stripCount = 0;
         ShapeRasterizer.drawRoundedRectAA(this::addStrip, 1, 0, 0, width, height, radius, -1);
     }
@@ -168,24 +174,38 @@ final class InspectorPreview extends FeatureSetting {
         if (alpha <= 0) return;
         float scale = MenuScaleContext.activeScale();
         int pw = Math.round(w * scale), ph = Math.round(height * scale);
+        if (pw <= 0 || ph <= 0) return;
         updateClip(pw, ph, PREVIEW_RADIUS * scale);
         float du = u * (float) UV / pw, dv = v * (float) UV / ph;
         float baseU = (1152 - u) * .5f * UV, baseV = sourceY * UV;
-        int[] data = stripData;
-        g.pose().pushMatrix();
-        try {
-            g.pose().scale(1f / scale, 1f / scale);
-            g.pose().translate(Math.round(x * scale), Math.round(y * scale));
-            for (int i = 0, len = stripCount * 5; i < len; i += 5) {
-                int sx = data[i], sy = data[i + 1], sw = data[i + 2], sh = data[i + 3], op = data[i + 4];
-                int tint = ((alpha * op + 127) / 255 << 24) | 0xffffff;
-                g.blit(NativePipelines.GUI_TEXTURED, SCENES[index], sx, sy,
-                        baseU + sx * du, baseV + sy * dv,
-                        sw, sh, Math.round(sw * du), Math.round(sh * dv),
-                        1152 * UV, 576 * UV, tint);
+        var pose = new Matrix3x2f(g.pose()).scale(1f / scale).translate(Math.round(x * scale), Math.round(y * scale));
+        var scissor = g.scissorStack.peek();
+        var bounds = new ScreenRectangle(0, 0, pw, ph).transformMaxBounds(pose);
+        if (scissor != null) bounds = scissor.intersection(bounds);
+        if (bounds == null) return;
+        var setup = NativeShapeRenderer.sceneTexture(SCENES[index]);
+        g.guiRenderState.addGuiElement(new Scene(pose, setup, scissor, bounds, stripData, stripCount,
+                baseU, baseV, du, dv, alpha));
+    }
+
+    // All disjoint strips use the same texture. Submit one GUI element per scene so
+    // layering does a single intersection search, including during a cross-fade.
+    private record Scene(Matrix3x2f pose, TextureSetup textureSetup, ScreenRectangle scissorArea,
+                         ScreenRectangle bounds, int[] data, int count, float baseU, float baseV,
+                         float du, float dv, int alpha) implements NativeShapeRenderer.TexturedQuads {
+        @Override public void buildVertices(VertexConsumer out) {
+            for (int i = 0; i < count * 5; i += 5) {
+                int x = data[i], y = data[i + 1], w = data[i + 2], h = data[i + 3];
+                int tint = ((alpha * data[i + 4] + 127) / 255 << 24) | 0xffffff;
+                float u = baseU + x * du, v = baseV + y * dv;
+                float u0 = u / (1152 * UV), v0 = v / (576 * UV);
+                float u1 = (u + Math.round(w * du)) / (1152 * UV);
+                float v1 = (v + Math.round(h * dv)) / (576 * UV);
+                out.addVertexWith2DPose(pose, x, y).setUv(u0, v0).setColor(tint);
+                out.addVertexWith2DPose(pose, x, y + h).setUv(u0, v1).setColor(tint);
+                out.addVertexWith2DPose(pose, x + w, y + h).setUv(u1, v1).setColor(tint);
+                out.addVertexWith2DPose(pose, x + w, y).setUv(u1, v0).setColor(tint);
             }
-        } finally {
-            g.pose().popMatrix();
         }
     }
 

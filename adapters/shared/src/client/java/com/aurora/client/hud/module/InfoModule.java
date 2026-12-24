@@ -27,6 +27,7 @@ import java.util.List;
 
 /** A single debug panel, or three independently positioned sections. */
 public class InfoModule extends HudModule {
+    private final HudTextCache labels = new HudTextCache(8);
     public static final String ID = "info";
 
     // Refresh dynamic strings ~10 times per second into reusable buffers (zero steady-state allocs).
@@ -545,7 +546,7 @@ public class InfoModule extends HudModule {
             }
         }
         for (int i = 0; i < lines.size(); i++) {
-            com.aurora.client.hud.HudTextPainter.draw(ctx,tr, lines.get(i), x, y + i * lh + (graphIndex >= 0 && i > graphIndex ? 21 : 0), color);
+            labels.draw(i, ctx, tr, lines.get(i), x, y + i * lh + (graphIndex >= 0 && i > graphIndex ? 21 : 0), color);
         }
     }
     @Override public String featureRegistryId() { return "info_module"; }
