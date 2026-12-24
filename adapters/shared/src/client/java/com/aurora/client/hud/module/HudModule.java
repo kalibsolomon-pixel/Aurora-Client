@@ -220,8 +220,7 @@ public abstract class HudModule {
 
     public boolean isConfigEnabled() { return true; }
 
-    /** True while the module draws nothing (e.g. no active effects): the HUD editor then names it
-     * inside its frame, so the frame never reads as an empty selection. */
+    /** True while the module has no visible content, such as when no effects are active. */
     public boolean showsNothing() { return false; }
 
     protected AuroraConfig.HudBackground backgroundMode() {

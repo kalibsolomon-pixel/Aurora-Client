@@ -148,8 +148,9 @@ accurate to their content.
   in charge of keyboard focus, activation, narration and save and server data.
   Match the list panel to the action grid. When the server list is empty, offer
   Add Server as the primary action and keep LAN discovery visible.
-- Keep HUD editing in the game's coordinate system. Round the resize handles,
-  label plates and lock and close badges. Show shortcuts in a separate card
+- Keep HUD editing in the game's coordinate system. Use outlines, round resize
+  handles and lock and close badges. Keep widget names and scale percentages
+  off the canvas, including on empty frames. Show shortcuts in a separate card
   that fades under the pointer. The guide starts visible. Press H in the HUD
   Editor to hide or restore it. Aurora remembers this choice across profiles
   and restarts. Keep Reset Positions outside the hotbar,

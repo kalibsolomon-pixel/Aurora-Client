@@ -44,18 +44,8 @@ import net.minecraft.network.chat.Component;
  *       language §8.7).</li>
  * </ul>
  *
- * <p>On the shared framework: buttons are the canonical themed
- * {@link ButtonWidget}, and every status color (module outlines, badges,
- * label plates, grid, dim) resolves through theme tokens — the semantic
- * status tokens carry the enabled/disabled/dragging/locked meanings, so
- * they read correctly in Dark and Light mode alike.
- *
- * <p>Glass rollout: the top-level chrome (the two floating action buttons)
- * is NEUTRAL raised glass — "Aurora Settings" is a navigation action, not a
- * primary/selected state, so it takes the neutral tint like the Theme
- * screen's Profiles button. The editor's overlay chrome (module outlines,
- * badges, label plates) is editor CONTENT — status semantics carried by the
- * semantic tokens — and stays opaque exactly where it is.
+ * <p>Outlines, handles and badges convey editing state. Widget names remain
+ * available to the disable action's narration without covering the canvas.
  */
 public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScreen {
 
@@ -625,11 +615,6 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             action.interactionControl().setAvailable(false);
         }
 
-        // Premium-design audit (2026-10-19): only the module under the pointer
-        // (or being dragged, or holding keyboard focus) shows its label,
-        // corner handles and close badge. Resting modules get a quiet neutral
-        // frame instead of a saturated status outline with a glow, so a busy
-        // layout no longer stacks overlapping labels and badges.
         HudModule hoveredModule = dragMode == DragMode.NONE ? findAt(mouseX, mouseY) : active;
         for (HudModule m : mgr.all()) {
             if (!m.isConfigEnabled() && !selection.contains(m)) continue;
@@ -689,42 +674,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             if (m.locked) {
                 drawLockIcon(ctx, x + 2, y + 2);
             }
-
-            // A module with nothing to show names itself in its frame (council 2026-11-18: an empty
-            // Potion Effects frame read as a stray selection rectangle).
-            if (m.showsNothing()) {
-                String name = m.displayName();
-                int nameW = this.font.width(name);
-                // Centred on the frame, but clamped on-screen like the hover label: a narrow frame
-                // docked to an edge pushed the plate past it.
-                int nx = Math.max(6, Math.min(this.width - nameW - 6, x + (w - nameW) / 2));
-                int ny = y + (h - this.font.lineHeight) / 2 + 1;
-                // On the same plate as the hover label, so it reads over bright sky and snow.
-                labelPlate(ctx, nx - 4, ny - 3, nameW + 8, this.font.lineHeight + 5);
-                ctx.text(this.font, name, nx, ny, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-            }
-
-            if (!emphasized) continue;
-            // Label below (above when there is no room), clamped on-screen.
-            String suffix = (!m.enabled ? " (hidden)" : "")
-                    + (m.locked ? " (locked)" : "")
-                    + (Math.abs(m.scale - 1f) > 0.01f ? String.format(" %.0f%%", m.scale * 100) : "");
-            String label = m.displayName() + suffix;
-            int labelW = this.font.width(label) + 8;
-            int labelH = this.font.lineHeight + 5;
-            int labelX = Math.max(2, Math.min(this.width - labelW - 2, x));
-            int labelY = y + h + 3;
-            if (labelY + labelH > this.height - 2) {
-                labelY = y - labelH - 3;
-            }
-            labelPlate(ctx, labelX, labelY, labelW, labelH);
-            ctx.text(this.font, label, labelX + 4, labelY + 3, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
         }
-    }
-
-    private static void labelPlate(GuiGraphicsExtractor ctx, int x, int y, int width, int height) {
-        MaterialSurface.cached(ctx, x, y, width, height, MaterialSurface.FIELD_RADIUS,
-                MaterialSurface.color(ThemeToken.MATERIAL_PANEL), MaterialSurface.color(ThemeToken.MATERIAL_BORDER), 0, false);
     }
 
     private static void drawCornerHandle(GuiGraphicsExtractor ctx, int cx, int cy, float strength) {
