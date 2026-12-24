@@ -554,22 +554,28 @@ public class AuroraFontRenderer {
     public static final net.minecraft.network.chat.FontDescription DEFAULT_FONT =
             net.minecraft.network.chat.Style.EMPTY.getFont();
 
-    // Repeated layout and paint visits often see the same two immutable styles.
-    // Keep just the last pair per thread, never the text or its visitor.
+    // A HUD label and value often alternate colors. Keep both immutable merges
+    // for the current font on this thread, without retaining text or visitors.
     private static final ThreadLocal<StyleMerge> LAST_MERGE = ThreadLocal.withInitial(StyleMerge::new);
 
     private static final class StyleMerge {
-        Style font, source, merged;
+        Style font, source, merged, previousSource, previousMerged;
     }
 
     static Style mergeFontStyle(Style font, Style source) {
         if (source == Style.EMPTY || font == Style.EMPTY) return font.applyTo(source);
         StyleMerge last = LAST_MERGE.get();
-        if (last.font != font || last.source != source) {
-            last.merged = font.applyTo(source);
-            last.source = source;
-            last.font = font;
+        if (last.font == font) {
+            if (last.source == source) return last.merged;
+            if (last.previousSource == source) return last.previousMerged;
+            last.previousSource = last.source;
+            last.previousMerged = last.merged;
+        } else {
+            last.previousSource = last.previousMerged = null;
         }
+        last.merged = font.applyTo(source);
+        last.source = source;
+        last.font = font;
         return last.merged;
     }
 
