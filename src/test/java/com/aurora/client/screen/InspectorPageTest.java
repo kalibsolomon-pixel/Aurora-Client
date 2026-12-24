@@ -94,17 +94,29 @@ class InspectorPageTest {
         }
     }
 
+    @Test void widerNavigationPreservesTheTwoColumnBreakpoint() {
+        assertEquals(146, SplitLayout.resolve(500, 316).sidebar());
+        assertEquals(212, SplitLayout.resolve(960, 540).sidebar());
+        for (int width = 500; width <= 720; width++) {
+            var layout = SplitLayout.resolve(width, 456);
+            int content = layout.detail().width() - 12 - 14;
+            assertEquals(width >= 656, SplitLayout.columnWidth(content) - 16 >= 200);
+        }
+    }
+
     @Test void sidebarFitsWholeRowsDownToTheSameInsetAsTheDetailPane() {
         for (int height = 316; height <= 456; height++) {
             var layout = SplitLayout.resolve(566, height);
-            int top = layout.frame().y() + 100;
+            int top = layout.frame().y() + 96;
             int span = layout.sidebarHeight(top);
-            int count = SplitLayout.sidebarRows(span);
+            int count = SplitLayout.sidebarRows(span, 0);
+            if (height == 456) assertEquals(11, count);
+            // An expanded heading can move to the next page with its first child.
             for (int slots : new int[]{count, count - 1}) {
                 int edge = 0;
                 for (int i = 1; i <= slots; i++) {
                     int next = SplitLayout.rowEdge(i, slots, span);
-                    assertTrue(next - edge >= 22 && next - edge <= 30);
+                    assertTrue(next - edge >= 26 && next - edge <= (slots == count ? 31 : 37));
                     edge = next;
                 }
                 assertEquals(layout.frame().y() + layout.frame().height() - SplitLayout.FOOTER, top + edge);

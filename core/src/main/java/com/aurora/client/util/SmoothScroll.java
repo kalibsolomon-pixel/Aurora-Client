@@ -1,15 +1,16 @@
 package com.aurora.client.util;
 
+import com.aurora.client.ui.util.DampedSpring;
+import com.aurora.client.ui.util.Motion;
 import java.util.function.DoubleSupplier;
 
 /**
- * The one shared smooth-scroll state machine (audit R2): a target-based
- * exponential lerp over wall-clock frame deltas, plus the optional
- * draggable-scrollbar-thumb geometry/drag state. Four screens shipped four
- * private copies of this math before this class existed; new scrolling
- * surfaces use it instead of growing a fifth.
+ * Shared scrolling and thumb geometry. Aurora lists use {@link #boundedMotion()}
+ * for a critically damped glide. Fractional wheel deltas accumulate on a
+ * continuous target while drawing and input share a rounded position.
+ * Repeated steps preserve velocity until a reversal, drag or explicit jump.
  *
- * <h2>The motion model</h2>
+ * <h2>Default motion without boundedMotion()</h2>
  *
  * <p>Input (wheel, thumb drag, programmatic) moves a <b>target</b>; the
  * rendered position ({@link #current()}) approaches it every frame by
@@ -101,17 +102,17 @@ public final class SmoothScroll {
 
     private final DoubleSupplier tauMs;
     private double snapEpsilon = 0.25;
-    private boolean boundedMotion;
-    private double motionFrom, motionStartMs;
+    private DampedSpring glide;
     /** Opt-in subtle rubber-band overscroll when wheeling past 0 or maxScroll (design language §9). */
     private boolean rubberBand;
     private boolean reducedMotion;
-    private final com.aurora.client.ui.util.DampedSpring overscroll =
-            new com.aurora.client.ui.util.DampedSpring(com.aurora.client.ui.util.Motion.SPRING_OVERSCROLL, 0f);
+    private final DampedSpring overscroll = new DampedSpring(Motion.SPRING_OVERSCROLL, 0f);
 
-    /** Finite 30 ms wheel glide: all layers share one position and settle exactly. */
-    public static final double BOUNDED_MS = 30.0;
-    public SmoothScroll boundedMotion() { boundedMotion = true; return this; }
+    /** Carry velocity across wheel events and keep all painted layers on the same pixel. */
+    public SmoothScroll boundedMotion() {
+        glide = new DampedSpring(Motion.SPRING_SCROLL, (float) current);
+        return this;
+    }
 
     /** Enables subtle rubber-band stretch when scrolling past 0 or {@code maxScroll}. */
     public SmoothScroll rubberBand() { rubberBand = true; return this; }
@@ -156,13 +157,13 @@ public final class SmoothScroll {
         return this;
     }
 
-    public double current() { return boundedMotion ? Math.rint(current) : current; }
+    public double current() { return glide != null ? Math.rint(current) : current; }
     public double target() { return target; }
 
     /** Jumps position and target to {@code v} (no easing). Unclamped — caller's business. */
     public void set(double v) {
         current = target = v;
-        motionFrom = v;
+        if (glide != null) glide.snap((float) v);
         overscroll.snap(0f);
     }
 
@@ -175,6 +176,7 @@ public final class SmoothScroll {
     public void resetClock() {
         lastTickMs = 0.0;
         overscroll.resetClock();
+        if (glide != null) glide.resetClock();
     }
 
     /**
@@ -223,13 +225,18 @@ public final class SmoothScroll {
             else overscroll.update(0f, nowNs, false);
         }
 
-        if (boundedMotion) {
-            if (dragging) { motionFrom = current = target; motionStartMs = nowMs - BOUNDED_MS; return current; }
-            if (motionStartMs == 0) motionStartMs = nowMs;
-            double t = reducedMotion ? 1.0 : Math.max(0, Math.min(1, (nowMs - motionStartMs) / BOUNDED_MS));
-            double inv = 1.0 - t;
-            double eased = 1.0 - inv * inv * inv;
-            current = Math.max(0, Math.min(maxScroll, motionFrom + (target - motionFrom) * eased));
+        if (glide != null) {
+            // Rebase both positions when content disappears, even during an upward glide.
+            if (current > maxScroll || current < 0) {
+                current = Math.clamp(current, 0, maxScroll);
+                glide.snap((float) current);
+            }
+            double next = glide.update((float) target, Math.round(nowMs * 1_000_000.0), dragging || reducedMotion);
+            // The remaining velocity can cross a nearer, newly retargeted endpoint.
+            if (glide.isSettled() || (next - target) * (current - target) <= 0) {
+                if (!glide.isSettled()) glide.snap((float) target);
+                current = target;
+            } else current = next;
             return current;
         }
 
@@ -257,7 +264,10 @@ public final class SmoothScroll {
      * @return the new {@link #target()}
      */
     public double wheel(double vertical, double step, double maxScroll) {
-        double raw = target - vertical * step;
+        double delta = -vertical * step;
+        // Reversal should brake immediately, even with several queued notches.
+        if (glide != null && delta * (target - current) < 0) set(current);
+        double raw = target + delta;
         if (rubberBand && !reducedMotion && !dragging) {
             double excess = 0.0;
             if (raw < 0.0) excess = raw;
@@ -276,10 +286,7 @@ public final class SmoothScroll {
     }
 
     public double retarget(double position, double maxScroll) {
-        if (boundedMotion) {
-            motionFrom = current;
-            motionStartMs = lastTickMs;
-        }
+        if (glide != null && (position - current) * glide.velocity() < 0) glide.snap((float) current);
         target = position;
         if (target < 0) target = 0;
         if (target > maxScroll) target = maxScroll;
@@ -330,10 +337,8 @@ public final class SmoothScroll {
 
     /**
      * Maps an absolute cursor Y to a scroll value and applies it while a
-     * drag is active. With {@code jumpCurrent=false} only the target moves
-     * and the rendered position keeps easing toward it (AuroraScreen's
-     * feel); with {@code true} position and target both jump — no easing
-     * while dragging (the pack browser's feel).
+     * drag is active. Bounded lists always track the pointer directly.
+     * Exponential lists ease to it unless {@code jumpCurrent} is true.
      */
     public void dragThumb(double mouseY, double trackY, double trackH, double maxScroll,
                           double minThumbH, boolean jumpCurrent) {
@@ -343,7 +348,7 @@ public final class SmoothScroll {
         if (v < 0) v = 0;
         if (v > maxScroll) v = maxScroll;
         target = v;
-        if (jumpCurrent) current = v;
+        if (jumpCurrent || glide != null) set(v);
     }
 
     /** Ends a thumb drag (idempotent). */

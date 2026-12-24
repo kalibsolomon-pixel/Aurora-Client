@@ -41,6 +41,11 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   than 200 units for controls and labels. If necessary, reduce the effective
   scale to fit 500 by 316 Aurora units without changing the saved preference.
   Use the same scale for drawing, scrolling and pointer input.
+- Give navigation up to 212 units of the existing frame. Widen it beyond
+  164 only once the detail pane can fit two columns. Use 18-unit feature
+  icons (16 in narrow sidebars) and aim for 28 units per row. At minimum
+  height, show six feature rows or all eight folded categories together.
+  The pack browser keeps its own filter column.
 - Choose the reorder icon or Settings → Appearance → Feature Order to arrange
   features. Drag a row or use Ctrl or Shift with the arrow keys. Escape cancels
   a drag. The checkmark or Escape leaves arrange mode. Feature Categories switches between preset groups and a flat list without losing the saved order. Moving a row switches to the flat list. Reset Feature Order restores the catalog order. Profiles keeps its search and actions in the
@@ -48,9 +53,14 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 - Underline the active tab. Use caption text for all tabs if any label would
   crowd its neighbor. Mark the active sidebar row with a short vertical line
   as well as its fill so a muted accent still shows the selection.
-  Align the sidebar and detail scroll tracks at the bottom. Use whole rows
-  and keep expanded headings with their first feature. For names that exceed
-  the column width, use the caption font and wrap at a word boundary.
+  Align the sidebar and detail scroll tracks at the bottom. Keep switches in
+  one column, inset 16 extra units on wide layouts. Separate unselected
+  neighbors with a faint line from the label to the end of the switch.
+  Scroll the list continuously, clipping both the drawing and hit areas
+  at the edges. Keep row heights stable as headings pass through the
+  viewport. Keyboard navigation reveals an expanded heading with its first
+  feature. For names that exceed the column width, use the caption font
+  and wrap at a word boundary.
   A name opens its settings. Its switch changes the feature in place.
   Keep all features in one continuous list. Optional inline headings split
   View & Motion, World, Combat, HUD, Trackers, Maps, Items and Chat & Media.
@@ -880,7 +890,7 @@ timing literals:
 | List stagger & reflow | Initial card/row entrance and search/filter reflow | `ListMotion`: first **8** visible items enter **7 ms** apart over **60 ms** (items ≥ 8 appear immediately); search/layout reflow glides surviving items between unscrolled layout slots via `SPRING_REFLOW`. The Mods grid/list does not stagger on window open or tab switch; grid ↔ list morphs every card's x, y, width and height on `SPRING_REFLOW` (zero overshoot) and anchors scroll to the top visible card. |
 | Height expansion | Collapsible `SectionHeaderSetting` groups | **53 ms** (`Motion.EXPAND_MS`) ease-out height expand/collapse. |
 | Drag to reorder | Resource pack manager's Selected column, the Multiplayer server list | `DragReorder` (2026-12-07): past a **4 px** press-and-move the real row lifts onto a glazed card (`SPRING_LIFT`, scale to **1.03** with a deepening soft shadow) and follows the pointer 1:1 keeping the grab point; the rows between its slot and the target slide a full pitch apart (`SPRING_PART`) to open the gap, with no insertion line. Release commits at once and rebases every row into the new order so nothing jumps; the card lands on `SPRING_DROP`. Esc springs everything home; the list auto-scrolls in a band at its edges; fixed rows (a required pack) bound the drop range. |
-| Continuous scroll & rubber-band | Wheel scrolling and boundary feedback | `SmoothScroll` bounded glide (`30 ms`) plus subtle critically damped rubber-band overscroll (`SPRING_OVERSCROLL`, capped at **18 px**) applied as a pure pose translate inside the content scissor. |
+| Continuous scroll & rubber-band | Wheel scrolling and boundary feedback | `SmoothScroll` carries velocity across wheel inputs with `SPRING_SCROLL` (90% of a step in about **120 ms**). Retain fractional input, brake on reversal and follow thumb drags directly. Reduced Motion snaps to the target. Optional `SPRING_OVERSCROLL` stretches by at most **18 px** inside the content scissor. |
 
 Preferred easing and performance principles:
 

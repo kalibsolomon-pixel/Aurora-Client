@@ -4,7 +4,7 @@ package com.aurora.client.ui.util;
 public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     public static final int GAP = 10;
     public static final int FOOTER = 16;
-    public static final int ROW = 24;
+    public static final int ROW = 28;
 
     private static final int MIN_WIDTH = 500, MIN_HEIGHT = 316;
 
@@ -25,8 +25,10 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     public static SplitLayout resolve(int width, int height) {
         int w = Math.min(694, width - 24);
         int h = Math.min(432, height - 24);
-        return new SplitLayout(new UiDensity.Rect((width - w) / 2, (height - h) / 2, w, h),
-                Math.min(w - 330, Math.clamp(w / 4, 160, 180) + 4));
+        // Grow navigation only after two 200-unit columns, their insets and the gutter fit.
+        int pairedDetail = UiDensity.FRAME_EDGE + 14 + 2 * (200 + 16) + GAP;
+        int sidebar = Math.min(w - 330, Math.clamp(w - pairedDetail, 164, 212));
+        return new SplitLayout(new UiDensity.Rect((width - w) / 2, (height - h) / 2, w, h), sidebar);
     }
 
     public UiDensity.Rect detail() {
@@ -37,13 +39,28 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
         return frame.y() + frame.height() - FOOTER - top;
     }
 
-    public static int sidebarRows(int height) {
-        return Math.max(1, (height + ROW / 2) / ROW);
+    /** A list of headings alone can pack more tightly than features with two-line names. */
+    public static int sidebarRows(int height, int headingsOnly) {
+        int normal = Math.max(1, (height + ROW / 2) / ROW);
+        return Math.max(normal, Math.min(headingsOnly, height / 22));
     }
 
     /** Share rounding between rows so the last hit box ends exactly at the viewport edge. */
     public static int rowEdge(int slot, int slots, int height) {
-        return Math.floorDiv(slot * height + slots / 2, slots);
+        return (int) Math.floorDiv((long) slot * height + slots / 2, slots);
+    }
+
+    /** Fixed content coordinates keep row heights stable while the viewport moves. */
+    public record Sidebar(int size, int slots, int span) {
+        public int edge(int index) { return rowEdge(index, slots, span); }
+        public int maxScroll() { return edge(Math.max(0, size - slots)); }
+        public double step() { return 2.0 * span / slots; }
+
+        /** Inverse of the rounded edges, including an exact hit on the next row. */
+        public int rowAt(int pixel) {
+            int index = (int) ((long) pixel * slots / span);
+            return edge(index + 1) <= pixel ? index + 1 : index;
+        }
     }
 
     /** Shorten the gaps between groups before disturbing the common control pitch. */

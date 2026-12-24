@@ -26,6 +26,8 @@ import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.SplitLayout;
 import com.aurora.client.ui.util.WordWrap;
+import com.aurora.client.util.ScrollFade;
+import com.aurora.client.util.SmoothScroll;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -382,7 +384,9 @@ final class SplitMenu {
         private SplitLayout layout;
         private int x, y, width, top, count, viewportHeight;
         private Font font;
-        private double thumbOffset = -1;
+        private final SmoothScroll scroll = new SmoothScroll(20).boundedMotion();
+        private SplitLayout.Sidebar list;
+        private int offset, visibleStart, visibleEnd;
         private final Map<Row, List<Component>> fitted = new java.util.IdentityHashMap<>();
         private int fitStyle = Integer.MIN_VALUE;
         private Component auroraTitle;
@@ -445,7 +449,12 @@ final class SplitMenu {
             }
         }
 
-        private String contextFor(Row row) {
+        private record RowMetrics(int iconCenter, int iconSize, int labelInset, int switchInset) {}
+        private static final RowMetrics COMPACT = new RowMetrics(16, 16, 29, 0);
+        private static final RowMetrics REGULAR = new RowMetrics(19, 18, 34, 16);
+        private RowMetrics metrics;
+
+        private String contextFor(Row row, int room) {
             if (pageList() && row.open.getHeight() < 33) return null;
             if (pageList()) return switch (row.label) {
                 case "General" -> "Search, text, sound";
@@ -462,7 +471,7 @@ final class SplitMenu {
             if (row.module instanceof ControlResult hit) {
                 String trail = hit.description;
                 int divider = trail.indexOf(" / ");
-                if (divider > 0 && AuroraFontRenderer.captionWidth(font, trail) > row.open.getWidth() - 31)
+                if (divider > 0 && AuroraFontRenderer.captionWidth(font, trail) > room)
                     return trail.substring(0, divider);
                 return trail;
             }
@@ -472,12 +481,12 @@ final class SplitMenu {
         }
 
         // Keep short names in the body font. Measure longer ones once per font and layout.
-        private void drawName(GuiGraphicsExtractor g, Row row, int color) {
-            int left = x + 25, top = row.open.getY(), height = row.open.getHeight();
+        private void drawName(GuiGraphicsExtractor g, Row row, int color, int top, int height) {
+            int left = x + metrics.labelInset;
             List<Component> lines = fitted.get(row);
             if (lines == null) {
-                int room = Math.max(1, row.open.getWidth() - (arranging ? 50 : 31));
-                String detail = contextFor(row);
+                int room = Math.max(1, row.open.getWidth() - metrics.labelInset - (arranging ? 28 : 6));
+                String detail = contextFor(row, room);
                 String name = row.module == null ? row.label : via.getOrDefault(row.module.id, row.label);
                 if (detail != null) {
                     captions.put(row, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, detail, room)));
@@ -526,12 +535,13 @@ final class SplitMenu {
             layout = bounds;
             registerRow = register;
             this.font = font;
-            thumbOffset = -1;
+            scroll.resetClock();
             fitted.clear();
             captions.clear();
             x = bounds.frame().x() + 12;
             y = bounds.frame().y();
             width = bounds.sidebar() - 24;
+            metrics = width >= 160 ? REGULAR : COMPACT;
             top = y + (profiles ? 78 : 96);
             viewportHeight = bounds.sidebarHeight(top);
             endDrag();
@@ -568,9 +578,9 @@ final class SplitMenu {
                 });
                 control.setAvailable(true);
                 // Center the strip over the entire pane. Give edge tabs room for their longer names.
-                int tabWidth = width + 4;
+                int tabWidth = Math.max(width + 4, 135);
                 int left = i * tabWidth / TABS.length;
-                control.setBounds(x - 1 + left, y + 36, (i + 1) * tabWidth / TABS.length - left, 24);
+                control.setBounds(x + (width - tabWidth) / 2 + left, y + 36, (i + 1) * tabWidth / TABS.length - left, 24);
                 tabs.add(control);
                 register.accept(control);
             }
@@ -647,7 +657,9 @@ final class SplitMenu {
 
         private void refreshHint() {
             String hint = "Search all   Ctrl+K";
-            search.setHint(Component.literal(font.width(hint) <= search.getWidth() - 32 ? hint : "Search all"));
+            int room = search.getWidth() - 32;
+            if (font.width(hint) > room) hint = font.width("Search all") <= room ? "Search all" : "Search";
+            search.setHint(Component.literal(hint));
         }
 
         private boolean allCollapsed() { return collapsed.size() == GROUPS.size(); }
@@ -655,7 +667,7 @@ final class SplitMenu {
         private void revealSelection() {
             if (pageList()) return;
             int index = rows.indexOf(byId.get(resultsVisible ? selectedHit : selected));
-            if (index >= 0 && (index < first || index >= visibleEnd())) {
+            if (index >= 0 && (index < first || index >= visibleEnd)) {
                 first = Math.max(0, index - count / 2);
                 position();
             }
@@ -682,6 +694,7 @@ final class SplitMenu {
         private void filter(Consumer<AbstractWidget> register) {
             for (Row row : rows) row.available(false);
             rows.clear();
+            visibleStart = visibleEnd = 0;
             endDrag();
             via.clear();
             mode = "";
@@ -689,7 +702,12 @@ final class SplitMenu {
                 if (query.equals(filter) || query.startsWith(filter + " ")) mode = filter;
             filteredList = !mode.isEmpty();
             resultsVisible = filteredList || !SearchMatcher.normalize(query).isEmpty();
-            count = pageList() ? pages.size() : resultsVisible && !filteredList ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
+            if (pageList()) count = pages.size();
+            else if (resultsVisible && !filteredList) count = Math.max(1, viewportHeight / 36);
+            else {
+                boolean headingsOnly = !arranging && !resultsVisible && AuroraConfig.get().moduleCategories && allCollapsed();
+                count = SplitLayout.sidebarRows(viewportHeight, headingsOnly ? GROUPS.size() : 0);
+            }
             if (search != null) {
                 clear.setAvailable(!query.isEmpty());
                 categories.setAvailable(query.isEmpty() && !content.settings && AuroraConfig.get().moduleCategories);
@@ -757,6 +775,9 @@ final class SplitMenu {
                     if (hit.via() != null) via.put(hit.value().id, hit.via());
                 }
             }
+            int pitch = resultsVisible && !filteredList ? 36 : ROW;
+            int span = rows.size() < count ? Math.min(viewportHeight, count * pitch) : viewportHeight;
+            list = new SplitLayout.Sidebar(rows.size(), count, span);
             position();
         }
 
@@ -857,27 +878,33 @@ final class SplitMenu {
             return row.module == null && rows.get(index + 1).module != null && !collapsed.contains(row.label);
         }
 
-        private int visibleEnd() {
-            int end = Math.min(rows.size(), start() + count);
-            return count > 1 && opensGroup(end - 1) ? end - 1 : end;
-        }
-
+        // Direct navigation and list changes cancel any outstanding wheel motion.
         private void position() {
             if (!pageList()) first = Math.clamp(first, 0, Math.max(0, rows.size() - count));
-            int end = visibleEnd();
-            // A short result list stays compact. A full page shares the available height,
-            // including the slot saved for an expanded heading that moves to the next page.
-            int slots = pageList() ? rows.size() : rows.size() < count ? count : end - start();
-            int rowHeight = pageList() ? 38 : resultsVisible && !filteredList ? 36 : ROW;
-            int span = rows.size() < count ? Math.min(viewportHeight, slots * rowHeight) : viewportHeight;
-            for (int i = 0; i < rows.size(); i++) {
+            scroll.set(list.edge(start()));
+            placeRows();
+        }
+
+        private int rowTop(int index) { return top + list.edge(index) - offset; }
+
+        private void placeRows() {
+            offset = (int) scroll.current();
+            int begin = list.rowAt(offset);
+            int end = Math.min(rows.size(), list.rowAt(offset + viewportHeight - 1) + 1);
+            for (int i = visibleStart; i < visibleEnd; i++)
+                if (i < begin || i >= end) rows.get(i).available(false);
+            visibleStart = begin;
+            visibleEnd = end;
+            if (!pageList()) first = begin;
+            for (int i = begin; i < end; i++) {
                 Row row = rows.get(i);
-                int slot = i - start();
-                row.available(slot >= 0 && i < end);
-                int ry = top + SplitLayout.rowEdge(slot, slots, span);
-                int h = top + SplitLayout.rowEdge(slot + 1, slots, span) - ry;
-                row.open.setBounds(x, ry, width - (row.toggle == null ? 0 : 36), h);
-                if (row.toggle != null) row.toggle.setBounds(x + width - 36, ry, 36, h);
+                // Only the painted portion can receive input, including during a glide.
+                int ry = Math.max(top, rowTop(i));
+                int h = Math.min(top + viewportHeight, rowTop(i + 1)) - ry;
+                row.available(true);
+                int toggleWidth = row.toggle == null ? 0 : 36 + metrics.switchInset;
+                row.open.setBounds(x, ry, width - toggleWidth, h);
+                if (row.toggle != null) row.toggle.setBounds(x + width - toggleWidth, ry, toggleWidth, h);
             }
         }
 
@@ -960,31 +987,26 @@ final class SplitMenu {
             return true;
         }
 
-        private int thumbHeight() { return Math.max(14, viewportHeight * count / rows.size()); }
-
-        private int thumbY() {
-            return top + (viewportHeight - thumbHeight()) * start() / (rows.size() - count);
-        }
-
         boolean pageDown(double mx, double my) {
-            if (pageList() || visibleEnd() >= rows.size()
+            if (pageList() || offset >= list.maxScroll()
                     || !overPageArrow(x + width / 2, top + viewportHeight, mx, my)) return false;
-            first = Math.max(first + 1, visibleEnd() - 1);
-            position();
+            scroll.wheel(-1, list.edge(Math.max(1, count - 1)), list.maxScroll());
             return true;
         }
 
         private void move(int from, int to) {
             if (from == to) return;
             if (held < 0) ModuleManager.getInstance().move(from, to, true);
+            for (int i = visibleStart; i < visibleEnd; i++) rows.get(i).available(false);
             rows.add(to, rows.remove(from));
-            position();
+            placeRows();
         }
 
         boolean beginDrag(double mx, double my) {
             if (arranging && mx >= x && mx < x + width) {
-                for (int i = start(); i < visibleEnd(); i++) {
+                for (int i = start(); i < visibleEnd; i++) {
                     if (rows.get(i).open.isMouseOver(mx, my)) {
+                        scroll.set(offset);
                         held = original = i;
                         return true;
                     }
@@ -992,8 +1014,9 @@ final class SplitMenu {
             }
             if (rows.size() <= count || mx < x + width || mx >= layout.detail().x()
                     || my < top || my >= top + viewportHeight) return false;
-            double offset = my - thumbY();
-            thumbOffset = offset >= 0 && offset < thumbHeight() ? offset : thumbHeight() / 2.0;
+            double height = scroll.thumbHeight(viewportHeight, list.maxScroll(), 14);
+            double grab = my - scroll.thumbY(top, viewportHeight, list.maxScroll(), 14);
+            scroll.beginThumbDrag(grab >= 0 && grab < height ? grab : height / 2);
             return drag(my);
         }
 
@@ -1006,30 +1029,27 @@ final class SplitMenu {
                     position();
                 }
                 int to = start();
-                while (to + 1 < visibleEnd() && my >= rows.get(to + 1).open.getY()) to++;
+                while (to + 1 < visibleEnd && my >= rows.get(to + 1).open.getY()) to++;
                 move(held, to);
                 held = to;
                 return true;
             }
-            if (thumbOffset < 0) return false;
-            double progress = (my - top - thumbOffset) / (viewportHeight - thumbHeight());
-            first = (int) Math.round(Math.clamp(progress, 0, 1) * (rows.size() - count));
-            position();
+            if (!scroll.isDragging()) return false;
+            scroll.dragThumb(my, top, viewportHeight, list.maxScroll(), 14, true);
+            placeRows();
             return true;
         }
 
         void endDrag() {
             if (held >= 0 && held != original) ModuleManager.getInstance().move(original, held, true);
-            thumbOffset = -1;
+            scroll.endThumbDrag();
             held = original = -1;
         }
 
         boolean scroll(double mx, double dy) {
             if (mx < layout.frame().x() || mx >= layout.detail().x()) return false;
-            if (!pageList() && dy != 0) {
-                first -= (int) Math.copySign(Math.ceil(Math.abs(dy) * 2), dy);
-                position();
-            }
+            if (!pageList() && dy != 0 && held < 0 && !scroll.isDragging())
+                scroll.wheel(dy, list.step(), list.maxScroll());
             return true;
         }
 
@@ -1050,7 +1070,7 @@ final class SplitMenu {
         private void icon(GuiGraphicsExtractor g, String name, SemanticActionControl button, int mx, int my) {
             if (!button.isAvailable()) return;
             MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(name), button.getX() + 11, button.getY() + 11,
-                    13, color(button.isFocused() || button.isMouseOver(mx, my) ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND_SECONDARY));
+                    16, color(button.isFocused() || button.isMouseOver(mx, my) ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND_SECONDARY));
             if (button.isMouseOver(mx, my)) TooltipPresenter.offer(button,
                     button == categories ? (allCollapsed() ? "Expand all categories" : "Collapse all categories")
                             : button.getMessage().getString(),
@@ -1110,13 +1130,17 @@ final class SplitMenu {
                 g.text(font, mode.equals(ENABLED) ? "None enabled" : "No matches", x + 6, top + 6, fg, false);
                 g.text(font, escClearHint, x + 6, top + 22, muted, false);
             }
-            for (int i = start(), end = visibleEnd(); i < end; i++) {
+            scroll.reducedMotion(AuroraConfig.get().reducedMotion).advance(list.maxScroll());
+            if (offset != (int) scroll.current()) placeRows();
+            MenuScaleContext.enableScissor(g, x, top, x + width, top + viewportHeight);
+            boolean divide = false;
+            for (int i = visibleStart; i < visibleEnd; i++) {
                 Row row = rows.get(i);
-                int ry = row.open.getY(), h = row.open.getHeight();
+                int ry = rowTop(i), h = rowTop(i + 1) - ry;
                 boolean focused = row.open.isFocused() || row.open.isMouseOver(mx, my);
                 if (!pageList() && row.module == null) {
-                    // Bind following headings to their first feature without changing row hit targets.
-                    int headingY = ry + (i > start() && opensGroup(i) ? 4 : 0);
+                    divide = false;
+                    int headingY = ry + (i > 0 && opensGroup(i) ? 4 : 0);
                     boolean currentGroup = FeatureGroup.of(selected).label.equals(row.label);
                     int tint = focused || currentGroup ? accent : muted;
                     var heading = fitted.computeIfAbsent(row, key -> List.of(AuroraFontRenderer.role(
@@ -1125,37 +1149,46 @@ final class SplitMenu {
                     g.text(font, heading, x + 6,
                             AuroraFontRenderer.roleTextY(font, headingY, h, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
-                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 12, tint);
+                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20 - metrics.switchInset, headingY + h / 2, 16, tint);
                     continue;
                 }
                 boolean active = arranging ? i == held : pageList() ? pages.get(i) == page
                         : resultsVisible ? row.module.id.equals(selectedHit) : selected.equals(row.module.id);
+                boolean plain = row.toggle != null && !active && !row.open.isFocused();
+                if (divide && plain)
+                    g.fill(x + metrics.labelInset, ry, x + width - metrics.switchInset - 6, ry + 1, color(ThemeToken.MATERIAL_BORDER));
+                divide = plain;
                 if (active || row.open.isFocused())
                     MaterialSurface.cached(g, x, ry + 1, width, h - 2, 8,
                             active ? MaterialSurface.inspectorSelection() : 0,
                             row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder(), 0, false);
                 if (active) MaterialSurface.cached(g, x + 3, ry + 7, 2, h - 14, 1, accent, 0, 0, false);
                 float centerY = ry + h / 2f;
-                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, centerY, 13,
+                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + metrics.iconCenter, centerY, metrics.iconSize,
                         active || focused ? accent : muted);
-                drawName(g, row, active || focused ? accent : fg);
+                drawName(g, row, active || focused ? accent : fg, ry, h);
                 if (arranging) MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("drag_indicator"),
-                        x + width - 14, centerY, 13, active ? accent : muted);
+                        x + width - 14, centerY, 16, active ? accent : muted);
                 if (row.toggle != null) {
-                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, centerY - 7, 28, 14, mx, my);
+                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, row.toggle.getX() + 2, centerY - 7, 28, 14, mx, my);
                 }
                 if (resultsVisible && row.open.isMouseOver(mx, my))
                     TooltipPresenter.offer(row, row.module.name, x, ry, row.open.getWidth(), h);
                 if (!arranging && row.open.isFocused() && row.module != null)
                     TooltipPresenter.offerFocused(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
             }
-            if (rows.size() > count) {
-                if (!pageList() && visibleEnd() < rows.size())
+            if (list.maxScroll() > 0) {
+                int surface = color(ThemeToken.WINDOW_FILL);
+                ScrollFade.drawTop(g, x, width, top, 8, offset, surface);
+                ScrollFade.drawBottom(g, x, width, top + viewportHeight, 8, list.maxScroll() - offset, surface);
+            }
+            g.disableScissor();
+            if (list.maxScroll() > 0) {
+                if (offset < list.maxScroll())
                     pageArrow(g, font, x + width / 2, top + viewportHeight, mx, my);
                 ScrollbarChrome.track(g, edge - 7, top, viewportHeight, ThemeToken.ON_BACKGROUND);
-                var thumb = ScrollbarChrome.thumb(top, viewportHeight, thumbHeight(),
-                        (double) start() / (rows.size() - count), MenuScaleContext.activeScale());
-                ScrollbarChrome.draw(g, edge - 7, thumb, thumbOffset >= 0, ThemeToken.ON_BACKGROUND);
+                var thumb = ScrollbarChrome.thumb(scroll, top, viewportHeight, list.maxScroll(), 14, MenuScaleContext.activeScale());
+                ScrollbarChrome.draw(g, edge - 7, thumb, scroll.isDragging(), ThemeToken.ON_BACKGROUND);
             }
         }
     }
