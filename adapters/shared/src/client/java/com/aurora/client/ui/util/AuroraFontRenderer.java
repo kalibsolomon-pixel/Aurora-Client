@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
 public class AuroraFontRenderer {
@@ -553,6 +554,25 @@ public class AuroraFontRenderer {
     public static final net.minecraft.network.chat.FontDescription DEFAULT_FONT =
             net.minecraft.network.chat.Style.EMPTY.getFont();
 
+    // Repeated layout and paint visits often see the same two immutable styles.
+    // Keep just the last pair per thread, never the text or its visitor.
+    private static final ThreadLocal<StyleMerge> LAST_MERGE = ThreadLocal.withInitial(StyleMerge::new);
+
+    private static final class StyleMerge {
+        Style font, source, merged;
+    }
+
+    static Style mergeFontStyle(Style font, Style source) {
+        if (source == Style.EMPTY || font == Style.EMPTY) return font.applyTo(source);
+        StyleMerge last = LAST_MERGE.get();
+        if (last.font != font || last.source != source) {
+            last.merged = font.applyTo(source);
+            last.source = source;
+            last.font = font;
+        }
+        return last.merged;
+    }
+
     /**
      * Returns a view of {@code sequence} whose characters carry the custom
      * font from {@code style}, preserving every other style attribute
@@ -595,7 +615,7 @@ public class AuroraFontRenderer {
                     public boolean accept(int index, net.minecraft.network.chat.Style charStyle, int codePoint) {
                         if (charStyle != lastSource) {
                             lastSource = charStyle;
-                            lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
+                            lastSwapped = charStyle.getFont() == DEFAULT_FONT ? mergeFontStyle(style, charStyle) : charStyle;
                         }
                         return visitor.accept(index, lastSwapped, codePoint);
                     }
@@ -609,7 +629,7 @@ public class AuroraFontRenderer {
                 public boolean accept(int index, net.minecraft.network.chat.Style charStyle, int codePoint) {
                     if (charStyle != lastSource) {
                         lastSource = charStyle;
-                        lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
+                        lastSwapped = charStyle.getFont() == DEFAULT_FONT ? mergeFontStyle(style, charStyle) : charStyle;
                     }
                     return visitor.accept(index, lastSwapped,
                             lastSwapped == charStyle ? codePoint : mapCase(codePoint, textCase));
@@ -641,7 +661,7 @@ public class AuroraFontRenderer {
                 if (charStyle.getFont() != DEFAULT_FONT) {
                     return acceptor.accept(charStyle, str);
                 }
-                return acceptor.accept(style.applyTo(charStyle),
+                return acceptor.accept(mergeFontStyle(style, charStyle),
                         textCase == AuroraConfig.TextCase.NORMAL ? str : applyCase(str));
             }, baseStyle);
         }

@@ -40,6 +40,12 @@ The untimed remainder is mostly the mouse-delta, font-width, entity-smoothing an
 
 **Glass captures** are glass panels claimed from the renderer's output pool. **UI fills** are `RenderUtil` fills; MC 1.21.11's GUI recording makes their cost grow faster than their count (see section 10 of [the old guide](history/AGENTS-2026-11-11.md)).
 
+## PvP overlay allocations
+
+The hitbox renderer skips empty visibility snapshots and target-only frames with no target. On 26.2 each vertex buffer slot reuses its full slice until the underlying buffer changes. The shield overlay stores the current entity ID as a primitive on the rendering thread.
+
+Custom text reuses the last immutable style merge per thread when both source and font are identical. Icon fonts keep their own styles. Empty UI retirement queues skip iteration, and pending resources still release at the start of a frame. For a regression check, enable both hitbox modes, alternate targets, and compare render-thread allocation samples with custom HUD text visible. Keep these measurements separate from the factory-default release check.
+
 ## Baseline runs
 
 Development machine: AMD Radeon RX 9070 XT, OpenGL, Windows 11, 28 CPU threads, Java 25. Window 854x480, GUI scale 2. Game settings: fps limit 120, vsync on, render distance 32. Each boot ran six 5-second benchmarks back to back in the saved singleplayer world.

@@ -44,15 +44,18 @@ public final class ShieldStatusFeature {
     /** Sentinel for "no holder context" — distinct from any real entity id. */
     private static final int NO_HOLDER = Integer.MIN_VALUE;
 
-    private static final ThreadLocal<Integer> CURRENT_HOLDER_ID =
-            ThreadLocal.withInitial(() -> NO_HOLDER);
+    // Entity ids and the sentinel commonly fall outside Integer's boxing cache.
+    private static final class Holder {
+        int id = NO_HOLDER;
+    }
+    private static final ThreadLocal<Holder> CURRENT_HOLDER = ThreadLocal.withInitial(Holder::new);
     private static ItemStack shieldProbe;
 
     /** Push the entity-id of the shield holder before vanilla shield render. */
-    public static void pushHolder(int entityId) { CURRENT_HOLDER_ID.set(entityId); }
+    public static void pushHolder(int entityId) { CURRENT_HOLDER.get().id = entityId; }
 
     /** Clear the holder context after vanilla shield render returns. */
-    public static void popHolder() { CURRENT_HOLDER_ID.set(NO_HOLDER); }
+    public static void popHolder() { CURRENT_HOLDER.get().id = NO_HOLDER; }
 
     /**
      * Resolve the ARGB color of the FLAT TRANSLUCENT overlay submitted over
@@ -73,7 +76,7 @@ public final class ShieldStatusFeature {
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.overlaysEnabled || !cfg.shieldStatusEnabled) return 0;
 
-        int holderId = CURRENT_HOLDER_ID.get();
+        int holderId = CURRENT_HOLDER.get().id;
         Minecraft mc = Minecraft.getInstance();
         Player local = mc.player;
 
