@@ -76,6 +76,7 @@ public final class HitboxRenderer {
 
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.hitboxEnabled && !cfg.hitboxTargetEnabled) return;
+        if (cfg.hitboxEnabled && HitboxVisibleEntities.hasSnapshot() && HitboxVisibleEntities.count() == 0) return;
         // The Aurora feature toggle is the sole gate -- when enabled, Aurora's
         // hitboxes always draw and EntityRenderDispatcherMixin suppresses the
         // vanilla pass so the two never overlap. F3+B is not consulted.
@@ -84,6 +85,8 @@ public final class HitboxRenderer {
         if (cam == null) return;
         Vec3 camPos = cam.position();
 
+        Entity activeTarget = resolveTarget(client);
+        if (!cfg.hitboxEnabled && activeTarget == null) return;
         PoseStack matrices = ctx.poseStack();
         if (matrices == null) return;
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
@@ -94,7 +97,6 @@ public final class HitboxRenderer {
             // Match vanilla LevelRenderer: use the game-time partial tick (false) so
             // our interpolated AABB lines up with the camera and the entity model.
             float tickDelta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-            Entity activeTarget = resolveTarget(client);
             Matrix4f model = matrices.last().pose();
             Entity cameraEntity = client.getCameraEntity();
             boolean detached = cam.isDetached();
@@ -113,10 +115,10 @@ public final class HitboxRenderer {
                     Entity entity = HitboxVisibleEntities.get(i);
                     if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
+                    if (!shouldDraw(entity, activeTarget, cfg)) continue;
                     if (player != null && entity != player) {
                         if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
                     }
-                    if (!shouldDraw(entity, activeTarget, cfg)) continue;
                     if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
                     renderCandidate(buf, model, camPos, entity, activeTarget, tickDelta, cfg, sdf,
                             normalWidth, projWidth, normalColor, projColorEnabled);
@@ -139,12 +141,12 @@ public final class HitboxRenderer {
                 for (Entity entity : client.level.entitiesForRendering()) {
                     if (entity == null || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
+                    if (!shouldDraw(entity, activeTarget, cfg)) continue;
                     if (!entity.shouldRender(camPos.x, camPos.y, camPos.z)) continue;
                     if (frustum != null && !frustum.isVisible(entity.getBoundingBox().inflate(CULL_MARGIN))) continue;
                     if (player != null && entity != player) {
                         if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
                     }
-                    if (!shouldDraw(entity, activeTarget, cfg)) continue;
                     if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
                     renderCandidate(buf, model, camPos, entity, activeTarget, tickDelta, cfg, sdf,
                             normalWidth, projWidth, normalColor, projColorEnabled);

@@ -96,14 +96,20 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     }
 
     public static void beginFrame() {
-        for (var cache : RETIRED) cache.dispose();
-        RETIRED.clear();
-        for (var rt : RETIRED_TEXTURES) rt.release();
-        RETIRED_TEXTURES.clear();
-        for (var res : RETIRED_RESOURCES) {
-            try { res.close(); } catch (Throwable ignored) {}
+        if (!RETIRED.isEmpty()) {
+            for (var cache : RETIRED) cache.dispose();
+            RETIRED.clear();
         }
-        RETIRED_RESOURCES.clear();
+        if (!RETIRED_TEXTURES.isEmpty()) {
+            for (var rt : RETIRED_TEXTURES) rt.release();
+            RETIRED_TEXTURES.clear();
+        }
+        if (!RETIRED_RESOURCES.isEmpty()) {
+            for (var res : RETIRED_RESOURCES) {
+                try { res.close(); } catch (Throwable ignored) {}
+            }
+            RETIRED_RESOURCES.clear();
+        }
         com.aurora.client.screenshot.ScreenshotIO.drainRetired();
         com.aurora.client.resourcepack.PackIconLoader.drainRetired();
         com.aurora.client.memory.MemoryThumbnails.drainRetired();

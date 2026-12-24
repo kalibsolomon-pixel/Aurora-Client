@@ -1,5 +1,6 @@
 package com.aurora.client.hud;
 
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -25,6 +26,9 @@ public final class WorldGeometryBuffers implements AutoCloseable {
      */
     private static final int FRAMES = 3;
     private final StagedVertexBuffer[] ring = new StagedVertexBuffer[FRAMES];
+    // The rotation normally returns the same backing buffer. A resize or a
+    // still-busy buffer changes its identity, invalidating only this slot.
+    private final GpuBufferSlice[] fullSlices = new GpuBufferSlice[FRAMES];
     private int slot;
     /** Whether {@link #ring}[{@link #slot}] staged anything this frame. */
     private boolean drew;
@@ -115,8 +119,15 @@ public final class WorldGeometryBuffers implements AutoCloseable {
                         if (drawInfo != null) {
                             pass.setPipeline(p.pipeline());
                             pass.setUniform("DynamicTransforms", p.dynamicTransforms());
-                            pass.setVertexBuffer(0, drawInfo.vertexBuffer().slice());
-                            for (PreparedRenderType.Texture tex : p.textures()) {
+                            var buffer = drawInfo.vertexBuffer();
+                            GpuBufferSlice slice = fullSlices[slot];
+                            if (slice == null || slice.buffer() != buffer) {
+                                fullSlices[slot] = slice = buffer.slice();
+                            }
+                            pass.setVertexBuffer(0, slice);
+                            var textures = p.textures();
+                            for (int k = 0; k < textures.size(); k++) {
+                                PreparedRenderType.Texture tex = textures.get(k);
                                 pass.bindTexture(tex.name(), tex.textureView(), tex.sampler());
                             }
                             pass.setIndexBuffer(drawInfo.indexBuffer(), drawInfo.indexType());
