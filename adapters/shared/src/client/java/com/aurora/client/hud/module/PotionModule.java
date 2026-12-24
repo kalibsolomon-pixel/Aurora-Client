@@ -44,6 +44,7 @@ import java.util.Map;
  * â€” Minecraft restarts on language change in 1.21.x.
  */
 public class PotionModule extends HudModule {
+    private final HudTextCache labels = new HudTextCache(12);
     public static final String ID = "potion";
 
     private static final int ICON       = 18;
@@ -345,7 +346,7 @@ public class PotionModule extends HudModule {
                 int cy = y + grid.lineSlot(i, below) * CONTAINER_STEP;
                 drawContainer(ctx, e, cx, cy);
                 drawEffectIcon(ctx, e, cx + (CONTAINER - ICON) / 2, cy + (CONTAINER - ICON) / 2);
-                com.aurora.client.hud.HudTextPainter.draw(ctx, tr, condensedTime(e), cx + 2,
+                labels.draw(i, ctx, tr, condensedTime(e), cx + 2,
                         cy + CONTAINER - tr.lineHeight, textColor(0xFFFFFFFF));
                 i++;
             }
@@ -371,8 +372,8 @@ public class PotionModule extends HudModule {
             int textX = colX + iconWidth() + ICON_GAP;
             int line1Y = rowY + (rowHeight() - (tr.lineHeight * 2 + 1)) / 2;
             int line2Y = line1Y + tr.lineHeight + 1;
-            com.aurora.client.hud.HudTextPainter.draw(ctx,tr, nameWithLevel(e), textX, line1Y, textColor(0xFFFFFFFF));
-            drawTimer(ctx, tr, e, textX, line2Y);
+            labels.draw(i * 3, ctx, tr, nameWithLevel(e), textX, line1Y, textColor(0xFFFFFFFF));
+            drawTimer(ctx, tr, e, textX, line2Y, i * 3 + 1);
 
             i++;
         }
@@ -394,17 +395,17 @@ public class PotionModule extends HudModule {
         return override == null ? fallback : override;
     }
 
-    private static void drawTimer(GuiGraphicsExtractor ctx, Font tr, MobEffectInstance e,
-                                  int x, int y) {
+    private void drawTimer(GuiGraphicsExtractor ctx, Font tr, MobEffectInstance e,
+                           int x, int y, int slot) {
         String mins = minutesString(e);
         String secs = secondsString(e);
         int cx = x;
         if (mins != null) {
             // Green minutes — the HUD's shared "plentiful time" status color.
-            com.aurora.client.hud.HudTextPainter.draw(ctx,tr, mins, cx, y, textColor(com.aurora.client.theme.HudStatus.ON));
+            labels.draw(slot, ctx, tr, mins, cx, y, textColor(com.aurora.client.theme.HudStatus.ON));
             cx += tr.width(mins);
         }
-        com.aurora.client.hud.HudTextPainter.draw(ctx,tr, secs, cx, y, textColor(0xFFFFFFFF));     // seconds / infinity — white
+        labels.draw(slot + 1, ctx, tr, secs, cx, y, textColor(0xFFFFFFFF));     // seconds / infinity — white
     }
 
     /** Vanilla's status-effect container; beacon (ambient) effects get the ambient one, as in vanilla. */

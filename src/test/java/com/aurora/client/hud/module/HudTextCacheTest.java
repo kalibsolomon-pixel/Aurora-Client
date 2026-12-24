@@ -5,6 +5,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HudTextCacheTest {
+    @Test void growingPotionRowsKeepIndependentNameMinuteAndSecondSlots() {
+        var cache = new HudTextCache(3);
+        var label = cache.preparedSlot(0);
+        var minutes = cache.preparedSlot(1);
+        var seconds = cache.preparedSlot(2);
+        assertNotSame(minutes, seconds);
+        assertNotSame(label, minutes);
+        cache.text(77, "Long list", null);
+        assertNotSame(label, cache.preparedSlot(77));
+        assertSame(label, cache.preparedSlot(0));
+        assertSame(seconds, cache.preparedSlot(2));
+    }
+
     @Test void simultaneousAlertsCanExceedTheInitialSlotCount() {
         var cache = new HudTextCache(8);
         var first = cache.text(0, "Speed", null);

@@ -3,6 +3,13 @@
 Updated 2026-12-23. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
+## Aurora Client 3.16.2
+
+[Aurora Client 3.16.2](releases/RELEASE_NOTES_3.16.2.md) reuses prepared
+text for unchanged Potion, Info and Health labels. Each settings preview scene
+now submits its rounded image strips together. Hitboxes skip empty draws and
+shield overlays reuse buffer slices. Feature defaults are unchanged.
+
 ## Aurora Client 3.16.1
 
 [Aurora Client 3.16.1](releases/RELEASE_NOTES_3.16.1.md) adds the Memory

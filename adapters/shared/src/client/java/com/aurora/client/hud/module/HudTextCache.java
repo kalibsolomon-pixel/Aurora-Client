@@ -1,6 +1,9 @@
 package com.aurora.client.hud.module;
 
+import com.aurora.client.hud.HudTextPainter;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import java.util.Arrays;
@@ -11,6 +14,20 @@ final class HudTextCache {
     private String[] values;
     private Component[] components;
     private Style style;
+    private HudTextPainter.Slot[] prepared;
+
+    // Keep stable labels on the existing language, transform and resource-aware path.
+    void draw(int slot, GuiGraphicsExtractor graphics, Font font, String value, int x, int y, int color) {
+        Component label = text(slot, value);
+        HudTextPainter.draw(preparedSlot(slot), graphics, font, label, x, y, color);
+    }
+
+    HudTextPainter.Slot preparedSlot(int slot) {
+        if (prepared == null) prepared = new HudTextPainter.Slot[components.length];
+        if (slot >= prepared.length) prepared = Arrays.copyOf(prepared, Math.max(slot + 1, prepared.length * 2));
+        if (prepared[slot] == null) prepared[slot] = new HudTextPainter.Slot();
+        return prepared[slot];
+    }
 
     HudTextCache(int slots) {
         values = new String[slots];

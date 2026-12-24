@@ -156,6 +156,15 @@ public final class NativeShapeRenderer {
         @Override default TextureSetup textureSetup() { return TextureSetup.noTexture(); }
     }
 
+    public static TextureSetup sceneTexture(Identifier id) {
+        var texture = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id);
+        return TextureSetup.singleTexture(texture.textureView(), texture.sampler());
+    }
+
+    public interface TexturedQuads extends GuiElementRenderState {
+        @Override default GuiPipeline pipeline() { return com.aurora.client.adapter.NativePipelines.GUI_TEXTURED; }
+    }
+
     private record Shape(float m00, float m01, float m10, float m11, float m20, float m21,
                          float x, float y, float w, float h, float pad,
                          float pw, float ph, int iw, int ih, int ir, int it, int color, int color2,
