@@ -51,8 +51,7 @@ public class NowPlayingModule extends HudModule {
                 && MediaPlayback.levels(System.nanoTime()) != 0 ? OUTPUT : state;
     }
 
-    private String cachedTitleIn;
-    private String cachedTitleOut;
+    private final com.aurora.client.media.TrackTitle title = new com.aurora.client.media.TrackTitle();
     private String cachedSubIn;
     private String cachedSubOut;
     private int cachedTextMax = -1;
@@ -126,19 +125,13 @@ public class NowPlayingModule extends HudModule {
         drawTrack(ctx, client, x, y, editing);
     }
 
-    private String fitCached(Font tr, String raw, int maxW, boolean isTitle) {
+    private String fitCached(Font tr, String raw, int maxW) {
         long sk = AuroraFontRenderer.metricsKey();
         if (tr != cachedFont || maxW != cachedTextMax || sk != cachedStyleKey) {
             cachedFont = tr;
             cachedTextMax = maxW;
             cachedStyleKey = sk;
-            cachedTitleIn = null;
             cachedSubIn = null;
-        }
-        if (isTitle) {
-            if (raw.equals(cachedTitleIn)) return cachedTitleOut;
-            cachedTitleIn = raw;
-            return cachedTitleOut = AuroraFontRenderer.ellipsize(tr, raw, maxW, 0);
         }
         if (raw.equals(cachedSubIn)) return cachedSubOut;
         cachedSubIn = raw;
@@ -200,12 +193,12 @@ public class NowPlayingModule extends HudModule {
         int textMax = Math.max(24, x + w - PAD_X - textX);
 
         String rawTitle = state.title().isEmpty() ? "Unknown Track" : state.title();
-        HudTextPainter.draw(ctx, tr, fitCached(tr, rawTitle, textMax, true), textX, y + 1, primaryColor);
+        title.draw(ctx, tr, state, rawTitle, textX, y + 1, textMax, primaryColor, true);
 
         int curY = y + 12;
         if (cfg.mediaHudShowArtist) {
             String sub = state.artist().isEmpty() ? (state.playing() ? "Playing" : "Paused") : state.artist();
-            HudTextPainter.draw(ctx, tr, fitCached(tr, sub, textMax, false), textX, curY, secondaryColor);
+            HudTextPainter.draw(ctx, tr, fitCached(tr, sub, textMax), textX, curY, secondaryColor);
             curY += 10;
         }
 

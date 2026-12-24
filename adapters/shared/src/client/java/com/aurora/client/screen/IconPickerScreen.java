@@ -51,7 +51,7 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
     private static final int STEP = CELL + GAP;
     private static final float ICON_EM = 16f;
 
-    private final Screen parent;
+    private final ColorPickerScreen.PickerReturn destination;
     private final Consumer<String> onApply;
     private String selected;
 
@@ -62,14 +62,15 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
     private final SmoothScroll scroll = new SmoothScroll(20.0).boundedMotion().rubberBand();
     private final WindowMotion windowMotion = new WindowMotion();
     private boolean firstInit = true;
-    private String lastQuery = "";
+    private ButtonWidget applyButton;
+    private int defaultX;
     private int titleCount = -1, titleWidth = -1;
     private String titleText = "";
     private boolean keyboardFocusGrid = false;
 
     public IconPickerScreen(Screen parent, String title, String initialIcon, Consumer<String> onApply) {
         super(Component.literal(title));
-        this.parent = parent;
+        this.destination = new ColorPickerScreen.PickerReturn(parent);
         this.onApply = onApply;
         this.selected = initialIcon == null ? "" : initialIcon;
     }
@@ -98,14 +99,33 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
         this.addRenderableWidget(searchField);
         this.setFocused(searchField);
 
-        int btnW = 64;
+        int btnW = Math.min(64, (panelW - UiDensity.FRAME_EDGE * 2 - 12) / 3);
         int applyX = panelX + panelW - UiDensity.FRAME_EDGE - btnW;
+        defaultX = applyX - 2 * (btnW + 6);
+        this.addRenderableWidget(ButtonWidget.semantic(defaultX, footerY, btnW, bh,
+                Component.literal("Default"), "Selects the default icon. Apply to save.", () -> {
+                    selected = "";
+                    searchField.setValue("");
+                    keyboardFocusGrid = false;
+                    scroll.set(0);
+                }).glassBackground(true));
         this.addRenderableWidget(ButtonWidget.semantic(applyX - 6 - btnW, footerY, btnW, bh,
                 Component.literal("Cancel"), "Discards the choice and returns.",
                 this::onClose).glassBackground(true));
-        this.addRenderableWidget(ButtonWidget.semantic(applyX, footerY, btnW, bh,
+        applyButton = this.addRenderableWidget(ButtonWidget.semantic(applyX, footerY, btnW, bh,
                 Component.literal("Apply"), "Uses the selected icon and returns.", this::apply)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
+        applyButton.active = query.isBlank() || !results().isEmpty();
+        searchField.setResponder(text -> {
+            keyboardFocusGrid = false;
+            scroll.set(0);
+            List<IconCatalog.Icon> matches = IconCatalog.search(text);
+            applyButton.active = text.isBlank() || !matches.isEmpty();
+            if (text.isBlank()) {
+                if (!selected.isEmpty()) scrollToSelected();
+            } else if (!matches.isEmpty()) selected = matches.get(0).name();
+        });
+        keyboardFocusGrid = false;
         if (firstInit) {
             firstInit = false;
             windowMotion.beginOpen(System.nanoTime());
@@ -134,15 +154,15 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
     }
 
     private void apply() {
+        if (windowMotion.isClosing() || !applyButton.active) return;
         onApply.accept(selected);
-        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
-                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
+        onClose();
     }
 
     @Override
     public void onClose() {
         windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
-                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
+                destination.open(this.minecraft));
     }
 
     @Override
@@ -169,10 +189,6 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
         MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius), winP);
 
         String query = searchField.getValue();
-        if (!query.equals(lastQuery)) {
-            lastQuery = query;
-            scroll.set(0);
-        }
         List<IconCatalog.Icon> icons = results();
         double maxScroll = maxScroll(icons.size());
         scroll.reducedMotion(reduced);
@@ -215,7 +231,7 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
                 if (isSelected || hot) {
                     MaterialSurface.selection(ctx, cx, cy, CELL, CELL, small, isSelected, hot ? 1f : 0f);
                 }
-                if (keyboardFocusGrid && isSelected) {
+                if ((keyboardFocusGrid || !query.isBlank()) && isSelected) {
                     com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, cx, cy, CELL, CELL, small, 1f,
                             ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
                 }
@@ -242,16 +258,16 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
         }
 
         // Footer: the selected icon and its name.
-        String glyph = IconCatalog.glyph(selected);
+        String glyph = applyButton.active ? IconCatalog.glyph(selected) : "";
         int footerText = AuroraFontRenderer.textY(this.font, footerY, UiDensity.HEADER_BUTTON_H);
         int labelX = panelX + UiDensity.TITLE_X;
-        if (!glyph.isEmpty()) {
+        if (!glyph.isEmpty() && defaultX - labelX >= 24) {
             MaterialIconRenderer.drawIcon(ctx, this.font, glyph, labelX + 7, footerY + UiDensity.HEADER_BUTTON_H / 2f, 14f,
                     ThemeManager.color(ThemeToken.ACCENT));
             labelX += 20;
         }
-        int labelW = Math.max(0, panelX + panelW - UiDensity.FRAME_EDGE - 64 - 6 - 64 - 8 - labelX);
-        String label = glyph.isEmpty() ? "Default icon" : selected.replace('_', ' ');
+        int labelW = Math.max(0, defaultX - 8 - labelX);
+        String label = !applyButton.active ? "No matches" : glyph.isEmpty() ? "Default icon" : selected.replace('_', ' ');
         ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, label, labelW, 0), labelX, footerText,
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
 
@@ -291,6 +307,7 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (windowMotion.isClosing()) return true;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             keyboardFocusGrid = false;
             IconCatalog.Icon icon = iconAt(event.x(), event.y());
@@ -312,7 +329,9 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (windowMotion.isClosing()) return true;
         int key = event.key();
+        if (key == InputConstants.KEY_TAB) keyboardFocusGrid = false;
         if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
             this.setFocused(searchField);
             searchField.setFocused(true);
@@ -354,7 +373,8 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
                 }
             }
         }
-        if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && !selected.isEmpty()) {
+        if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)
+                && (keyboardFocusGrid || searchFocused) && !selected.isEmpty()) {
             // Enter accepts the selection only while it is VISIBLE in the
             // current results: typing a query can filter the selected icon
             // out of the grid, and applying that stale selection would pick

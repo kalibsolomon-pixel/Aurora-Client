@@ -28,6 +28,31 @@ class InfoHudTest {
         assertEquals(InfoHud.Preset.CUSTOM, InfoHud.Preset.current(c));
     }
 
+    @Test void dragAndStepUseScreenOrderAndSurvivePresets() {
+        var c = new AuroraConfig();
+        for (var group : InfoHud.GROUPS) {
+            int original = group.order(c);
+            int size = InfoHud.choices(group).length;
+            for (int from = 0; from < size; from++) {
+                for (int to = 0; to < size; to++) {
+                    int moved = InfoHud.move(group, original, from, to);
+                    assertTrue(InfoHud.validOrder(moved, size));
+                    assertEquals(InfoHud.ordered(group, original)[from], InfoHud.ordered(group, moved)[to]);
+                    assertEquals(original, InfoHud.move(group, moved, to, from));
+                }
+            }
+            assertEquals(original, InfoHud.move(group, original, 0, -1));
+            assertEquals(original, InfoHud.move(group, original, size - 1, size));
+        }
+        var group = InfoHud.Group.PERFORMANCE;
+        group.order(c, InfoHud.move(group, group.order(c), 1, 3));
+        InfoHud.Preset.PVP.apply(c);
+        InfoHud.Preset.SURVIVAL.apply(c);
+        assertEquals(134256, group.order(c));
+        assertArrayEquals(new InfoHud.Row[]{InfoHud.Row.FPS, InfoHud.Row.GRAPH, InfoHud.Row.CPU},
+                java.util.Arrays.copyOf(InfoHud.ordered(group, group.order(c)), 3));
+    }
+
     @Test void orderingSkipsHiddenRowsAndMovesGraphWithLabel() {
         var c = new AuroraConfig();
         assertEquals(312456, InfoHud.first(c.infoPerformanceOrder, 3));

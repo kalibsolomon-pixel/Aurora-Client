@@ -9,6 +9,7 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.Widget;
+import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.ui.util.ItemSpriteRenderer;
 
@@ -98,7 +99,11 @@ public class ItemScaleSetting extends FeatureSetting {
     private final Map<String, Boolean> expandedStates = new HashMap<>();
 
     // Keep active SliderSetting instances per item and per field to handle drag events cleanly
-    private final Map<String, List<SliderSetting>> itemSliders = new HashMap<>();
+    private final Map<String, List<FeatureSetting>> editors = new HashMap<>();
+    private final AuroraConfig defaults;
+    private final Map<SemanticActionControl, FeatureSetting> editorOwners = new IdentityHashMap<>();
+    private List<SemanticActionControl> visibleControls = List.of();
+    private List<String> visibleIds = List.of();
 
     // Cached search index (built once per Language instance instead of allocating ~1,400 ItemStacks per keystroke)
     private record SearchEntry(Item item, String path, String name, String nameLower) {}
@@ -225,6 +230,7 @@ public class ItemScaleSetting extends FeatureSetting {
     /** The ONE disclosure toggle path — action behavior and legacy fallback converge. */
     private void toggleExpanded(String idStr) {
         expandedStates.put(idStr, !expandedStates.getOrDefault(idStr, false));
+        refilter();
         FeatureSetting.clearFocus();
     }
 
@@ -267,7 +273,8 @@ public class ItemScaleSetting extends FeatureSetting {
     private void removeItem(String idStr) {
         AuroraConfig cfg = AuroraConfig.get();
         cfg.itemScales.remove(idStr);
-        itemSliders.remove(idStr);
+        editors.remove(idStr);
+        rowCaches.remove(idStr);
         expandedStates.remove(idStr);
         // The row's controls are stale the moment its row dies: prune them
         // here so the host's diff unregisters them next frame (no semantic
@@ -283,7 +290,8 @@ public class ItemScaleSetting extends FeatureSetting {
         var ids = AuroraConfig.get().itemScales.keySet();
         rowRemoveActions.keySet().retainAll(ids);
         rowDiscloseActions.keySet().retainAll(ids);
-        itemSliders.keySet().retainAll(ids);
+        editors.keySet().retainAll(ids);
+        rowCaches.keySet().retainAll(ids);
         expandedStates.keySet().retainAll(ids);
         sortedIds = new ArrayList<>(ids);
         Collections.sort(sortedIds);
@@ -297,6 +305,7 @@ public class ItemScaleSetting extends FeatureSetting {
             fresh.add(rowRemoveAction(id).interactionControl());
         }
         rowControlList = fresh; // fresh instance — the host diff sees the swap
+        refilter();
     }
 
     private List<String> sortedIds = List.of();
@@ -310,21 +319,55 @@ public class ItemScaleSetting extends FeatureSetting {
         if (!rowsCurrent(AuroraConfig.get().itemScales.keySet(), sortedIds, rowControlList.size())) {
             rebuildRowControlList();
         }
-        return sortedIds;
+        return visibleIds;
+    }
+
+    /** Rebuild filtered controls only after search, membership or disclosure changes. */
+    private void refilter() {
+        var query = SearchMatcher.query(searchField.getValue(), SearchMatcher.configuredTolerance());
+        var visible = new ArrayList<String>();
+        var controls = new ArrayList<SemanticActionControl>();
+        controls.add(addAction.interactionControl());
+        editorOwners.clear();
+        for (String id : sortedIds) {
+            if (!SearchMatcher.matches(query, id, rowCache(id).label)) continue;
+            visible.add(id);
+            controls.add(rowDiscloseAction(id).interactionControl());
+            controls.add(rowRemoveAction(id).interactionControl());
+            if (expandedStates.getOrDefault(id, false)) {
+                for (var part : editor(id)) for (var control : part.controlsWithReset()) {
+                    controls.add(control);
+                    editorOwners.put(control, part);
+                }
+            }
+        }
+        visibleIds = visible;
+        visibleControls = controls;
+    }
+
+    @Override public boolean controlVisible(SemanticActionControl control) {
+        FeatureSetting part = editorOwners.get(control);
+        return part == null || part.controlVisible(control);
+    }
+
+    @Override public boolean resetKeyPressed(Object focused, net.minecraft.client.input.KeyEvent event) {
+        FeatureSetting part = editorOwners.get(focused);
+        return part != null && part.resetKeyPressed(focused, event);
     }
 
     /** C-4: the add control + two controls per row (disclosure + remove), in visual order. */
     @Override
     public List<com.aurora.client.ui.interaction.SemanticActionControl> interactionControls() {
         orderedIds();
-        return rowControlList;
+        return visibleControls;
     }
 
-    public ItemScaleSetting() {
+    public ItemScaleSetting(AuroraConfig defaults) {
         super("Item Scale Configurator");
+        this.defaults = defaults;
         Font font = Minecraft.getInstance().font;
         this.searchField = new EditBox(font, 0, 0, 150, 20, Component.literal("Search Items..."));
-        this.searchField.setHint(Component.literal("Search items to add"));
+        this.searchField.setHint(Component.literal("Find or add an item"));
         // Disable the vanilla border — we draw our own hi-res AA rounded
         // outline on top (see render()) so the vanilla hairline border
         // doesn't double-stroke behind it.
@@ -334,6 +377,7 @@ public class ItemScaleSetting extends FeatureSetting {
             foundItem = findMatchingItem(s);
             previewStack = foundItem == null ? ItemStack.EMPTY : defaultStackOrEmpty(foundItem);
             previewName = foundItem == null ? "" : displayName(foundItem);
+            refilter();
         });
     }
 
@@ -419,24 +463,19 @@ public class ItemScaleSetting extends FeatureSetting {
     private int compactChildrenWidth = -1;
     @Override protected void measureCompactChildren(int width) {
         compactChildrenWidth = Math.max(1, width - 16);
-        for (var sliders : itemSliders.values()) for (var slider : sliders) slider.measureCompact(compactChildrenWidth);
+        for (var sliders : editors.values()) for (var slider : sliders) slider.measureCompact(compactChildrenWidth);
     }
     @Override protected void clearCompactChildren() {
         compactChildrenWidth = -1;
-        for (var sliders : itemSliders.values()) for (var slider : sliders) slider.clearCompactMeasurement();
+        for (var sliders : editors.values()) for (var slider : sliders) slider.clearCompactMeasurement();
     }
 
     @Override
     public int baseHeight() {
-        // Search bar (32px) + lists of items
-        int h = listTop() + 6;
-        AuroraConfig cfg = AuroraConfig.get();
-        h += cfg.itemScales.size() * ITEM_ROW_STRIDE;
-        for (var entry : expandedStates.entrySet()) {
-            String id = entry.getKey();
-            if (entry.getValue() && cfg.itemScales.containsKey(id)) {
-                for (var slider : getOrCreateSliders(id)) h += slider.height();
-            }
+        var ids = orderedIds();
+        int h = listTop() + 6 + ids.size() * ITEM_ROW_STRIDE;
+        for (String id : ids) if (expandedStates.getOrDefault(id, false)) {
+            for (var part : editor(id)) h += part.height();
         }
         return h;
     }
@@ -452,6 +491,16 @@ public class ItemScaleSetting extends FeatureSetting {
     @Override
     public void renderGlassPass(GuiGraphicsExtractor ctx, int x, int y, int width) {
         if (!isHeaderPinned()) renderFixedHeaderGlass(ctx, x, y, width);
+        int top = y + listTop();
+        for (String id : orderedIds()) {
+            top += ITEM_ROW_STRIDE;
+            if (!expandedStates.getOrDefault(id, false)) continue;
+            for (var part : editor(id)) {
+                if (hostBand().intersects(x, top, width, part.height()))
+                    part.renderGlassPass(ctx, x + 8, top, width - 16);
+                top += part.height();
+            }
+        }
     }
 
     @Override public int fixedHeaderHeight() { return foundItem == null ? 32 : 54; }
@@ -503,7 +552,7 @@ public class ItemScaleSetting extends FeatureSetting {
 
             if (expanded) {
                 // The card may be clipped while its sliders are still visible.
-                for (SliderSetting slider : getOrCreateSliders(idStr)) {
+                for (FeatureSetting slider : editor(idStr)) {
                     int height = slider.height();
                     if (slider == getFocused() || viewport.intersects(x + 8, currentY, width - 16, height)) {
                         slider.render(ctx, x + 8, currentY, width - 16, mouseX, mouseY);
@@ -596,6 +645,9 @@ public class ItemScaleSetting extends FeatureSetting {
         rowRemoveAction(idStr).paint(ctx, tr, rightX - 16, rowY + (ITEM_ROW_H - 16) / 2, 16, 16,
                 mouseX, mouseY);
 
+        FeatureSetting.hoverTooltip(rowRemoveAction(idStr), "Remove override · Use main or off hand defaults",
+                rightX - 16, rowY + (ITEM_ROW_H - 16) / 2, 16, 16, mouseX, mouseY);
+
         // Disclosure action (C-4 rollout): the expand/collapse chevron as
         // a stateful disclosure icon action. Same Material glyph pair the
         // static path drew (the EnumSetting convention); the pointer
@@ -629,10 +681,24 @@ public class ItemScaleSetting extends FeatureSetting {
         return sb.toString();
     }
 
-    private List<SliderSetting> getOrCreateSliders(String idStr) {
-        return itemSliders.computeIfAbsent(idStr, id -> {
-            List<SliderSetting> list = new ArrayList<>();
-            // Getter and setters referencing config directly
+    static void resetPosition(AuroraConfig.ItemScaleData live, AuroraConfig.ItemScaleData factory) {
+        live.translationX = factory.translationX;
+        live.translationY = factory.translationY;
+        live.translationZ = factory.translationZ;
+    }
+
+    static void resetRotation(AuroraConfig.ItemScaleData live, AuroraConfig.ItemScaleData factory) {
+        live.pitch = factory.pitch;
+        live.yaw = factory.yaw;
+        live.roll = factory.roll;
+    }
+
+    private List<FeatureSetting> editor(String idStr) {
+        return editors.computeIfAbsent(idStr, id -> {
+            var factory = defaults.itemScales.getOrDefault(id, new AuroraConfig.ItemScaleData());
+            List<FeatureSetting> list = new ArrayList<>();
+            list.add(new ItemTransformPreview(id));
+            // Each axis resets independently. Group actions touch only the three named fields.
             list.add(SliderSetting.of("Scale",
                     () -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
@@ -641,9 +707,15 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.scale = (float) v;
-                    }, 0.1, 2.0, 0.05).percent());
+                    }, 0.1, 2.0, 0.05).resetDefault(() -> factory.scale).percent());
 
-            list.add(SliderSetting.of("Translation X",
+            list.add(ButtonSetting.semantic("Position", "Reset", () -> {
+                var live = AuroraConfig.get().itemScales.get(id);
+                if (live == null) return;
+                resetPosition(live, factory);
+                AuroraConfig.save();
+            }));
+            list.add(SliderSetting.of("Position X",
                     () -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         return d != null ? d.translationX : 0.0;
@@ -651,9 +723,9 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.translationX = (float) v;
-                    }, -2.0, 2.0, 0.1));
+                    }, -2.0, 2.0, 0.1).resetDefault(() -> factory.translationX));
 
-            list.add(SliderSetting.of("Translation Y",
+            list.add(SliderSetting.of("Position Y",
                     () -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         return d != null ? d.translationY : 0.0;
@@ -661,9 +733,9 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.translationY = (float) v;
-                    }, -2.0, 2.0, 0.1));
+                    }, -2.0, 2.0, 0.1).resetDefault(() -> factory.translationY));
 
-            list.add(SliderSetting.of("Translation Z",
+            list.add(SliderSetting.of("Position Z",
                     () -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         return d != null ? d.translationZ : 0.0;
@@ -671,8 +743,14 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.translationZ = (float) v;
-                    }, -2.0, 2.0, 0.1));
+                    }, -2.0, 2.0, 0.1).resetDefault(() -> factory.translationZ));
 
+            list.add(ButtonSetting.semantic("Rotation", "Reset", () -> {
+                var live = AuroraConfig.get().itemScales.get(id);
+                if (live == null) return;
+                resetRotation(live, factory);
+                AuroraConfig.save();
+            }));
             list.add(SliderSetting.of("Pitch",
                     () -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
@@ -681,7 +759,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.pitch = (float) v;
-                    }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
+                    }, -180.0, 180.0, 15.0).resetDefault(() -> factory.pitch).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
             list.add(SliderSetting.of("Yaw",
                     () -> {
@@ -691,7 +769,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.yaw = (float) v;
-                    }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
+                    }, -180.0, 180.0, 15.0).resetDefault(() -> factory.yaw).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
             list.add(SliderSetting.of("Roll",
                     () -> {
@@ -701,8 +779,9 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.roll = (float) v;
-                    }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
+                    }, -180.0, 180.0, 15.0).resetDefault(() -> factory.roll).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
+            for (var part : list) part.pairIn(this);
             // Subsequent layout changes are handled by measureCompactChildren.
             if (compactChildrenWidth > 0) for (var slider : list) slider.measureCompact(compactChildrenWidth);
             return list;
@@ -856,8 +935,8 @@ public class ItemScaleSetting extends FeatureSetting {
             currentY += ITEM_ROW_STRIDE;
 
             if (expanded) {
-                List<SliderSetting> sliders = getOrCreateSliders(idStr);
-                for (SliderSetting s : sliders) {
+                List<FeatureSetting> sliders = editor(idStr);
+                for (FeatureSetting s : sliders) {
                     int h = s.height();
                     if (mouseY >= currentY && mouseY < currentY + h) {
                         if (s.mouseClicked(mouseX, mouseY, button, rowX + 8, currentY, rowWidth - 16)) {
@@ -881,8 +960,8 @@ public class ItemScaleSetting extends FeatureSetting {
             currentY += ITEM_ROW_STRIDE;
 
             if (expanded) {
-                List<SliderSetting> sliders = getOrCreateSliders(idStr);
-                for (SliderSetting s : sliders) {
+                List<FeatureSetting> sliders = editor(idStr);
+                for (FeatureSetting s : sliders) {
                     int h = s.height();
                     if (s.mouseDragged(mouseX, mouseY, button, deltaX, deltaY, rowX + 8, currentY, rowWidth - 16)) {
                         return true;
@@ -897,8 +976,8 @@ public class ItemScaleSetting extends FeatureSetting {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         AuroraConfig cfg = AuroraConfig.get();
-        for (List<SliderSetting> sliders : itemSliders.values()) {
-            for (SliderSetting s : sliders) {
+        for (List<FeatureSetting> sliders : editors.values()) {
+            for (FeatureSetting s : sliders) {
                 if (s.mouseReleased(mouseX, mouseY, button)) {
                     return true;
                 }
@@ -949,6 +1028,7 @@ public class ItemScaleSetting extends FeatureSetting {
      */
     @Override
     public void onDetailScreenClose() {
+        for (var parts : editors.values()) for (var part : parts) part.onDetailScreenClose();
         searchField.setValue("");
         searchField.setFocused(false);
         searchField.moveCursorToEnd(false);

@@ -111,7 +111,9 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
     /** True if this row matches the query (the shared {@link com.aurora.client.search.SearchMatcher}; empty matches all). */
     protected abstract boolean matches(T row, SearchMatcher.Query query);
 
-    private void recomputeFiltered() {
+    protected final void invalidateFilter() { search.clear(); }
+
+    protected final void recomputeFiltered() {
         if (!search.update(searchField.getValue(), SearchMatcher.configuredTolerance())) return;
         var query = search.query();
         filtered.clear();
@@ -132,6 +134,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         if (rowControlsDirty) {
             java.util.List<com.aurora.client.ui.interaction.SemanticActionControl> fresh =
                     new ArrayList<>();
+            fresh.addAll(fixedHeaderControls());
             for (T row : filtered) {
                 fresh.addAll(row.interactionControls());
             }
@@ -147,7 +150,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
     @Override
     public int baseHeight() {
         recomputeFiltered();
-        int h = SEARCH_H;
+        int h = fixedHeaderHeight();
         if (filtered.isEmpty()) return h + com.aurora.client.ui.component.ListStateView.COMPACT_HEIGHT;
         for (T row : filtered) {
             h += row.height() + ROW_GAP;
@@ -160,7 +163,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
     @Override
     public int restCut(int limit, int width) {
         recomputeFiltered();
-        int cut = -1, y = SEARCH_H;
+        int cut = -1, y = fixedHeaderHeight();
         for (T row : filtered) {
             int bottom = y + row.height();
             if (bottom > limit) break;
@@ -182,6 +185,12 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
     @Override
     public void renderGlassPass(GuiGraphicsExtractor ctx, int x, int y, int width) {
         if (!isHeaderPinned()) renderFixedHeaderGlass(ctx, x, y, width);
+        int rowY = y + fixedHeaderHeight();
+        for (T row : filtered) {
+            int h = row.height();
+            if (hostBand().intersects(x, rowY, width, h)) row.renderGlassPass(ctx, x, rowY, width);
+            rowY += h + ROW_GAP;
+        }
     }
 
     @Override public int fixedHeaderHeight() { return 30; }
@@ -204,7 +213,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
 
         if (filtered.isEmpty()) {
             var band = FeatureSetting.hostBand();
-            int stateY = Math.max(y + SEARCH_H, band.y);
+            int stateY = Math.max(y + fixedHeaderHeight(), band.y);
             int stateH = Math.max(com.aurora.client.ui.component.ListStateView.COMPACT_HEIGHT, band.yEnd() - stateY);
             com.aurora.client.ui.component.ListStateView.render(ctx, Minecraft.getInstance().font,
                     x, stateY, width, stateH,
@@ -218,7 +227,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         // are memoized so it was cheap-but-quadratic even at Particles'
         // ~100 rows).
         int contentBottom = y + baseHeight();
-        int currentY = y + SEARCH_H;
+        int currentY = y + fixedHeaderHeight();
         for (T row : filtered) {
             int h = row.height();
             var band = FeatureSetting.hostBand();
@@ -265,7 +274,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         }
 
         // Row hit-tests
-        int currentY = rowY + SEARCH_H;
+        int currentY = rowY + fixedHeaderHeight();
         for (T row : filtered) {
             int h = row.height();
             if (mouseY >= currentY && mouseY < currentY + h) {

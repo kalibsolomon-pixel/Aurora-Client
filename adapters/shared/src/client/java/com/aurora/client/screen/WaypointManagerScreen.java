@@ -124,20 +124,30 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
     private List<Waypoint> reconciledRows;
     private int reconciledStart = -1;
 
-    /** Search (20) + gap (6) + filter row (20) + gap (8) under the header band, while shown. */
-    @Override protected int listTop() { return toolbarShown ? windowTop() + HEADER_H + 54 : super.listTop(); }
+    /** The selected folder gains its own actions, separate from the filter row. */
+    @Override protected int listTop() { return toolbarShown ? windowTop() + HEADER_H + (group.isEmpty() ? 54 : 80) : super.listTop(); }
     @Override protected int rowGap() { return 6; }
 
-    /**
-     * Search and filters exist only while this world has a waypoint (2026-11-14): with none
-     * there is nothing to search or filter, and the toolbar out-weighed the empty state's one
-     * action. {@link #tick} rebuilds when the first waypoint arrives or the last one goes.
-     */
     private boolean toolbarShown;
+
+    static String hiddenSummary() {
+        int count = AuroraConfig.get().waypointHiddenGroups.size();
+        return count + (count == 1 ? " folder hidden" : " folders hidden") + " across worlds";
+    }
+
+    WaypointFolderScreen folderPicker() {
+        scroll.set(scroll.current());
+        return new WaypointFolderScreen(this, false, this::selectFolder);
+    }
+
+    private void selectFolder(String selected) {
+        group = selected;
+        invalidateRows();
+    }
 
     private static boolean anyWaypoints() {
         var feature = WaypointFeature.get();
-        return feature != null && !feature.currentWorldWaypoints().isEmpty();
+        return !AuroraConfig.get().waypointHiddenGroups.isEmpty() || feature != null && !feature.currentWorldWaypoints().isEmpty();
     }
 
     @Override public void tick() {
@@ -158,41 +168,60 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         if (!toolbarShown) return;
         int left = listX();
         int searchH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
-        search = new EditBox(font, left, windowTop() + HEADER_H, listWidth(), searchH, Component.literal("Search waypoints"));
+        int clearW = Math.min(listWidth() / 3, font.width("Clear filters") + 22);
+        search = new EditBox(font, left, windowTop() + HEADER_H, listWidth() - clearW - 6, searchH, Component.literal("Search waypoints"));
         search.setMaxLength(256);
         search.setHint(Component.literal("Search name, folder, dimension or description"));
         search.setValue(query);
         search.setResponder(value -> { commitEditors(); query = value; invalidateRows(); });
         addRenderableWidget(search);
-        // Hide/Show group only exists while a group is chosen (council review 2026-11-14): a
-        // permanently disabled chip read as a bug, so the other three share the row instead.
-        int cells = group.isEmpty() ? 3 : 4;
-        int cell = (listWidth() - 6 * (cells - 1)) / cells;
+        addRenderableWidget(ButtonWidget.semantic(left + listWidth() - clearW, search.getY(), clearW, searchH,
+                Component.literal("Clear filters"), "Clear search, folder and dimension filters. Keep visibility unchanged.", () -> {
+                    commitEditors();
+                    query = "";
+                    currentDimensionOnly = false;
+                    selectFolder("");
+                    rebuildWidgets();
+                }));
+        int cell = (listWidth() - 12) / 3;
         int filterY = windowTop() + HEADER_H + searchH + 6;
-        ButtonWidget sortChip = addRenderableWidget(ButtonWidget.semantic(left, filterY, cell, searchH,
-                Component.literal(sortLabel()), "Cycles name, distance, creation and folder sorting.",
-                () -> { commitEditors(); sort = (sort + 1) % 4; invalidateRows(); rebuildWidgets(); })
-                .icon(IconCatalog.glyph("sort"))); // filter chips lead with their kind (2026-11-14)
-        ButtonWidget dimensionChip = addRenderableWidget(ButtonWidget.semantic(left + cell + 6, filterY, cell, searchH,
+        int count = AuroraConfig.get().waypointHiddenGroups.size();
+        String label = group.isEmpty() ? "All folders" : group;
+        var folder = addRenderableWidget(ButtonWidget.semantic(left, filterY, cell, searchH,
+                Component.literal(label + (count > 0 ? " · " + count + " hidden" : "")),
+                "Filter by folder. " + hiddenSummary(), () -> {
+                    commitEditors();
+                    com.aurora.client.adapter.NativeUi.setScreen(minecraft, folderPicker());
+                }));
+        folder.tooltip(Component.literal(label + " · " + hiddenSummary()));
+        addRenderableWidget(ButtonWidget.semantic(left + cell + 6, filterY, cell, searchH,
                 Component.literal(currentDimensionOnly ? "This dimension" : "All dimensions"), "Filters the current dimension.",
                 () -> { commitEditors(); currentDimensionOnly = !currentDimensionOnly; invalidateRows(); rebuildWidgets(); })
                 .icon(IconCatalog.glyph("public")));
         addRenderableWidget(ButtonWidget.semantic(left + 2 * (cell + 6), filterY, cell, searchH,
-                Component.literal(group.isEmpty() ? "All folders" : group),
-                "Browse folders. Edit a waypoint to assign its folder.", () -> {
-                    commitEditors();
-                    com.aurora.client.adapter.NativeUi.setScreen(minecraft, new WaypointFolderScreen(this, false,
-                            selected -> { group = selected; invalidateRows(); }));
-                }).icon(IconCatalog.glyph("folder")));
+                Component.literal(sortLabel()), "Cycles name, distance, creation and folder sorting.",
+                () -> { commitEditors(); sort = (sort + 1) % 4; invalidateRows(); rebuildWidgets(); })
+                .icon(IconCatalog.glyph("sort")));
         if (group.isEmpty()) return;
-        boolean hidden = AuroraConfig.get().waypointHiddenGroups != null && AuroraConfig.get().waypointHiddenGroups.contains(group);
-        addRenderableWidget(ButtonWidget.semantic(left + 3 * (cell + 6), filterY, cell, searchH,
-                Component.literal(hidden ? "Show folder" : "Hide folder"), "Shows or hides the selected folder on every map, including other worlds.", () -> {
-                    var cfg = AuroraConfig.get();
-                    if (cfg.waypointHiddenGroups == null) cfg.waypointHiddenGroups = new java.util.HashSet<>();
-                    if (!cfg.waypointHiddenGroups.remove(group)) cfg.waypointHiddenGroups.add(group);
-                    AuroraConfig.save(); rebuildWidgets();
-                }));
+        boolean hidden = AuroraConfig.get().waypointHiddenGroups.contains(group);
+        int actionsY = filterY + searchH + 6, half = (listWidth() - 6) / 2;
+        var eye = addRenderableWidget(ButtonWidget.semantic(left, actionsY, half, searchH,
+                Component.literal(hidden ? "Show on all maps" : "Hide on all maps"),
+                "Changes folder visibility in every world. Individual visibility stays unchanged.", () -> {
+                    commitEditors();
+                    var folders = AuroraConfig.get().waypointHiddenGroups;
+                    if (!folders.remove(group)) folders.add(group);
+                    AuroraConfig.save();
+                    rebuildWidgets();
+                    flash(hidden ? "Folder shown across worlds" : "Folder hidden across worlds");
+                }).icon(IconCatalog.glyph(hidden ? "visibility" : "visibility_off")));
+        eye.tooltip(Component.literal("Applies across worlds · " + group));
+        addRenderableWidget(ButtonWidget.semantic(left + half + 6, actionsY, half, searchH,
+                Component.literal("Rename folder"), "Choose a scope and review the waypoint count before renaming.", () -> {
+                    commitEditors();
+                    com.aurora.client.adapter.NativeUi.setScreen(minecraft,
+                            new WaypointRenameScreen(this, group, this::selectFolder));
+                })).active = WaypointFeature.scopeKey() != null;
     }
 
     private String sortLabel() { return "Sort: " + new String[]{"Name", "Distance", "Newest", "Folder"}[sort]; }
@@ -462,8 +491,9 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         cx += nameWidth() + CONTROL_GAP;
 
         // Coords (clickable: click to copy), a caption (§4.1) beneath the waypoint name.
-        boolean hidden = !WaypointQuery.shown(wp, AuroraConfig.get().waypointHiddenGroups);
-        String prefix = tracked ? (hidden ? "Destination hidden · " : "Destination · ") : (hidden ? "Hidden · " : "");
+        String hidden = !wp.visible ? "Point hidden · "
+                : !WaypointQuery.shown(wp, AuroraConfig.get().waypointHiddenGroups) ? "Folder hidden · " : "";
+        String prefix = (tracked ? "Destination · " : "") + hidden;
         if (wp.blocks != null) prefix += wp.blockCount() + " blocks · ";
         String coords = prefix + wp.x + ", " + wp.y + ", " + wp.z;
         var player = Minecraft.getInstance().player;

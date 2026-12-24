@@ -1,6 +1,6 @@
 # Aurora Client: settings and features tree
 
-A guide to the feature list, settings pages and controls in Aurora, updated 2026-12-21.
+A guide to the feature list, settings pages and controls in Aurora, updated 2026-12-23.
 
 ## How to edit this file
 
@@ -14,7 +14,7 @@ A guide to the feature list, settings pages and controls in Aurora, updated 2026
 
 ## 1. Ways to open Aurora
 
-- **Title screen → Aurora icon**: Aurora's own title screen has Singleplayer, Multiplayer and Minecraft Realms, then Settings (Minecraft's options) and Mods (Mod Menu; disabled when it isn't installed) side by side. The icons at the top right open Aurora, toggle fullscreen and quit; the player model and account card sit on the right (a chip in the top bar on narrow windows). `{entry:title}`
+- **Title screen → Aurora Settings** opens Aurora. Minecraft Options opens the game settings. Mods appears when Mod Menu is installed. Singleplayer, Multiplayer, Realms, credits, fullscreen and Quit stay on the title screen. Memory Library has its own shortcut even when recording is disabled. `{entry:title}`
 - **Vanilla title screen → "Aurora Settings" button**: when Custom Title is off, the button is added to the vanilla menu instead. `{entry:vanillaTitle}`
 - **In game → HUD Editor (Right Shift) → "Aurora Settings" button**: there is no direct in-game key for the main screen; this is the path. `{entry:hudEditor}`
 - **Mod Menu**: support exists but is dormant until a compatible Mod Menu release. `{entry:modmenu}`
@@ -34,7 +34,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 - **Map refresh on block change**: keeps the minimap and world map current when blocks change. `{always:mapBlockRefresh}`
 - **Aurora Launcher activity report**: only when started by Aurora Launcher; tells the launcher which world or server you are in so it can show Discord status. The mod itself has no Discord code. `{always:launcherBridge}`
 - **Playtime tracking**: counts time in worlds for the Info HUD's Playtime row, whether or not the row is shown. `{always:playtime}`
-- **Diagnostics report**: produced on demand from Settings → Diagnostics → Support → Copy Diagnostics. Nothing is sent anywhere. `{always:diagnostics}`
+- **Diagnostics report**: produced on demand from Settings → Diagnostics → Get support → Copy report. Nothing is sent anywhere. `{always:diagnostics}`
 
 ---
 
@@ -42,6 +42,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 
 ### 3.1 HUD Editor (Right Shift, in game) `{hudEditorKey}`
 
+- **Next widget** selects modules in turn, including hidden ones. Select a module to move, resize, hide, lock, configure or disable it. The toolbar also offers Undo, Redo, layout selection, Guides and Snap. Hold Alt to reach a covered widget.
 - **Drag a module** to move it. `{hud:drag}`
 - In Settings > World & HUD > HUD Editor, **Alignment Guides** marks nearby edges and centers on the screen and other visible modules. **Snapping** aligns a module within three GUI pixels of a match. Hold Shift after starting a drag to move freely. Both options start off and stay with this installation. `{hudEditorAlignmentGuides}` `{hudEditorSnapping}`
 - **Drag a corner**: resize it (scale). `{hud:resize}`
@@ -96,9 +97,9 @@ Other things drawn on the HUD that are not movable modules:
 - **Features** lists the controls for each feature. Choose a name to open it or use its switch to turn it on or off. `{ui:tabMods}` `{ui:card}`
 - **Settings** opens General on the first visit and remembers the most recent page until the menu closes. `{ui:tabSettings}`
 - **Profiles** opens the profile manager. `{ui:profiles}`
-- **Search all** is available in Features and Settings. Use Ctrl+K or Ctrl+F to focus it. Combine words like "crosshair thickness" or "search typo". Each matching control shows its destination. Choose a result or press Enter to reveal the first match. Escape or the clear button restores the sidebar. `{ui:search}`
+- **Search all** opens suggestions beside the field when you type. Use Ctrl+K from any Aurora tab. In Profiles, ordinary typing searches only your profiles. Each suggestion shows a name, destination and type. Use the arrows and Enter or click a result. Returning restores the originating search. Escape closes suggestions first, then clears the text. `{ui:search}`
 - Search **No Fog** for Overlays, **Hurt Cam** for Animations or **F3** for Info HUD. **CPS** finds both CPS and Keystrokes. **Ping** finds Ping, Tab List and Nametags. Related switches edit the same saved choice. Settings that depend on another switch appear when that switch is on. `{ui:aliases}`
-- **Feature Categories** places eight optional headings in one scrolling list. Fold a heading or use the arrows beside search to fold or expand them all. Choosing a feature always opens its controls directly. The filter beside search shows enabled features. Type part of a name after `@enabled` to narrow the list. Escape clears the filter. The reorder button lets you drag features into a custom flat list. `{moduleCategories}`
+- **Feature Categories** groups the list under eight headings. Fold one heading or use the arrows to fold or expand them all. Choose Arrange, then drag a feature or press Ctrl+Up or Ctrl+Down. Moving switches to a flat list. The Groups control can restore categories. Reset order keeps your other settings. Finish with the checkmark. `{moduleCategories}`
 - **Detail pane** keeps the feature switch beside its title. Click a section to open or close it. Closed sections show examples of their controls when space allows. **Reset** restores feature defaults after confirmation. **Done** closes the menu. `{ui:detail}`
 
 ### 4.2 Feature groups and controls
@@ -157,8 +158,8 @@ Pause all overrides without resetting them. `{overlaysEnabled}`
 - *Time & Weather*
   - **Custom Time** and **Time of Day** change the time you see locally. `{localTimeEnabled}` `{localTimeTicks}`
   - **Custom Weather** and **Weather** change the weather you see locally. `{localWeatherEnabled}` `{localWeatherMode}`
-- *Custom Skybox*
-  - **Sky Style** offers Vanilla, Clear Day, Sunset, Aurora Sky and Custom Color. **Custom Sky Color** appears for Custom Color. Search for ?Skybox? or ?Northern Lights? to jump here. `{customSkyMode}` `{customSkyColor}`
+- *Sky & Weather* opens from Overlays or World & HUD. The Night preview shows your selected aurora even when Overlays is off. Turning on Overlays also activates your saved fire, shield, clarity and time overrides.
+  - **Sky Style** offers Vanilla, Clear Day, Sunset, Aurora Sky and Custom Color. **Custom Sky Color** appears for Custom Color. Search for **Skybox** or **Northern Lights** to jump here. `{customSkyMode}` `{customSkyColor}`
   - **Aurora Sky** previews the lights at night. **Night Only** follows dusk and dawn, including Custom Time. Turn it off for a permanent night sky without changing world lighting. Existing Aurora Night presets keep the all-day schedule. `{customSkyNightOnly}`
   - **Palette** offers Boreal, Glacier and Violet. **Sky Quality** draws one curtain on Low, two with fine rays on High (default), or three with extra detail on Ultra. All three render at the game's resolution. Active Iris shader packs keep control of the sky. `{customSkyPalette}` `{customSkyQuality}`
   - **Aurora Glow** and **Drift Speed** run from 0 to 200%. Zero speed or Reduced Motion freezes the lights. `{customSkyBrightness}` `{customSkySpeed}`
@@ -271,8 +272,8 @@ Draws entity hitboxes like F3+B, with your colors.
 #### Better Hitreg · off `{card:better_hitreg}`
 Plays your hit feedback after a latency you choose. Original project by Jass.
 - *Hitreg*
-  - **Custom Hitreg**: toggle · on · the original mod's master switch. `{hitregCustomHitreg}`
-  - **Hitreg Delay**: slider 0–300 · 0. `{hitregDelayMs}`
+  - **Predict hit feedback**: toggle · on · the original mod's master switch. `{hitregCustomHitreg}`
+  - **Feedback delay**: slider 0–300 · 0. `{hitregDelayMs}`
   - **Safe Regs Only**: toggle · on · only when the hit very likely registers. `{hitregSafeRegsOnly}`
   - **Ignore Shield Holders**: toggle · off. `{hitregIgnoreShieldHolders}`
 
@@ -296,7 +297,7 @@ Use the main switch to pause all panels. **Separate Panels** lets you move and r
 - **Apply Preset** selects readings while keeping your layout, colors and row order. Default shows FPS. PvP adds frame time and direction. Survival includes position and world readings. Performance shows hardware and frame data. Debug selects all readings. Manual changes can show Custom.
 - **Info HUD Key** toggles the display and starts unbound. Assign a key to reveal **Hold to Show**, which displays an enabled Info HUD only while the key is down. `{infoKey}` `{infoHold}`
 - **Compact Labels** shortens the labels in all three groups. `{infoCompact}`
-- **Move to Top** puts the chosen reading first within its group. Pick from last to first for a custom order. Reset restores that entire group's original order. `{infoPerformanceOrder}` `{infoPositionOrder}` `{infoWorldOrder}`
+- **Row order** lets you drag readings, use their up and down buttons or press Ctrl+Up or Ctrl+Down. Hidden readings keep their place. **Move to Top** remains a shortcut. Reset restores that entire group's original order. `{infoPerformanceOrder}` `{infoPositionOrder}` `{infoWorldOrder}`
 - **Panel Colors** appears in split mode. Turn it on to replace the shared appearance with individual text colors, background modes and fills. `{infoPanelStyles}`
   - Performance uses `{infoPerformanceColor}` `{infoPerformanceBgMode}` `{infoPerformanceBgColor}`.
   - Position uses `{infoPositionColor}` `{infoPositionBgMode}` `{infoPositionBgColor}`.
@@ -391,6 +392,7 @@ Markers in the world, plus automatic death waypoints.
 - *Actions & Keybinds*
   - **Manage Waypoints…**: button · opens the Waypoint Manager. `{action:waypointManager}`
     - *Waypoint Manager screen* — Drop Waypoint marks your position. Ctrl+F searches by name, group, dimension or description. Escape cancels an inline rename first, then clears the search, clears group and dimension filters, and finally closes the manager. Each row has Copy, Edit and Delete. In Edit, Enter in a field saves, while Enter on a button activates it. Resizing keeps your draft, even with incomplete coordinates. `{screen:waypointManager}`
+    - Select a folder to narrow the list. **Hide on all maps** and **Show on all maps** change visibility across worlds. **Rename folder** shows the affected counts. Choose **This world** or **All worlds** before confirming. Existing folders cannot be merged. Assign a folder in the waypoint editor.
   - **Drop at Current Position**: button. `{action:waypointDrop}`
   - **Drop Key**: key · unbound. `{waypointDropKey}`
   - **Open Manager Key**: key · unbound. `{waypointManagerKey}`
@@ -544,23 +546,27 @@ Full-screen map of explored terrain.
 
 #### Media Controls (off) `{card:media_controls}`
 
-- **Local Music** switches the playback buttons and keybinds from desktop players to local tracks. It starts off. Turn it off to stop local playback. `{mediaLocalMusic}`
+- **Playback Source** selects Desktop or Local files. Switching back to Desktop stops local playback. `{mediaLocalMusic}`
   - **Music Folder** opens the game directory's `music` folder. Put mono or stereo Ogg Vorbis, WAV or AIFF files there. Name files `Artist - Title` to show both fields.
   - **Play / Pause** loads the folder in filename order on first play. **Next Track**, **Previous Track** and **Seek** control playback. The preview shows the current song and elapsed time.
   - **Local Volume** starts at 35% and leaves the system volume alone. `{mediaLocalVolume}`
 - **Show Now Playing HUD** shows local music or the current Windows media session. `{mediaNowPlayingHudEnabled}`
-  - **Live Spectrum** adds 16 frequency bars to the HUD and preview. It starts off. `{mediaHudSpectrum}`
-  - **Desktop Audio** appears on Windows with Local Music off and Live Spectrum on. It requires separate permission on this machine, off by default. The spectrum uses the full selected playback mix, including games, calls and other apps. Aurora never opens the microphone, saves audio or sends samples anywhere. Closing the preview and hiding the HUD stops analysis. `{mediaDesktopSpectrum}`
+  - **Live Spectrum** draws 16 bands with a 50 ms rise and 150 ms fall. Reduced Motion smooths the attack and holds titles still. Otherwise long titles pause for 1.2 seconds, scroll continuously and freeze when playback pauses. In Reduced Motion the full title wraps in Media Controls. `{mediaHudSpectrum}`
+  - **Desktop Audio** appears on Windows with Desktop selected and Live Spectrum on. It requires separate permission on this machine, off by default. The spectrum uses the full selected playback mix, including games, calls and other apps. Aurora never opens the microphone, saves audio or sends samples anywhere. Closing the preview and hiding the HUD stops analysis. `{mediaDesktopSpectrum}`
 
   - **Next Output** switches playback devices for this session. Use the device Spotify plays through. Live Spectrum shows signal status while visible.
 
 In a world, Resource Packs blurs and dims the game behind the two pack lists. From the title screen the background stays opaque.
 
 #### Memory · off `{card:memory}`
+
+Memory separates recent footage, full recording and voice status. The pause menu offers both the capture panel and Memory Library. Browse clips, projects and trash in the library. Undo a deletion or choose a different name when restoring a clip whose name is in use. Review the destination, audio and format before export.
+
 - **Last Pulsar Fight** opens the newest saved fight, skipping manual sessions. Choose **Compare previous fight** to see both results. Select an attack to inspect its timing and accuracy. When a matching Memory clip covers confirmed hits, **Prepare hit highlights** opens the export window paused at the first scene. Nearby hits share a scene. Check the preview, names and chat before exporting. Watching a clip asks before leaving a live world.
-- *Clips & Library* opens **Clips and Recordings**, plays the **Latest Clip** and links to the **Memories Folder**. Set the save key, clip length and RAM limit here. Under sustained memory pressure, clips can become shorter. If compression falls too far behind while recording, Memory stops and tries to save the footage already queued.
-- *Recording* groups the record, pause and marker keys with automatic recording and the recording indicator.
-- *Voice* opens **Voice Recording**, where you choose the microphone and check its level. **Record Microphone** and **Record Voice Chat** are both off to begin with. Voice chat needs the Simple Voice Chat mod. `{memoryMicrophone}` `{memoryVoiceChat}`
+- **Memory Library**, **Latest Clip**, **Memories Folder** and storage are available even with capture off.
+- *Save recent play* lets you set the save key, clip length and RAM limit here. Under sustained memory pressure, clips can become shorter. If compression falls too far behind while recording, Memory stops and tries to save the footage already queued.
+- *Record from now* groups the record, pause and marker keys with automatic recording and the recording indicator.
+- *Voice & Privacy* opens **Voice Recording**, where you choose the microphone and check its level. **Record Microphone** and **Record Voice Chat** are both off to begin with. Voice chat needs the Simple Voice Chat mod. `{memoryMicrophone}` `{memoryVoiceChat}`
 - *Export Defaults* sets the format, resolution, frame rate, quality, game audio and interface that the export window starts with. The window has the rest. Manage the FFmpeg download here.
 
 #### Pulsar · off `{card:pulsar}`
@@ -578,12 +584,12 @@ Nametags and Streamer Mode now have their own cards in Features. Decoupled Input
 
 Choose a page from the sidebar. Each page remembers its scroll position until the menu closes. Expand a section to change its settings. An **Enabled** switch inside a section turns that feature on or off.
 
-Simple config-backed setting rows here and on module detail pages show a small reset icon after their label only when the value differs from its factory default. Hover or keyboard narration names the setting and its displayed default. Click, Enter or Space restores that one value immediately and saves; it needs no confirmation. Value/control columns stay fixed and long modified labels ellipsize. Whole-feature Reset still requires a second press. Actions, previews, lists, per-item editors and the Keystrokes HUD layout Scale row have no individual reset. Keybind labels also show their descriptions on hover.
+Simple config-backed setting rows here and on module detail pages show a small reset icon after their label only when the value differs from its factory default. Hover or keyboard narration names the setting and its displayed default. Click, Enter or Space restores that one value immediately and saves; it needs no confirmation. Long labels wrap by whole words. Controls can move below their labels when a column is narrow. Whole-feature Reset still requires a second press. In Item Scale, reset scale, position and rotation separately. Removing an override returns the item to its hand default. Keybind labels also show their descriptions on hover.
 
 #### Page: General `{subtab:general}`
 
-- *Quick Start* appears on the first menu open with a new installation. Choose **Profiles** to create a PvP, SMP or Minimal starting point, or go straight to **Features**. A starter stays inactive until you switch. Hover feature summaries for fair play notes and check server rules before enabling extra information. Review logo sharing under World & HUD and overlapping mods under Diagnostics.
-- *Find Features* opens **Favorites**, **Recently Changed** or **Modified Features**. Press **Ctrl+D** while inspecting a feature to add or remove a favorite. Type `@favorites`, `@recent` or `@modified` in search, optionally followed by part of a feature name. The first two lists stay on this installation. Recently Changed keeps the last ten features you edited, including HUD text color changes. Type `@recent` to see edits before you leave the feature. Modified checks feature switches, scalar settings and controls with reset values against factory defaults.
+- *Quick Start* offers PvP, SMP, Recording and Performance. Review the included features, create an inactive profile, then choose **Switch now** or keep your current settings. Check server rules and review Streamer Mode, logo sharing and compatibility before playing or posting a clip.
+- The **Features** filter offers All features, Enabled, Recently changed and Changed from defaults. The shortcuts `@enabled`, `@recent` and `@modified` set the filter and leave the rest of the query in the field. Global suggestions still include disabled features. Choose All features to clear a filter. Recently changed keeps ten edits. Changed from defaults includes particle overrides, item transforms, tracked effects and extra keys.
 - *Search*
   - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it. Search for the Resource Pack Manager, Modrinth Pack Browser, Screenshot Manager, Profile Manager, Waypoint Manager or Memory Library to open it directly. In a world, search waypoints by name, group, dimension or description. Select a waypoint to edit it. Escape returns to the search.
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
@@ -608,9 +614,10 @@ Simple config-backed setting rows here and on module detail pages show a small r
 #### Page: Appearance `{subtab:appearance}`
 
 - *Theme* `{card:theme}`
+  - Fresh installs and explicit resets use the colors below. Select **Default** in either picker to adopt that color alone. Saved colors stay intact. Text Size reflows menu labels within the same window, independently of Menu Size, HUD scale and Minecraft GUI scale.
   - **Enabled**: toggle · on (off = fixed factory palette instead of your colors). `{themeEnabled}`
-  - **Accent Color**: swatch grid + picker · mint (#8DEECD). `{theme.accent}`
-  - **Background Color**: swatch grid + picker · deep green (#122524). `{theme.background}`
+  - **Accent Color**: picker · pale green (#B5E3BE). `{theme.accent}`
+  - **Background Color**: picker · grey-blue (#283540). `{theme.background}`
 - *Display* includes Menu Size and the glass controls.
   - **Background Opacity**: slider 0–100% (step 5%) · 82% (new installs) · the tint's density only. `{theme.backgroundOpacity}`
   - **Blur Radius**: slider Off–10 px (GUI pixels, step 1 px) · 10 px (new installs; capped from 32) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
@@ -627,6 +634,7 @@ Simple config-backed setting rows here and on module detail pages show a small r
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
 
 - *Feature Order*
+  - **Arrange Features** opens the reorder controls in Features. **Reset Feature Order** restores the original order and keeps the current category preference.
   - **Feature Categories** shows preset groups by default. Turn it off to keep a single list. Arranging a feature also selects the flat list. Switching back to categories keeps your order. `{moduleCategories}`
 - *Custom Title* `{card:custom_title}`
   - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
@@ -648,10 +656,8 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
   - **Hide Server Header** / **Hide Server Footer** / **Hide Player Heads** / **Highlight Own Row**: toggles · off. `{tabListHideHeader}` `{tabListHideFooter}` `{tabListHideHeads}` `{tabListHighlightSelf}`
   - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
 
-#### Page: Multiplayer `{subtab:multiplayer}`
-
-- *Server List* `{card:server_list}`
-  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging: the server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
+- *Multiplayer lists* `{card:server_list}`
+  - **Drag to reorder servers** · on · use the arrows or drag a row. The server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
 
 #### Page: Performance `{subtab:performance}`
 
@@ -679,19 +685,20 @@ Feature Tick Costs also reports average CPU microseconds per HUD, world and menu
   - **FPS goal** reports a sustained result when average FPS is within 2% of the goal or higher and the 95th percentile frame time is no more than 5% over budget. **Likely limit** considers the configured cap, sustained client-thread, process, GPU and heap load, frame stability and VSync. Missing counters provide no evidence. Try the suggested setting and measure again in the same scene.
 - *Test Results* shows frame times, the likely limit and a recommendation.
   - **50 ms or longer** counts slow frames and shows which occurred near garbage collection, chunk loads or resource reloads. Counts can overlap. Timing alone cannot identify the cause. Interrupted tests can show spikes but do not enter history.
-- *Trial Settings* lets you test one change at a time.
+- *Trial Settings* lets you test one change at a time. Repeat the route before choosing Keep or Undo. Changing worlds undoes the trial. Local tests lists up to ten successful runs with their settings.
   - **Trial change** previews a single adjustment and its trade-off. **Apply** tries it. Choose **Retest** and follow the same route. Keep resolution, VSync and other settings unchanged. Aurora checks the world and settings but cannot check that you followed the same route. **Change from baseline** shows changes in average FPS, 1% low FPS and p95 frame time. Changes of at least 5% in opposite directions give a mixed result. **Keep** becomes available after a comparable retest. **Revert**, changing worlds or closing the game normally restores the previous setting unless you changed it yourself. Some advice calls for manual changes.
   - **Browse Local Tests** cycles through ten saved runs. The display shows average FPS, 1% low FPS and 95th percentile frame time. **Latest vs earlier** subtracts the selected run from the newest run, using the previous run when the newest is selected. Lower frame times are better. Different resolutions are flagged.
 - *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features.
-- *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
-- *Support*
-  - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
-  - **Copy Diagnostics Diff** compares local measurements.
+- *Optimization Owners* lets you search all performance options, including disabled options and ones unavailable on the current version.
+- *Fix a problem* checks feature availability and key conflicts, then offers to restore a backup as a new profile.
+- *Get support*
+  - **Copy report**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
+  - **Copy changes** compares local measurements.
 
 #### Page: Tools `{subtab:tools}`
 
 - *Screenshots*
-  - **Open Screenshot Manager**: link · browse, search, rename, copy, crop and delete screenshots. `{action:openScreenshots}`
+  - **Open Screenshot Manager**: browse, search, rename and copy screenshots. Crop or add opaque masks and choose **Save copy**. Check the selected copy before sharing. Permanent deletion requires confirmation. `{action:openScreenshots}`
 - *Resource Packs*
   - **Open Pack Manager…** opens the pack list. **Resource Pack Folders** is on by default. `{resourcepackFoldersEnabled}`
   - **Background Reloads** · off. Keep playing or using menus while resource packs reload. A thin bar at the top shows progress. Startup and error recovery keep the loading screen. RRLS takes over when installed. `{resourcepackBackgroundReload}`
@@ -719,6 +726,7 @@ A profile is a full snapshot of almost every setting: feature on/offs, all value
   - **Separate packs** starts off. Turn it on to restore each profile's installed resource packs in their saved order. An older profile without a saved selection keeps your current packs. An empty selection clears optional packs. When Aurora updates a ZIP, profiles follow its replacement in the same position. Reinstalling the original gives it priority if the profile still names it. A missing pack without an installed replacement leaves the current selection intact. Aurora never downloads a pack on a profile switch. `{profilesOwnPacks}`
   - **Separate controls**: chip, on by default. On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them. Off: bindings stay the same whichever profile is active. `{profilesOwnControls}`
   - **Folder**: opens the profiles folder in the file manager. `{profile:openFolder}`
+- **Share**, **Compare Profiles** and **History** open the corresponding Tools sections. **Choose a Playstyle** leads to the same chooser as Quick Start.
 - **New profile**: the first card opens a name field for up to 64 characters. Press Enter or Create to save, or Esc to cancel. `{profile:create}`
 - **Profile cards**: icon, name and hotkey; the active card has the thin selected edge. Click a card to switch to it. `{profile:switch}`
   - **Rename**: inline, on the name. `{profile:rename}`
@@ -798,14 +806,14 @@ The incoming server's indexed Memory preference gates configuration capture. Aut
 
 ## Memory Storage
 
-In Tools, select Check Storage to see usage by clips, unfinished recordings, exports and trash. Storage Budget cycles through free-space checks alone or 5, 10, 25, 50 and 100 GiB. The budget applies when starting a recording, clip save or export. During recording and export, Aurora checks disk space every second, reserving 256 MiB plus room to finish an active recording. Low space ends the recording or cancels the unfinished export. Use Check Storage and Browse Trash to choose a deletion, then Restore Deleted Clip to recover it with its edits and thumbnail. Restore As lets you supply a different name if the original is taken. Use Open Memory Folder to manage exports and permanently remove unwanted trash.
+In Tools, select Check Storage to see usage by clips, unfinished recordings, exports and trash. Storage Budget cycles through free-space checks alone or 5, 10, 25, 50 and 100 GiB. The budget applies when starting a recording, clip save or export. During recording and export, Aurora checks disk space every second, reserving 256 MiB plus room to finish an active recording. Low space ends the recording or cancels the unfinished export. Select **Storage** from Memory Library to reach the same controls. After moving a clip to Trash, choose **Undo** or search for it later under **Trash**. **Restore** recovers the clip with its edits and thumbnail. If the name is taken, enter a different name. Use Open Memory Folder to manage exports and permanently remove unwanted trash.
 
 ## Setup, recovery and comparisons
 
 - General → Quick Start offers a goal, a setup hint and creation of an inactive profile. PvP and SMP use the existing starters. Recording enables manual capture. Performance shows FPS on a minimal HUD and keeps machine options unchanged.
 - Tools → Profiles can assign the current server to the active profile for future joins. Existing matches stay in place. Edit rules in Profiles. Each profile owns HUD and recording preferences. Separate Packs controls pack switching.
-- Tools → Compare Profiles lets you browse and include individual differences. Save Combined Profile creates an inactive copy. Pack lists, vanilla controls and pixel canvases are each kept together.
-- Tools → Local Profile History keeps up to eight checkpoints per profile and 32 total, including feature toggles and committed feature detail edits. Browsing skips the current settings. Use Saved Version switches to a recovered copy so you can return to the original. Restore as New Profile leaves that copy inactive.
+- Profiles → Compare Profiles and Tools → Compare Profiles open the same controls. The comparison lets you browse and include individual differences. Save Combined Profile creates an inactive copy. Pack lists, vanilla controls and pixel canvases are each kept together.
+- Profiles → History opens Local Profile History in Tools. It keeps up to eight checkpoints per profile and 32 total, including feature toggles and committed feature detail edits. Browsing skips the current settings. Use Saved Version switches to a recovered copy so you can return to the original. Restore as New Profile leaves that copy inactive.
 - Diagnostics → Recovery Center checks affected features and profile shortcuts. Browse Profile Backups can restore a readable launch backup of an inactive profile, too.
 - Diagnostics → Feature Tick Costs samples 200 client ticks on request while playing with menus closed. The three displayed values are average microseconds spent per tick in Aurora feature handlers. They exclude rendering, other mods and vanilla work.
 

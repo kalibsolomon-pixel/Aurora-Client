@@ -229,10 +229,7 @@ final class InspectorPreview extends FeatureSetting {
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             }
         } else if (mode == Mode.CROSSHAIR) {
-            boolean dual = cfg.crosshairIndicatorEnabled;
-            int extent = sightExtent(height);
-            drawCross(g, cfg, false, dual ? cx - w / 6 : cx, cy, extent);
-            if (dual) drawCross(g, cfg, true, cx + w / 6, cy, extent);
+            drawCross(g, cfg, sight == Sight.TARGET, cx, y + (height - 30) / 2, sightExtent(height));
         } else if (mode == Mode.THEME) {
             boolean detailed = height >= 82;
             int half = detailed ? 21 : 15;
@@ -280,14 +277,53 @@ final class InspectorPreview extends FeatureSetting {
         choices.renderOverlay(g, bx, by, bw, 20, mx, my);
     }
 
+    private enum Sight { NORMAL, TARGET }
+    private Sight sight = Sight.NORMAL;
+
+    FeatureSetting sightSelector() {
+        return new com.aurora.client.screen.setting.SegmentedSetting<>("Preview", Sight.class,
+                () -> sight, value -> sight = value,
+                value -> value == Sight.NORMAL ? "Normal" : "Target in reach")
+                .description("Try either shape without changing gameplay. Enable Reach Indicator to see the second one in play.");
+    }
+
+    private static final net.minecraft.resources.Identifier ATTACK_BACKGROUND =
+            net.minecraft.resources.Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_background");
+    private static final net.minecraft.resources.Identifier ATTACK_PROGRESS =
+            net.minecraft.resources.Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_progress");
+
     private void drawCross(GuiGraphicsExtractor g, AuroraConfig cfg, boolean reach, int x, int y, int extent) {
         int span = reach ? CrosshairGeometry.span(cfg.crosshairIndicatorStyle, cfg.crosshairIndicatorSize,
                 cfg.crosshairIndicatorThickness, cfg.crosshairIndicatorGap)
                 : CrosshairGeometry.span(cfg.crosshairStyle, cfg.crosshairSize, cfg.crosshairThickness, cfg.crosshairGap);
-        CrosshairRenderer.drawConfigured(g, cfg, reach, x, y, Math.min(2f, (float) extent / Math.max(1, span)));
+        float zoom = Math.min(2f, (float) extent / Math.max(1, span));
+        if (!cfg.crosshairAttackIndicatorEnabled) {
+            CrosshairRenderer.drawConfigured(g, cfg, reach, x, y, zoom);
+            return;
+        }
+        var layout = reach
+                ? com.aurora.client.hud.CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize,
+                        cfg.crosshairIndicatorStyle, cfg.crosshairIndicatorSize, cfg.crosshairIndicatorThickness,
+                        cfg.crosshairIndicatorGap, cfg.crosshairIndicatorCustomWidth, cfg.crosshairIndicatorCustomHeight)
+                : com.aurora.client.hud.CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize,
+                        cfg.crosshairStyle, cfg.crosshairSize, cfg.crosshairThickness,
+                        cfg.crosshairGap, cfg.crosshairCustomWidth, cfg.crosshairCustomHeight);
+        zoom = Math.min(zoom, (extent / 2f + 14) / (layout.top() + 4 * layout.scale()));
+        CrosshairRenderer.drawConfigured(g, cfg, reach, x, y, zoom);
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y + layout.top() * zoom);
+            g.pose().scale(layout.scale() * zoom, layout.scale() * zoom);
+            g.blitSprite(com.aurora.client.adapter.NativePipelines.CROSSHAIR, ATTACK_BACKGROUND, -8, 0, 16, 4);
+            g.blitSprite(com.aurora.client.adapter.NativePipelines.CROSSHAIR, ATTACK_PROGRESS,
+                    16, 4, 0, 0, -8, 0, 11, 4);
+        } finally {
+            g.pose().popMatrix();
+        }
     }
 
     @Override public boolean mouseClicked(double mx, double my, int button, int x, int y, int width) {
+        if (hudPreview != null && button == 0 && hudPreview.toggleKeyGroup(mx, my)) return true;
         return choices.mouseClicked(mx, my, button);
     }
 }

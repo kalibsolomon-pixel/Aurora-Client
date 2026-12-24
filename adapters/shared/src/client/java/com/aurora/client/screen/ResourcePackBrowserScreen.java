@@ -249,6 +249,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         CardText text;
         static final int IDLE = 0, RESOLVING = 1, DOWNLOADING = 2, DONE = 3, FAILED = 4;
         int phase = IDLE;
+        String installedFile;
 
         /**
          * The phase whose button the glass pass drove THIS frame (−1 = none
@@ -278,7 +279,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
          * (the screen's prune site unregisters them, clearing focus if one
          * held it). Card-sized and modal-sized variants are separate controls
          * because their bounds (and glass passes) differ. RESOLVING/
-         * DOWNLOADING/DONE-phase actions carry a disabled gate — matching
+         * DOWNLOADING and completed grid actions carry a disabled gate — matching
          * {@code handleInstallClick}'s own phase rule. Since the Phase B
          * pack-tabs pilot the DONE painter carries the matching disabled
          * treatment (visuals agree with the gate); RESOLVING/DOWNLOADING
@@ -504,7 +505,8 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
      * surface pre-dim (the ButtonWidget discipline, as on every migrated
      * screen).
      */
-    private ButtonWidget doneBtn;
+    private ButtonWidget doneBtn, showInstalledBtn;
+    private String lastInstalled;
     private ButtonWidget retryBtn;
 
     // ---- Loading spinner animation ----
@@ -583,6 +585,11 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                 this::onClose).glassBackground(true)
                 .glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
         this.addRenderableWidget(doneBtn);
+        int showWidth = Math.min(doneBtn.getX() - fieldX - 6, font.width("Show in Resource Packs") + 24);
+        showInstalledBtn = addRenderableWidget(ButtonWidget.semantic(doneBtn.getX() - 6 - showWidth, doneBtn.getY(),
+                showWidth, fieldH, Component.literal("Show in Resource Packs"),
+                "Find the most recently installed ZIP. You decide whether to enable it.", () -> showInstalled(lastInstalled)));
+        NativeGui.visible(showInstalledBtn, lastInstalled != null);
 
         int retryW = Math.max(76, this.font.width("Retry") + 38);
         retryBtn = ButtonWidget.semantic(0, 0, retryW, 20,
@@ -745,6 +752,8 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
             control.setAvailable(false);
         }
         if (doneBtn != null) doneBtn.active = !modalInteractive;
+        showInstalledBtn.active = lastInstalled != null && !modalInteractive;
+        NativeGui.visible(showInstalledBtn, lastInstalled != null);
         if (searchField != null) searchField.active = !modalInteractive;
 
         List<ModrinthProject> list = results;
@@ -786,8 +795,8 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
 
         int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         int muted = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
-        int titleRight = doneBtn.getX() - 10;
-        if (!list.isEmpty()) {
+        int titleRight = Math.max(gridLeft, (lastInstalled == null ? doneBtn : showInstalledBtn).getX() - 10);
+        if (!list.isEmpty() && lastInstalled == null) {
             int countWidth = AuroraFontRenderer.captionWidth(font, countText);
             titleRight -= countWidth;
             g.text(font, AuroraFontRenderer.caption(countText), titleRight,
@@ -858,13 +867,11 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
 
         super.extractRenderState(g, mouseX, mouseY, delta);
 
-        // Toast
-        toast.render(g, this.font, frameW, frameH, MaterialSurface.FIELD_RADIUS);
-
         // Detail modal (drawn last so it overlays everything).
         if (detailProject != null || detailOpenT > 0f) {
             renderDetailModal(g, mouseX, mouseY);
         }
+        toast.render(g, this.font, frameW, frameH, MaterialSurface.FIELD_RADIUS);
         } finally {
             if (winPosed) g.pose().popMatrix();
         }
@@ -891,6 +898,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         paintCardButtonsPass(g);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
         if (doneBtn != null) doneBtn.renderGlassPass(g);
+        if (NativeGui.visible(showInstalledBtn)) showInstalledBtn.renderGlassPass(g);
         if (retryBtn != null && NativeGui.visible(retryBtn)) retryBtn.renderGlassPass(g);
     }
 
@@ -1191,8 +1199,9 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                     .glassBackground(true).priority(BlurPanelRenderer.Priority.DETAIL);
             case CardState.DOWNLOADING -> new Button(Component.literal("Downloading…"), () -> {})
                     .glassBackground(true).priority(BlurPanelRenderer.Priority.DETAIL);
-            case CardState.DONE -> new Button(Component.literal("Installed ✓"), () -> {})
-                    .disabled(true);
+            case CardState.DONE -> modal
+                    ? new Button(Component.literal("Show in Resource Packs"), () -> {})
+                    : new Button(Component.literal("Installed ✓"), () -> {}).disabled(true);
             case CardState.FAILED -> new Button(Component.literal("Retry"), () -> {})
                     .destructive(true);
             default -> throw new IllegalArgumentException("phase " + phase);
@@ -1203,7 +1212,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
      * The semantic control for one (CardState, phase) install button, created
      * in lockstep with its painter by whichever walk drives it first. The
      * action's enabled gate is the install handler's own phase rule (IDLE and
-     * FAILED accept; RESOLVING/DOWNLOADING/DONE reject) — a rejected activation
+     * FAILED install, DONE opens the manager from details) — a rejected activation
      * is consumed-but-inert at the call sites, exactly like today's clicks on
      * a "Resolving…" button, and narration reports the phase state. DONE's
      * painter mirrors the gate with the canonical disabled treatment; the
@@ -1216,11 +1225,12 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         SemanticActionControl control = controls[phase];
         if (control != null) return control;
         String title = p.title == null || p.title.isBlank() ? p.projectId : p.title;
-        boolean actionable = phase == CardState.IDLE || phase == CardState.FAILED;
-        String verb = phase == CardState.FAILED ? "Retry" : "Install";
+        boolean reveal = modal && phase == CardState.DONE;
+        boolean actionable = reveal || phase == CardState.IDLE || phase == CardState.FAILED;
+        String verb = reveal ? "Show in Resource Packs" : phase == CardState.FAILED ? "Retry" : "Install";
         control = new SemanticActionControl(SemanticAction.button(
                 Component.literal(verb + " " + title),
-                () -> actionable
+                () -> reveal ? Component.literal("Show the installed file without enabling it.") : actionable
                         ? Component.literal("Downloads the pack into your resourcepacks folder. Enable it in Options → Resource Packs.")
                         : Component.empty(),
                 () -> switch (phase) {
@@ -1230,7 +1240,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                     default -> Component.empty();
                 },
                 () -> st.phase == phase && actionable,
-                () -> handleInstallClick(p)),
+                () -> { if (reveal) showInstalled(st.installedFile); else handleInstallClick(p); }),
                 MinecraftSemanticFeedback.INSTANCE,
                 painter::triggerPressAnimation,
                 SemanticActionControl.PointerRouting.MANUAL);
@@ -1298,7 +1308,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                                             int mx, int my, int mw, int mh) {
         int pad = 18;
         CardState st = cardStates.computeIfAbsent(p.projectId, k -> new CardState());
-        int btnW = 110, btnH = 16;
+        int btnW = Math.min(detailModalW() - 2 * pad, Math.max(110, font.width("Show in Resource Packs") + 24)), btnH = 16;
         int btnX = mx + pad;
         int btnY = my + mh - pad - btnH;
         Button detailInstallBtn = st.modalPhaseButtons[st.phase];
@@ -1410,7 +1420,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // hover for narration and the provisional focus ring. Clicks route
         // through handleDetailClick's control routing.
         CardState st = cardStates.computeIfAbsent(p.projectId, k -> new CardState());
-        int btnW = 110, btnH = 16;
+        int btnW = Math.min(detailModalW() - 2 * pad, Math.max(110, font.width("Show in Resource Packs") + 24)), btnH = 16;
         int btnX = mx + pad;
         int btnY = my + mh - pad - btnH;
         Button detailInstallBtn = st.modalPhaseButtons[st.phase];
@@ -1662,7 +1672,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         }
 
         // Install button.
-        int btnW = 110, btnH = 16;
+        int btnW = Math.min(detailModalW() - 2 * pad, Math.max(110, font.width("Show in Resource Packs") + 24)), btnH = 16;
         int btnX = modalX + pad;
         int btnY = modalY + modalH - pad - btnH;
         if (Widget.inBounds(mouseX, mouseY, btnX, btnY, btnW, btnH)) {
@@ -1679,6 +1689,8 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     }
 
     private void openDetail(ModrinthProject p) {
+        gridScroll.set(gridScroll.current());
+        sidebarScroll.set(sidebarScroll.current());
         detailProject = p;
         detailOpenTarget = true;
         detailMotion.setOpen(true, System.nanoTime());
@@ -1863,16 +1875,24 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         return ModrinthApi.install(version);
     }
 
+    private void showInstalled(String file) {
+        if (file == null) return;
+        var manager = parent instanceof ResourcePackManagerScreen existing
+                ? existing : ResourcePackManagerScreen.open(parent);
+        manager.showInstalled(file);
+        com.aurora.client.adapter.NativeUi.setScreen(minecraft, manager);
+    }
+
     private void handleInstallClick(ModrinthProject p) {
         CardState st = cardStates.computeIfAbsent(p.projectId, k -> new CardState());
-        if (st.phase == CardState.RESOLVING || st.phase == CardState.DOWNLOADING) return;
+        if (st.phase != CardState.IDLE && st.phase != CardState.FAILED) return;
 
         st.phase = CardState.RESOLVING;
         var client = Minecraft.getInstance();
         resolvePack(p).whenCompleteAsync((version, error) -> {
             if (error != null || version.isEmpty()) {
                 st.phase = CardState.FAILED;
-                flashToast(error == null ? "No pack for this Minecraft version" : "Couldn't check versions. Try again.");
+                flashToast(error == null ? "No pack for this Minecraft version" : "Cannot reach Modrinth. Check your connection.");
                 return;
             }
             st.phase = CardState.DOWNLOADING;
@@ -1885,10 +1905,13 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                 boolean installed = status == PackDownload.Status.DOWNLOADED
                         || status == PackDownload.Status.ALREADY_INSTALLED;
                 st.phase = installed ? CardState.DONE : CardState.FAILED;
-                if (installed && parent instanceof ResourcePackManagerScreen manager) manager.packsChanged();
+                if (installed) {
+                    lastInstalled = st.installedFile = version.get().fileName;
+                    if (parent instanceof ResourcePackManagerScreen manager) manager.packsChanged();
+                }
                 flashToast(switch (status) {
-                    case DOWNLOADED -> "Installed. Enable it in Resource Packs.";
-                    case ALREADY_INSTALLED -> "Already installed. Enable it in Resource Packs.";
+                    case DOWNLOADED -> "Installed only. Enable in Resource Packs.";
+                    case ALREADY_INSTALLED -> "Already installed. Selection unchanged.";
                     case NAME_CONFLICT -> "A different file already uses this name.";
                     case INVALID -> "Invalid or incomplete resource pack.";
                 });

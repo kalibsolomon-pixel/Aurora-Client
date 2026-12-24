@@ -178,7 +178,7 @@ public final class MemoryViewer {
             var latest = entries.stream().filter(e -> e.meta().protocolVersion() == protocol)
                     .max(java.util.Comparator.comparingLong(MemoryClips.Entry::modified));
             if (latest.isPresent()) watchEntry(mc, parent, latest.get());
-            else if (scan.incomplete()) MemoryNotices.record(scan.problem() + ". Retry in Memories.");
+            else if (scan.incomplete()) MemoryNotices.record(scan.problem() + ". Retry in Memory Library.");
             else MemoryNotices.record(entries.isEmpty() ? "No saved clips yet" : "No clips for this Minecraft version");
         });
     }
@@ -239,7 +239,7 @@ public final class MemoryViewer {
         watch(mc, parent, file, new Start(offsetMs, camera, null));
     }
 
-    private static void watch(Minecraft mc, Screen parent, Path file, Start start) {
+    static void watch(Minecraft mc, Screen parent, Path file, Start start) {
         Destination back = parent instanceof ReviewSource source ? source.returnTo(file) : Destination.TITLE;
         if (mc.level != null && session == null)
             NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, file, start,

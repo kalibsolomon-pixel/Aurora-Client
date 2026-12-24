@@ -126,6 +126,8 @@ public final class SemanticFamilyManifest {
                     Sound.SEMANTIC_ACTION, Keyboard.ENTER_SPACE, true, true, true, true,
                     List.of(SRC + "ui/component/ToggleSwitch.java",
                             SRC + "screen/setting/BooleanSetting.java",
+                            SRC + "screen/setting/InfoOrderSetting.java",
+                            SRC + "screen/setting/ParticleConfigSetting.java",
                             SRC + "screen/setting/ParticleRowSetting.java"),
                     "On/off state persistent and independent of hover; whole-row adapter; "
                             + "narration carries On/Off. Particle cards (2026-11-12) pair their "

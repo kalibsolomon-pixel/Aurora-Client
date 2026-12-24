@@ -48,7 +48,9 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
     /** The boxes holding something that isn't a number in range. */
     private final java.util.Set<EditBox> wrong = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private ButtonWidget start, queue;
-    private String summary = "", detail = "";
+    private String summary = "", detail = "", visuals = "", sound = "";
+    private boolean encoding;
+    private EditBox rangeStart, rangeEnd;
 
     public MemoryExportScreen(MemoryViewerScreen parent) {
         super(Component.literal("Export Video"));
@@ -118,7 +120,7 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
         }
         audio(audio, cfg, settings);
         queued(audio);
-        int head = PAD + font.lineHeight + 4, foot = 2 * AuroraFontRenderer.captionLineHeight(font) + 12 + BUTTON_H + PAD;
+        int head = PAD + font.lineHeight + 4, foot = 4 * AuroraFontRenderer.captionLineHeight(font) + 14 + BUTTON_H + PAD;
         int full = 0;
         for (MemoryRows rows : columns) full = Math.max(full, rows.fullHeight());
         int body = Math.min(full, height - 8 - head - foot);
@@ -127,9 +129,10 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
         int bottom = y + h - PAD - BUTTON_H;
         for (int i = 0; i < columns.size(); i++) columns.get(i).place(y + head, body, scroll[i]);
 
-        boolean roomy = inner >= 330;
+        boolean roomy = inner >= font.width("Start Export") + font.width("Add to Queue") + 96 + 4 * (Button.ICON_EM + Button.ICON_GAP);
         int icon = 10 + 2 * (Button.ICON_EM + Button.ICON_GAP);
         int startW = font.width("Start Export") + (roomy ? icon : 20), queueW = font.width("Add to Queue") + (roomy ? icon : 20);
+        if (startW + queueW + 76 > inner) startW = queueW = (inner - 76) / 2;
         int right = x + w - PAD - startW;
         start = addRenderableWidget(button("Start Export", "Renders the video now. Recording pauses are skipped. Esc cancels.", right, bottom, startW, () -> {
             applyRange();
@@ -143,6 +146,11 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
             rebuildWidgets();
         }));
         if (roomy) queue.icon(IconCatalog.glyph("playlist_add"));
+        addRenderableWidget(button("Review visuals", "Inspect the playhead and change subjects, nametags or chat. Streamer Mode can leave identifying details.",
+                x + PAD + 48, bottom, 20, () -> {
+                    applyRange();
+                    NativeUi.setScreen(minecraft, MemoryViewerScreen.onTab("visuals"));
+                }).iconOnly(IconCatalog.glyph("visibility")));
         addRenderableWidget(button("Back", "Back to the editor.", x + PAD, bottom, 20, this::onClose).iconOnly(IconCatalog.glyph("arrow_back")));
         addRenderableWidget(button("Exports Folder", "Opens the folder with your saved videos and pictures.", x + PAD + 24, bottom, 20,
                 () -> MemoryClips.openFolder(this, MemoryExport.directory(), () -> MemoryNotices.record("Couldn’t open the exports folder")))
@@ -163,20 +171,70 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
     private void video(MemoryRows rows, AuroraConfig cfg, MemoryExportSettings set, MemoryFfmpegPlan.ProbeResult probe) {
         var format = set.format();
         rows.heading("Video");
-        if (session.reel.range() != null) {
-            rows.link("Range", "The scenes chosen on the Clip page, in time order. Remove them there to type a range.",
-                    () -> session.reel.count() + (session.reel.count() == 1 ? " scene" : " scenes"), () -> {}, () -> false);
-        } else {
-            rows.fields("Range", "–", time("Start", in, true), time("End", out, false));
-        }
         rows.choice("Format", "The kind of file. MP4 plays nearly anywhere; MOV and MKV suit editing.", () -> format.label, () -> {
             var items = new ArrayList<MemoryMenu.Item>();
             for (var f : MemoryExportPlan.Format.values()) items.add(new MemoryMenu.Item(f.label, f == format,
                     probe == null || !f.needsFfmpeg() || !probe.codecsFor(f).isEmpty(), save(() -> cfg.memoryExportFormat = f)));
             return items;
         });
+        rows.choice("Resolution", "The video's size and shape. Window uses the game window's.", () -> set.resolution().label, () -> {
+            var items = new ArrayList<MemoryMenu.Item>();
+            for (var r : MemoryExportPlan.Resolution.values()) items.add(item(r.label, r == set.resolution(), save(() -> cfg.memoryExportResolution = r)));
+            return items;
+        });
+        if (set.resolution() == MemoryExportPlan.Resolution.CUSTOM) rows.fields("Size", "×",
+                number("Width", Integer.toString(set.width()), 1, MemoryExportSettings.MIN_SIZE, MemoryExportSettings.MAX_SIZE, v -> cfg.memoryExportWidth = v),
+                number("Height", Integer.toString(set.height()), 1, MemoryExportSettings.MIN_SIZE, MemoryExportSettings.MAX_SIZE, v -> cfg.memoryExportHeight = v));
+        boolean custom = cfg.memoryExportCustomFps > 0;
+        rows.choice("Frame Rate", format == MemoryExportPlan.Format.GIF ? "A GIF is saved at " + MemoryExportPlan.GIF_MAX_FPS + " fps at most."
+                : "Frames in each second of video.", () -> custom ? "Custom" : set.fps() + " fps", () -> {
+            var items = new ArrayList<MemoryMenu.Item>();
+            for (var r : MemoryExportPlan.FrameRate.values()) items.add(item(r.label, !custom && r.fps == set.fps(), save(() -> MemorySettings.frameRate(cfg, r.fps))));
+            items.add(item("Custom", custom, save(() -> cfg.memoryExportCustomFps = set.fps())));
+            return items;
+        });
+        if (custom) rows.fields("Fps", "", number("Frames per second", Integer.toString(set.fps()), 1, MemoryExportSettings.MIN_FPS,
+                MemoryExportSettings.MAX_FPS, v -> cfg.memoryExportCustomFps = v));
         var chosen = probe == null ? null : probe.choose(format, set.codec(), set.encoder());
         var codec = codec(set, chosen);
+        boolean rate = set.kbps() > 0 && codec != MemoryVideoCodec.PRORES;
+        if (format.hasQuality()) {
+            rows.choice("Quality", "Best to Small let the footage decide the size. Bitrate holds one rate, for upload limits.",
+                    () -> rate ? "Bitrate" : set.quality().label, () -> {
+                        var items = new ArrayList<MemoryMenu.Item>();
+                        for (var q : MemoryExportPlan.Quality.values()) items.add(item(q.label, !rate && q == set.quality(), save(() -> {
+                            cfg.memoryExportQuality = q;
+                            cfg.memoryExportBitrate = 0;
+                        })));
+                        if (codec != MemoryVideoCodec.PRORES) for (int kbps : BITRATES)
+                            items.add(item(kbps / 1000 + " Mbps", set.kbps() == kbps, save(() -> cfg.memoryExportBitrate = kbps)));
+                        return items;
+                    });
+        }
+        rangeStart = rangeEnd = null;
+        if (session.reel.range() != null) {
+            rows.link("Range", "The scenes chosen on the Edit page, in time order. Remove them there to type a range.",
+                    () -> session.reel.count() + (session.reel.count() == 1 ? " scene" : " scenes"), () -> {}, () -> false);
+        } else {
+            rows.fields("Range", "–", rangeStart = time("Start", in, true), rangeEnd = time("End", out, false));
+        }
+        if (set.resolution().isWindow()) {
+            rows.toggle("Interface", "Include recorded interface layers selected in Visuals. Turns off Smooth Edges.",
+                    set::hud, save(() -> cfg.memoryExportHud = !cfg.memoryExportHud));
+        } else {
+            rows.link("Interface off", "Recorded interface needs Window resolution. Switch to Window to configure it.",
+                    () -> "Use Window", save(() -> cfg.memoryExportResolution = MemoryExportPlan.Resolution.WINDOW), () -> true);
+        }
+        if (!format.needsFfmpeg()) return;
+        if (MemoryFfmpeg.find() == null) {
+            rows.buttons(button("Get FFmpeg", "Review source, size and destination before downloading.", 0, 0, 40,
+                            () -> MemoryFfmpeg.openConsent(minecraft, this, null)),
+                    button("PNG Frames", "Export pictures without FFmpeg.", 0, 0, 40,
+                            save(() -> cfg.memoryExportFormat = MemoryExportPlan.Format.PNG)));
+        }
+        rows.link("Encoding", "Codec, hardware encoder, bitrate, motion blur and smoothing.",
+                () -> encoding ? "Collapse" : "Expand", () -> { encoding = !encoding; rebuildWidgets(); }, () -> true);
+        if (!encoding) return;
         if (format.hasQuality()) {
             rows.choice("Codec", "How the picture is compressed. H.264 plays nearly anywhere; H.265 and AV1 make smaller files.", () -> codec.label, () -> {
                 var items = new ArrayList<MemoryMenu.Item>();
@@ -196,52 +254,18 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
                             items.add(item(e.label, e == chosen && !automatic, save(() -> cfg.memoryExportEncoder = e.ffmpegName)));
                         return items;
                     });
-            boolean rate = set.kbps() > 0 && codec != MemoryVideoCodec.PRORES;
-            rows.choice("Quality", "Best to Small let the footage decide the size. Bitrate holds one rate, for upload limits.",
-                    () -> rate ? "Bitrate" : set.quality().label, () -> {
-                        var items = new ArrayList<MemoryMenu.Item>();
-                        for (var q : MemoryExportPlan.Quality.values()) items.add(item(q.label, !rate && q == set.quality(), save(() -> {
-                            cfg.memoryExportQuality = q;
-                            cfg.memoryExportBitrate = 0;
-                        })));
-                        if (codec != MemoryVideoCodec.PRORES) for (int kbps : BITRATES)
-                            items.add(item(kbps / 1000 + " Mbps", set.kbps() == kbps, save(() -> cfg.memoryExportBitrate = kbps)));
-                        return items;
-                    });
             if (rate) rows.fields("Mbps", "", number("Bitrate in Mbps", decimal(set.kbps()), 1000, MemoryExportSettings.MIN_KBPS,
                     MemoryExportSettings.MAX_KBPS, v -> cfg.memoryExportBitrate = v));
         }
-        rows.choice("Resolution", "The video's size and shape. Window uses the game window's.", () -> set.resolution().label, () -> {
-            var items = new ArrayList<MemoryMenu.Item>();
-            for (var r : MemoryExportPlan.Resolution.values()) items.add(item(r.label, r == set.resolution(), save(() -> cfg.memoryExportResolution = r)));
-            return items;
-        });
-        if (set.resolution() == MemoryExportPlan.Resolution.CUSTOM) rows.fields("Size", "×",
-                number("Width", Integer.toString(set.width()), 1, MemoryExportSettings.MIN_SIZE, MemoryExportSettings.MAX_SIZE, v -> cfg.memoryExportWidth = v),
-                number("Height", Integer.toString(set.height()), 1, MemoryExportSettings.MIN_SIZE, MemoryExportSettings.MAX_SIZE, v -> cfg.memoryExportHeight = v));
-        boolean custom = cfg.memoryExportCustomFps > 0;
-        rows.choice("Frame Rate", format == MemoryExportPlan.Format.GIF ? "A GIF is saved at " + MemoryExportPlan.GIF_MAX_FPS + " fps at most."
-                : "Frames in each second of video.", () -> custom ? "Custom" : set.fps() + " fps", () -> {
-            var items = new ArrayList<MemoryMenu.Item>();
-            for (var r : MemoryExportPlan.FrameRate.values()) items.add(item(r.label, !custom && r.fps == set.fps(), save(() -> MemorySettings.frameRate(cfg, r.fps))));
-            items.add(item("Custom", custom, save(() -> cfg.memoryExportCustomFps = set.fps())));
-            return items;
-        });
-        if (custom) rows.fields("Fps", "", number("Frames per second", Integer.toString(set.fps()), 1, MemoryExportSettings.MIN_FPS,
-                MemoryExportSettings.MAX_FPS, v -> cfg.memoryExportCustomFps = v));
-        if (format.needsFfmpeg()) {
-            rows.choice("Motion Blur", "Blends several rendered frames into each one, like a camera shutter. 8 frames take 8 times as long.",
-                    () -> blurLabel(set.blur()), () -> {
-                        var items = new ArrayList<MemoryMenu.Item>();
-                        for (int b : MemoryExportSettings.BLURS) items.add(new MemoryMenu.Item(blurLabel(b), b == set.blur(),
-                                b == 1 || set.fps() * b <= MemoryExportSettings.MAX_CAPTURE_FPS, save(() -> cfg.memoryExportBlur = b)));
-                        return items;
-                    });
-            rows.toggle("Smooth Edges", "Renders at twice the size and averages down. Slower. Not with Interface.",
-                    () -> cfg.memoryExportSmooth && !set.hud(), save(() -> cfg.memoryExportSmooth = !cfg.memoryExportSmooth), () -> !set.hud());
-        }
-        rows.toggle("Interface", "The clip's chat, scoreboard, boss bars and titles. Only at the Window resolution.",
-                set::hud, save(() -> cfg.memoryExportHud = !cfg.memoryExportHud), () -> set.resolution().isWindow());
+        rows.choice("Motion Blur", "Blends several rendered frames into each one, like a camera shutter. 8 frames take 8 times as long.",
+                () -> blurLabel(set.blur()), () -> {
+                    var items = new ArrayList<MemoryMenu.Item>();
+                    for (int b : MemoryExportSettings.BLURS) items.add(new MemoryMenu.Item(blurLabel(b), b == set.blur(),
+                            b == 1 || set.fps() * b <= MemoryExportSettings.MAX_CAPTURE_FPS, save(() -> cfg.memoryExportBlur = b)));
+                    return items;
+                });
+        rows.toggle("Smooth Edges", "Render at twice the size and average down. Turn off Interface first.",
+                set::smooth, save(() -> cfg.memoryExportSmooth = !cfg.memoryExportSmooth), () -> !set.hud());
     }
 
     private static MemoryVideoCodec codec(MemoryExportSettings set, MemoryFfmpegPlan.VideoEncoder chosen) {
@@ -260,18 +284,27 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
     private void audio(MemoryRows rows, AuroraConfig cfg, MemoryExportSettings set) {
         rows.heading("Audio");
         if (!set.format().carriesAudio()) {
-            rows.link("Sound", "GIF has no sound. Your audio settings stay as they are.", () -> "Silent", () -> {}, () -> false);
+            rows.link("Silent GIF", "Use MP4 to include sound.", () -> "Use MP4",
+                    save(() -> cfg.memoryExportFormat = MemoryExportPlan.Format.MP4), () -> true);
             return;
         }
         rows.toggle("Game Sounds", "Minecraft's sounds and music.", () -> cfg.memoryExportAudio, save(() -> cfg.memoryExportAudio = !cfg.memoryExportAudio));
         if (set.gameAudio()) rows.slider("Volume", "How loud the game is in the video, against the voices.",
                 MemoryRows.slider(() -> cfg.memoryExportGameVolume, v -> cfg.memoryExportGameVolume = (int) v, 0, 200, 5),
-                () -> cfg.memoryExportGameVolume + "%", AuroraConfig::save);
+                () -> cfg.memoryExportGameVolume + "%", () -> { AuroraConfig.save(); summarize(); });
         boolean mic = session.voice.has(MemoryVoice.Source.MICROPHONE), chat = session.voice.has(MemoryVoice.Source.VOICE_CHAT);
-        rows.toggle("Microphone", mic ? "Your voice, at the volume set on the Clip page." : "This clip has no microphone recording. Turn it on in Memory's settings before recording.",
+        rows.toggle("Microphone", mic ? "Your recorded microphone. Voices are silent outside 0.5× to 2× speed." : "This clip has no microphone recording. Turn it on in Memory's settings before recording.",
                 () -> mic && cfg.memoryExportMicrophone, save(() -> cfg.memoryExportMicrophone = !cfg.memoryExportMicrophone), () -> mic);
-        rows.toggle("Voice Chat", chat ? "Other players' voices, at the volume set on the Clip page." : "This clip has no voice chat. Turn it on in Memory's settings before recording. It needs the Simple Voice Chat mod.",
+        rows.toggle("Voice Chat", chat ? "Voices from Simple Voice Chat may include yours. Check permission before sharing." : "This clip has no voice chat. Turn it on in Memory's settings before recording. It needs the Simple Voice Chat mod.",
                 () -> chat && cfg.memoryExportVoiceChat, save(() -> cfg.memoryExportVoiceChat = !cfg.memoryExportVoiceChat), () -> chat);
+        if (mic && set.microphone()) rows.slider("Mic volume", "Also changes the volume in Edit.",
+                MemoryRows.slider(() -> session.edits.microphoneVolume, v -> session.edits.microphoneVolume = (int) v,
+                        0, MemoryEdits.MAX_VOLUME, 5), () -> session.edits.microphoneVolume + "%",
+                () -> { MemoryViewer.editsChanged(session, "Mic volume changed"); summarize(); });
+        if (chat && set.voiceChat()) rows.slider("Chat volume", "Also changes the volume in Edit.",
+                MemoryRows.slider(() -> session.edits.voiceVolume, v -> session.edits.voiceVolume = (int) v,
+                        0, MemoryEdits.MAX_VOLUME, 5), () -> session.edits.voiceVolume + "%",
+                () -> { MemoryViewer.editsChanged(session, "Chat volume changed"); summarize(); });
         var format = set.format();
         var codec = format.audioCodec(set.audioCodec());
         if (format.audioCodecs.size() > 1) rows.choice("Codec", "How the sound is compressed. FLAC and PCM keep all of it.", () -> codec.label, () -> {
@@ -284,7 +317,7 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
             for (int kbps : MemoryExportSettings.AUDIO_KBPS) items.add(item(kbps + " kbps", kbps == set.audioKbps(), save(() -> cfg.memoryExportAudioBitrate = kbps)));
             return items;
         });
-        rows.toggle("Separate Tracks", format == MemoryExportPlan.Format.PNG ? "Also saves the game, your voice and voice chat as a WAV file each."
+        rows.toggle(format == MemoryExportPlan.Format.PNG ? "Separate WAVs" : "Separate Tracks", format == MemoryExportPlan.Format.PNG ? "Also saves the game, your voice and voice chat as a WAV file each."
                         : "Adds the game, your voice and voice chat as a track each after the mix, for a video editor.",
                 () -> cfg.memoryExportSeparateTracks, save(() -> cfg.memoryExportSeparateTracks = !cfg.memoryExportSeparateTracks));
     }
@@ -297,9 +330,16 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
             int index = i;
             var item = items.get(i);
             var set = item.settings();
-            rows.choice((i + 1) + ". " + set.format().label + " " + set.resolution().shortLabel, set.format().label + MemoryText.SEPARATOR
-                    + set.resolution().label + MemoryText.SEPARATOR + set.fps() + " fps, with the clip as it was when it was added.", item::range,
-                    () -> List.of(item("Remove", false, () -> { session.queue.remove(index); rebuildWidgets(); })));
+            var window = minecraft.getWindow();
+            var size = set.output(window.getWidth(), window.getHeight(), com.aurora.client.adapter.MemoryExportPreview.maxTextureSize());
+            String job = MemoryOutputSummary.video(set, size);
+            String tracks = item.sound();
+            rows.link((i + 1) + ". " + set.format().label, job + " · " + tracks + " · " + item.visuals(),
+                    item::range, () -> menu.open(font, List.of(
+                            new MemoryMenu.Item(job, false, false, () -> {}),
+                            new MemoryMenu.Item(tracks, false, false, () -> {}),
+                            new MemoryMenu.Item("Remove job " + (index + 1), () -> { session.queue.remove(index); rebuildWidgets(); })),
+                            rows.x, y + PAD, rows.w, BUTTON_H, width, height), () -> true);
         }
         var go = button("Start Queue", "Renders every queued export, one after another, then puts the clip back as it is now.", 0, 0, 40, () -> {
             applyRange();
@@ -377,8 +417,15 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
         var set = MemorySettings.export(AuroraConfig.get());
         var range = range();
         boolean ready = wrong.isEmpty() && range != null && !session.loading;
+        if (rangeStart != null) {
+            for (EditBox box : List.of(rangeStart, rangeEnd)) box.setTextColor(MaterialSurface.color(
+                    range == null || wrong.contains(box) ? ThemeToken.STATUS_ERROR : ThemeToken.ON_SURFACE));
+        }
+        visuals = MemoryOutputSummary.visuals(set, session.edits);
+        sound = MemoryOutputSummary.sound(set, session.edits, session.voice.has(MemoryVoice.Source.MICROPHONE),
+                session.voice.has(MemoryVoice.Source.VOICE_CHAT));
         if (!wrong.isEmpty()) {
-            summary = "Check the value in red";
+            summary = "Check " + wrong.iterator().next().getMessage().getString();
             detail = "Some of these are too large, too small or not a number.";
         } else if (range == null) {
             summary = "No footage in this range";
@@ -387,9 +434,12 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
             var plan = new MemoryExportPlan(range.inMs(), range.outMs(), set.fps(), session.playback.selectedSpeed(),
                     session.outputGaps(), session.edits.active(MemoryTrack.SPEED), set.blur());
             var window = minecraft.getWindow();
-            var size = set.output(window.getWidth(), window.getHeight(), 0);
-            summary = plan.outputLabel(set.format(), size.width(), size.height()) + MemoryText.SEPARATOR
-                    + MemoryTimelineView.formatPrecise(plan.videoMs()) + " long";
+            var size = set.output(window.getWidth(), window.getHeight(), com.aurora.client.adapter.MemoryExportPreview.maxTextureSize());
+            String source = session.file.getFileName().toString();
+            source = MemoryLibrary.displayName(source.substring(0, source.length() - MemoryClipFile.EXTENSION.length()),
+                    com.aurora.client.util.StreamerMode.hideOtherNames());
+            summary = MemoryOutputSummary.video(set, size) + MemoryText.SEPARATOR
+                    + MemoryTimelineView.formatPrecise(plan.videoMs()) + MemoryText.SEPARATOR + source;
             long bytes = set.estimateBytes(plan.videoMs());
             String frames = plan.frameCount() + " frames to render";
             if (set.format().needsFfmpeg() && MemoryFfmpeg.find() == null) detail = "Needs FFmpeg. Starting offers to download it.";
@@ -397,10 +447,19 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
             else if (probing) detail = "Checking which encoders this computer can run…";
             else detail = bytes < 0 ? frames : "About " + MemoryFfmpegPlan.formatMegabytes(bytes) + MemoryText.SEPARATOR + frames;
         }
-        if (start != null) start.active = queue.active = ready;
+        if (set.format() == MemoryExportPlan.Format.GIF) sound = "Silent GIF · Maximum " + MemoryExportPlan.GIF_MAX_WIDTH
+                + " px wide · " + MemoryExportPlan.GIF_MAX_FPS + " fps";
+        if (!set.resolution().isWindow()) visuals += " · Requires Window for interface";
+        if (start != null) {
+            start.active = queue.active = ready;
+            start.tooltip(Component.literal(summary + "\n" + detail + "\n" + visuals + "\n" + sound));
+            queue.tooltip(Component.literal("Queue this snapshot · " + summary + "\n" + visuals + "\n" + sound));
+        }
         if (queue != null && session.queue.items().size() >= MemoryExportQueue.MAX) queue.active = false;
         int room = w - 2 * PAD;
-        summary = MemoryText.fitParts(font, summary, room);
+        summary = AuroraFontRenderer.ellipsizeCaption(font, summary, room);
+        sound = AuroraFontRenderer.ellipsizeCaption(font, sound, room);
+        visuals = AuroraFontRenderer.ellipsizeCaption(font, visuals, room);
         detail = AuroraFontRenderer.ellipsizeCaption(font, detail, room);
     }
 
@@ -432,10 +491,14 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
         MaterialSurface.parent(g, x, y, w, h, radius, MaterialSurface.frameInset(radius));
         g.text(font, title, x + PAD, y + PAD, MaterialSurface.color(ThemeToken.ON_SURFACE), false);
         for (MemoryRows rows : columns) rows.render(g);
-        int captionH = AuroraFontRenderer.captionLineHeight(font), line = y + h - PAD - BUTTON_H - 2 * captionH - 6;
+        int captionH = AuroraFontRenderer.captionLineHeight(font) + 1, line = y + h - PAD - BUTTON_H - 4 * captionH - 4;
         g.text(font, AuroraFontRenderer.caption(summary), x + PAD, line,
                 MaterialSurface.color(!wrong.isEmpty() || range() == null ? ThemeToken.STATUS_ERROR : ThemeToken.ON_SURFACE), false);
-        g.text(font, AuroraFontRenderer.caption(detail), x + PAD, line + captionH + 1,
+        g.text(font, AuroraFontRenderer.caption(detail), x + PAD, line + captionH,
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        g.text(font, AuroraFontRenderer.caption(visuals), x + PAD, line + 2 * captionH,
+                MaterialSurface.color(ThemeToken.ON_SURFACE), false);
+        g.text(font, AuroraFontRenderer.caption(sound), x + PAD, line + 3 * captionH,
                 MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         int mx = menu.isOpen() ? -1 : mouseX, my = menu.isOpen() ? -1 : mouseY;
         super.extractRenderState(g, mx, my, delta);

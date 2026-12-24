@@ -59,11 +59,10 @@ final class OverviewPage implements PhenomenaScreen.Page {
   public void build(Content c) {
     status(c);
     if (PhenomenaClient.history.isEmpty()) {
-      c.guide("sports_martial_arts", "Your first fight",
-          "Automatic capture saves fights with a win or loss. Start a manual recording to keep any session. "
-              + "Recordings stay on this computer.");
+      c.guide("sports_martial_arts", "Your first fight", captureStep());
       c.guide("movie", "Watch a replay",
           "Turn on Memory before joining a world. Save a clip when prompted, then open it from History.");
+      captureActions(c);
       return;
     }
     var a = aggregate(s);
@@ -71,6 +70,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
     c.space(2);
     ReplayRow.add(c, PhenomenaClient.history.getFirst(), true);
     c.space(2);
+    readings(c, a);
     headline(c, a);
     results(c, a);
     trends(c, a);
@@ -201,13 +201,13 @@ final class OverviewPage implements PhenomenaScreen.Page {
       }
     }
     if (wins + losses + draws == 0) {
-      c.heading("Attacks", "across " + recordings(a.fights));
+      c.heading("How did attacks end?", a.attempts + " attacks");
       c.stackBar(new StackBar(
-          new String[] {"Hits", "Misses", "Uncertain", "Blocked"},
+          new String[] {"Hits", "Misses", "Unconfirmed", "Shield blocks"},
           new int[] {a.hits, a.emptyMisses, a.uncertain, a.shieldBlocks},
           new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.MUTED(), Theme.SERIES_3}));
     } else {
-      c.heading("Results", "across " + recordings(a.fights));
+      c.heading("How did fights end?", recordings(a.fights));
       c.stackBar(new StackBar(
           new String[] {"Wins", "Losses", "Draws", "Other"},
           new int[] {wins, losses, draws, a.fights - wins - losses - draws},
@@ -216,7 +216,8 @@ final class OverviewPage implements PhenomenaScreen.Page {
   }
 
   private void trends(Content c, Aggregate a) {
-    c.heading("Trends", "Click a point to open its recording");
+    c.heading("How did accuracy and reach change?", "% and blocks");
+    c.text("Choose a point to review the recording.");
     c.pair(c.chartHeight(Chart.TREND_HEADER) + Chart.TREND_HEADER, 150,
         trend(s, a, TrendMetric.ACCURACY, Theme.accent()),
         trend(s, a, TrendMetric.REACH, Theme.SERIES_3));

@@ -11,32 +11,48 @@ import java.util.ArrayList;
 final class ProfileTools {
     private ProfileTools() {}
     private static final ProfileManager profiles = ProfileManager.getInstance();
-    private static int goal;
-    private static final String[] goals = {
-            "PvP / crosshair and armor", "SMP / map and alerts",
-            "Recording / manual capture", "Performance / minimal HUD and FPS"
-    };
-    static String guidance = "Choose a goal, then create a copy";
-    static String goal() { return goals[goal]; }
-    static void nextGoal() {
-        goal = (goal + 1) % goals.length;
-        guidance = switch (goal) {
-            case 1 -> "Check map rules on your server";
-            case 2 -> "Memory on. Auto-Record off.";
-            case 3 -> "Measure your route in Diagnostics";
-            default -> "Check combat rules on your server";
-        };
+    enum Goal {
+        PVP("PvP", "Crosshair, hitboxes, saturation, armor and effects"),
+        SMP("SMP", "Minimap, World Map, waypoints, saturation and armor alerts"),
+        RECORDING("Recording", "Memory with manual recording. Auto-recording stays off."),
+        PERFORMANCE("Performance", "Minimal HUD with FPS. Machine settings stay unchanged.");
+
+        final String title, outcome;
+        Goal(String title, String outcome) { this.title = title; this.outcome = outcome; }
+    }
+
+    static Goal goal = Goal.PVP;
+    static String created;
+    static String guidance = "Choose a goal or keep your current settings.";
+
+    static void choose(Goal value) {
+        goal = value;
+        created = null;
+        guidance = "Create a copy to try this setup.";
     }
 
     static void setup() {
         try {
-            String name = switch (goal) {
-                case 0 -> profiles.createStarter(StarterProfile.PVP);
-                case 1 -> profiles.createStarter(StarterProfile.SMP);
-                default -> profiles.createGuided(goal == 2);
+            created = switch (goal) {
+                case PVP -> profiles.createStarter(StarterProfile.PVP);
+                case SMP -> profiles.createStarter(StarterProfile.SMP);
+                default -> profiles.createGuided(goal == Goal.RECORDING);
             };
-            guidance = "Select " + name + " in Profiles";
-        } catch (RuntimeException e) { guidance = "Could not create profile"; }
+            guidance = "Created " + created + " · inactive";
+        } catch (RuntimeException e) {
+            created = null;
+            guidance = "Could not create profile";
+        }
+    }
+
+    static void switchNow() {
+        String name = created;
+        if (name == null) return;
+        created = null;
+        guidance = "Switching to " + name;
+        profiles.switchAsync(name, Minecraft.getInstance()::execute).whenCompleteAsync((ok, failure) ->
+                guidance = Boolean.TRUE.equals(ok) ? "Using " + name : "Could not switch to " + name,
+                Minecraft.getInstance()::execute);
     }
 
     static String rule = "Join a server to assign a profile";

@@ -30,8 +30,8 @@ Features, Settings and Profiles share the same split window. Its composition and
 shape rules supersede the older main-menu conventions below. Windowed tools
 like the color picker and screenshot manager share the rounded frame and
 control treatment while keeping their dedicated layouts. Existing profiles
-keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
-(`#122524` at 82% opacity).
+keep their colors. Fresh installs use pale green (`#B5E3BE`) on a grey-blue window
+(`#283540` at 82% opacity).
 
 - Animate the window once when the menu opens. Switching between Features,
   Settings and Profiles keeps the frame at its current size and opacity.
@@ -75,9 +75,11 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 - Keep search in the same place on Features and Settings. Show the destination
   under each control result. Match page and section names as well as labels.
   Selecting a result opens its section and reveals the actual row, including
-  when two sections use the same label. Enter opens the first match. Escape
-  or the clear button restores the list. Return to the last Settings page
-  and remember each detail pane's scroll offset for this menu session.
+  when two sections use the same label. Enter opens the highlighted match.
+  Keep the feature filter independent of the query and global results.
+  Escape dismisses suggestions first, then clears the query. Returning from
+  a result restores the original tab, query, selection and scroll position.
+  Remember each detail pane's scroll offset for this menu session.
   Arrow keys and Page Up and Page Down move along
   the sidebar, scrolling it independently.
 - Give each Settings page a short description in the sidebar. In a collapsed

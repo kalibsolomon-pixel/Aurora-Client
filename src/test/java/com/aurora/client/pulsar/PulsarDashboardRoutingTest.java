@@ -24,7 +24,7 @@ class PulsarDashboardRoutingTest {
     @Test
     void searchHitsOpenTheMatchingSettingsSection() throws Exception {
         String main = Files.readString(SCREEN.resolve("SplitMenu.java"));
-        assertTrue(main.contains("dashboard.showSetting(via.get(id))"));
+        assertTrue(main.contains("dashboard.showSetting(match)"));
     }
 
     @Test

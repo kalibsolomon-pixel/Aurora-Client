@@ -105,10 +105,14 @@ public final class MemoryClips {
 
     /** Reads only metadata and marker sidecars for new or changed files, on the Memory worker. */
     static Scan scan(Path folder) {
+        return scan(folder, false);
+    }
+
+    private static Scan scan(Path folder, boolean trash) {
         List<Entry> entries = new java.util.ArrayList<>();
         java.util.Set<Path> seen = new java.util.HashSet<>();
         int skipped = 0;
-        try (var files = java.nio.file.Files.list(folder)) {
+        try (var files = trash ? MemoryStorage.deleted(folder).stream() : java.nio.file.Files.list(folder)) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String fileName = file.getFileName().toString();
                 if (!fileName.endsWith(MemoryClipFile.EXTENSION)) continue;
@@ -120,7 +124,7 @@ public final class MemoryClips {
                     long editsModified = java.nio.file.Files.isRegularFile(editsPath)
                             ? java.nio.file.Files.getLastModifiedTime(editsPath).toMillis() : 0L;
                     if (!attrs.isRegularFile()) throw new IOException("Expected a Memory file");
-                    Entry cached = CACHE.get(file);
+                    Entry cached = trash ? null : CACHE.get(file);
                     if (cached != null && cached.modified() == modified && cached.bytes() == attrs.size()
                             && cached.editsModified() == editsModified) {
                         entries.add(cached);
@@ -132,7 +136,7 @@ public final class MemoryClips {
                     List<MemoryLibrary.NamedMarker> names = edits == null ? List.of() : edits.namedMarkers(meta.markers());
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
                             meta, attrs.size(), modified, editsModified, meta.markers().size() + added, names);
-                    CACHE.put(file, entry);
+                    if (!trash) CACHE.put(file, entry);
                     entries.add(entry);
                 } catch (IOException | RuntimeException e) {
                     CACHE.remove(file);
@@ -146,13 +150,19 @@ public final class MemoryClips {
             AuroraClient.LOGGER.warn("Memory could not list the library", e);
             return new Scan(entries, skipped, true);
         }
-        CACHE.keySet().retainAll(seen);
+        if (!trash) CACHE.keySet().retainAll(seen);
         entries.sort(java.util.Comparator.comparing((Entry e) -> e.meta().recordedAt()).reversed());
         return new Scan(entries, skipped, false);
     }
 
     public static void scanLater(Minecraft mc, java.util.function.Consumer<Scan> done) {
         scanLater(mc, java.util.function.Function.identity(), done);
+    }
+
+    static void scanLibrary(Minecraft mc, boolean trash, java.util.function.Consumer<Scan> done) {
+        if (!trash) { scanLater(mc, done); return; }
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> scan(directory(), true), MemoryRecorder.IO_WORKER)
+                .exceptionally(error -> new Scan(List.of(), 0, true)).thenAcceptAsync(done, mc);
     }
 
     /** Build an immutable lookup on the I/O worker as the scan runs, keeping live compression unblocked. */
@@ -197,18 +207,29 @@ public final class MemoryClips {
     }
 
     public static boolean delete(Path file) {
+        return moveToTrash(file) != null;
+    }
+
+    static Path moveToTrash(Path file) {
         try {
-            MemoryStorage.trash(file);
+            var moved = MemoryStorage.trash(file);
             PROGRESS.forget(file);
             CACHE.remove(file);
             changed();
             MemoryThumbnails.invalidate(file);
-            return true;
+            return moved;
         } catch (IOException e) {
             AuroraClient.LOGGER.warn("Memory could not delete {}", file, e);
             MemoryNotices.record("Couldn't delete the clip");
-            return false;
+            return null;
         }
+    }
+
+    static Path restore(Path file, String name) throws IOException {
+        var restored = MemoryStorage.restore(directory(), file, name);
+        MemoryThumbnails.notifyWritten(restored);
+        changed();
+        return restored;
     }
 
     /** What a clip saved now from this session says about itself. */

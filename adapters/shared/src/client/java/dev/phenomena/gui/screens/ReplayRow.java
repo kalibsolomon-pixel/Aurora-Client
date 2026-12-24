@@ -50,7 +50,7 @@ final class ReplayRow {
     var actions = new java.util.ArrayList<KButton>();
     if (link.offered()) actions.add(new KButton("Save clip", () -> link.save(fight))
         .tooltip("Save the clip offered in chat. Both buttons save the same footage."));
-    if (!latest && link.choices().size() > 1) {
+    if (!latest && !link.offered() && !link.saving() && link.choices().size() > 1) {
       var choices = link.choices();
       int selected = link.choice();
       String label = "Clip " + (selected + 1) + " of " + choices.size();
@@ -64,13 +64,13 @@ final class ReplayRow {
       actions.add(screen.dropdown("replay-choice", () -> label, options, () -> selected,
           i -> link.choose(choices.get(i))).tooltip("Switch recording. The first clip has the most coverage."));
     }
-    if (match != null) actions.add(new KButton("Watch in Memory", () -> link.watch(screen))
+    if (match != null && !link.offered() && !link.saving()) actions.add(new KButton("Watch in Memory", () -> link.watch(screen))
         .tooltip("Follow your player from " + duration(match.offsetMs()) + ". You’ll be asked before leaving a world."));
     if (other != null && !link.offered() && !link.saving())
       actions.add(new KButton("Find clip", screen::locateClip)
-          .tooltip("Find this clip in Memories. Playback needs Minecraft " + other.meta().minecraftVersion() + "."));
+          .tooltip("Find this clip in Memory Library. Playback needs Minecraft " + other.meta().minecraftVersion() + "."));
     if (clip == null && link.incomplete() && !link.offered() && !link.saving())
-      actions.add(new KButton("Retry", link::retry).enabled(!link.looking()).tooltip("Check Memories again for a replay."));
+      actions.add(new KButton("Retry", link::retry).enabled(!link.looking()).tooltip("Check Memory Library again for a replay."));
     if (latest) actions.add(new KButton("Details", () -> {
       screen.state.openFight(fight.id());
       screen.rebuild();

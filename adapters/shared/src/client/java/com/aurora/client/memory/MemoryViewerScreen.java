@@ -48,17 +48,17 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     /** Below this height the key rows start folded, so the clip keeps most of the screen. */
     private static final int ROOMY = 280;
     private static final int MINI = 12;
-    private static final String LEAVE = "Leave Clip", OPTIONS = "Options";
+    private static final String LEAVE = "Leave Clip", OPTIONS = "Minecraft Options";
     /** The widest speed shown, so the speed buttons stay put while the speed changes. */
     private static final String SPEED_SAMPLE = "Keyed 15.99×";
 
     /** The panel's pages; the open one, and what is folded, are kept while the game runs. */
-    private enum Page { CAMERA("Camera"), VISUALS("Visuals"), CLIP("Clip"), PROJECT("Projects");
+    private enum Page { CAMERA("Camera"), VISUALS("Visuals"), CLIP("Edit"), PROJECT("Projects");
         final String label;
         Page(String label) { this.label = label; }
     }
 
-    private static Page page = Page.CAMERA;
+    private static Page page = Page.CLIP;
     private static boolean panelOpen = true;
     private static Boolean rowsFolded;
     private static final int[] SCROLL = new int[Page.values().length];
@@ -71,6 +71,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     private int leaveY, leaveX, leaveW, optionsW, labelLeft, labelRight, noticeTop;
     private int timeRoom;
     private boolean folded, voices;
+    private MemoryEditStore.Status failure;
     private ButtonWidget speedButton, playButton, timeButton;
     private MemoryRows.Icon editSave, zoomIcon;
     private MemoryEditStore.Status shownSaveStatus;
@@ -204,6 +205,17 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
             options.iconOnly(IconCatalog.glyph("settings"));
             leave.iconOnly(IconCatalog.glyph("logout"));
         }
+        failure = failure(s);
+        if (failure != null) {
+            boolean conflict = failure == MemoryEditStore.Status.CONFLICT;
+            int room = end - x;
+            String issue = conflict ? "Edits changed on disk" : "Couldn’t save edits";
+            String action = conflict ? "Back up and save" : "Retry";
+            String label = issue + " · " + action;
+            if (font.width(label) + 20 > room) label = action;
+            addRenderableWidget(button(label, issue + ". " + action + " (Ctrl+S). Your footage stays intact.",
+                    x, leaveY - BUTTON_H - GAP, room, () -> retry(s)));
+        }
         labelLeft = x + optionsW + 4;
         labelRight = end - leaveW - 4;
         rows = null;
@@ -214,7 +226,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
 
     /** The time, the transport in the middle, then the speed, what is folded, and Export. A narrow dock drops the least used first. */
     private void header(MemoryViewer.Session s, int left, int top, int inner) {
-        boolean steps = inner >= 400, skips = inner >= 330, named = inner >= 360;
+        boolean steps = inner >= 400, skips = inner >= 270, named = inner >= 360;
         int right = left + inner;
         int exportW = named ? iconLabelWidth("Export") : ICON_W;
         right -= exportW;
@@ -231,7 +243,11 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                 : "Puts every key on one row, to see more of the clip.", folded ? "unfold_more" : "unfold_less", right, top,
                 () -> { rowsFolded = !folded; refresh(); }));
 
-        int speedW = font.width(SPEED_SAMPLE) + 2 * LABEL_PAD;
+        int count = skips ? 5 : 3, groupW = count * ICON_W + (count - 1) * 2;
+        // Leave the time jump usable even when the longest keyed speed would fill the dock.
+        int timeMin = font.width("0:00") + 2 * LABEL_PAD;
+        int speedRoom = right - left - groupW - 6 * GAP - timeMin - (steps ? 2 * (ICON_W + 2) : 0);
+        int speedW = Math.min(font.width(SPEED_SAMPLE) + 2 * LABEL_PAD, Math.max(38, speedRoom));
         right -= 2 * GAP;
         if (steps) {
             right -= ICON_W;
@@ -250,7 +266,6 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         right -= 2 * GAP;
 
         playShowsPlay = s.playback.paused();
-        int count = skips ? 5 : 3, groupW = count * ICON_W + (count - 1) * 2;
         int bx = Math.min(left + (inner - groupW) / 2, right - groupW);
         timeRoom = Math.max(0, Math.min(bx - 2 * GAP - left, font.width("00:00.00 / 00:00.00") + 24)) - 12;
         timeButton = addRenderableWidget(button("Jump to time", "Jump to a time (Ctrl+G). Enter seconds, or minutes and seconds.", left, top, timeRoom + 12, this::jumpToTime));
@@ -337,7 +352,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         if (page == Page.PROJECT) {
             addRenderableWidget(icon("Back", "Back to the clip's settings.", "arrow_back", left, top, act(() -> { page = Page.CLIP; removingShot = false; })));
         } else {
-            Page[] pages = {Page.CAMERA, Page.VISUALS, Page.CLIP};
+            Page[] pages = {Page.CLIP, Page.CAMERA, Page.VISUALS};
             int need = 0, tx = left;
             for (Page p : pages) need += font.width(p.label);
             int extra = inner - 2 * (pages.length - 1) - need;
@@ -472,7 +487,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     }
 
     private void visualRows(MemoryViewer.Session s) {
-        rows.heading("World");
+        rows.heading("Scene");
         rows.link("Time of Day", "Holds the sky at one time for the whole clip. Time keys replace it.", () -> MemoryVisuals.timeLabel(s),
                 () -> NativeUi.setScreen(minecraft, new MemorySkyScreen(this, s)), () -> true);
         rows.choice("Weather", "Shows the clip as recorded, clear, raining or in a storm.", () -> MemoryVisuals.weatherLabel(s), () -> {
@@ -485,28 +500,34 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
             return items;
         });
         rows.toggle("Night Vision", "Lights dark places and night scenes.", () -> s.edits.nightVision, () -> MemoryVisuals.toggleNightVision(minecraft));
-        layer(s, MemoryLayer.BLOCKS, "The world's blocks. Off leaves the players and the sky.");
-        layer(s, MemoryLayer.ENTITIES, "Mobs, items, projectiles and everything else that moves, except players.");
-        layer(s, MemoryLayer.PLAYERS, "Every player, you included.");
-        rows.toggle("Other Players", "Every player but you.", () -> !s.edits.hideOtherPlayers, MemoryVisuals::toggleOtherPlayers,
-                () -> !s.edits.hides(MemoryLayer.PLAYERS));
-        rows.toggle("Nametags", "The names over players and entities.", () -> !s.edits.hideNametags, MemoryVisuals::toggleNametags);
-        layer(s, MemoryLayer.PARTICLES, "Hits, potions, explosions and the rest.");
         layer(s, MemoryLayer.SKY, "The sky, sun, stars and clouds.");
         layer(s, MemoryLayer.FOG, "Distance, water and lava fog.");
+        rows.heading("Subjects");
+        layer(s, MemoryLayer.BLOCKS, "The world's blocks. Off leaves the players and the sky.");
+        layer(s, MemoryLayer.ENTITIES, "Mobs, items, projectiles and everything else that moves, except players.");
+        layer(s, MemoryLayer.PLAYERS, "Hide players in the viewer and export. Names in chat and voices can still identify them.");
+        rows.toggle("Other Players", "Every player but you.", () -> !s.edits.hideOtherPlayers, MemoryVisuals::toggleOtherPlayers,
+                () -> !s.edits.hides(MemoryLayer.PLAYERS));
+        rows.link("Player visibility", "Show or hide individuals in both the viewer and export. Chat and voice tracks are separate.",
+                () -> "Players", () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this)), () -> true);
+        rows.toggle("Nametags", "The names over players and entities.", () -> !s.edits.hideNametags, MemoryVisuals::toggleNametags);
+        layer(s, MemoryLayer.PARTICLES, "Hits, potions, explosions and the rest.");
         rows.toggle("Aurora Overlays", "Aurora's hitboxes and waypoints. Off by default, for clean footage.", () -> s.edits.showOverlays, MemoryVisuals::toggleOverlays);
-        rows.heading("Interface");
+        rows.heading("Recorded interface");
         layer(s, MemoryLayer.CHAT, "Chat recorded in the clip.");
         layer(s, MemoryLayer.BOSS_BAR, "Boss bars recorded in the clip.");
         layer(s, MemoryLayer.TITLES, "Large titles and subtitles.");
         layer(s, MemoryLayer.SCOREBOARD, "The scoreboard at the side.");
         layer(s, MemoryLayer.ACTION_BAR, "Messages above the hotbar.");
-        rows.heading("Guides");
+        rows.heading("Editor aids · Never exported");
+        if (!s.attacks.isEmpty()) rows.toggle("Fight Stats", "Shows swing reach, accuracy and jump timing in the editor.", () -> s.showStats, () -> s.showStats = !s.showStats);
         for (var guide : MemoryVisuals.Guide.values()) rows.toggle(guide.label, guide.tip, () -> MemoryVisuals.shows(guide), () -> MemoryVisuals.toggle(guide));
     }
 
     private void clipRows(MemoryViewer.Session s) {
-        rows.heading("Range");
+        rows.buttons(small("Add Marker", "Mark this moment (M).", MemoryViewer::addMarker),
+                button("Keyboard guide", "View shortcuts or choose an action.", 0, 0, 40, () -> shortcuts(s)));
+        rows.heading("Trim range");
         rows.buttons(small("Set In", "Starts the range to save or export here (I). Drag its handle to move it.", MemoryViewer::setIn),
                 small("Set Out", "Ends the range to save or export here (O). Drag its handle to move it.", MemoryViewer::setOut),
                 small("Clear", "Forgets the in and out points.", MemoryViewer.hasRange(), MemoryViewer::clearRange));
@@ -534,14 +555,29 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                                 if (s.preview != null) MemoryViewer.previewRange(minecraft);
                                 reel.toggle(s.timeline.gaps());
                             }));
-            rows.toggle("Fight Stats", "Shows swing reach, accuracy and jump timing. Never in exports.", () -> s.showStats, () -> s.showStats = !s.showStats);
+
         }
         rows.heading("Projects");
-        rows.link("Reel", "Collects shots from several clips and exports them as one video.",
-                () -> MemoryProjects.selected() == null ? "Open" : MemoryProjects.selected().name(), act(() -> {
+        rows.link("Projects", "Collects shots from several clips and exports them as one video.",
+                () -> MemoryProjects.selected() == null ? "Open" : MemoryProjects.label(), act(() -> {
                     page = Page.PROJECT;
                     MemoryProjects.load();
                 }), () -> true);
+    }
+
+    private void shortcuts(MemoryViewer.Session s) {
+        menu.open(font, java.util.List.of(
+                new MemoryMenu.Item("M · Add marker", act(MemoryViewer::addMarker)),
+                new MemoryMenu.Item("I · Set In", act(MemoryViewer::setIn)),
+                new MemoryMenu.Item("O · Set Out", act(MemoryViewer::setOut)),
+                new MemoryMenu.Item("K · Camera key", act(() -> MemoryCamera.addKeyframe(minecraft))),
+                new MemoryMenu.Item("C · Change camera", act(() -> MemoryCamera.cycle(minecraft))),
+                new MemoryMenu.Item("Ctrl+G · Jump to time", this::jumpToTime),
+                new MemoryMenu.Item("Ctrl+Z · Undo", act(() -> MemoryViewer.undo(true))),
+                new MemoryMenu.Item("Ctrl+Shift+Z · Redo", act(() -> MemoryViewer.undo(false))),
+                new MemoryMenu.Item("Ctrl+S · Save or retry", () -> retry(s)),
+                new MemoryMenu.Item("Ctrl+E · Export", () -> NativeUi.setScreen(minecraft, new MemoryExportScreen(this)))
+        ), panelX, panelY, panelW, BUTTON_H, width, height);
     }
 
     private void projectRows(MemoryViewer.Session s) {
@@ -554,19 +590,26 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                 act(() -> { removingShot = false; MemoryProjects.nextProject(); }), () -> true);
         rows.link("Shot", "Goes to the next shot, in playback order.", MemoryProjects::shotLabel,
                 act(() -> { removingShot = false; MemoryProjects.nextShot(); }), () -> has);
-        rows.buttons(small("New Project", "Starts a named project with these scenes, this range or the full clip.", ready,
-                () -> NativeUi.setScreen(minecraft, MemoryInputScreen.project(this, s))), small("Add Shot", "Adds this clip and its edits to the project.", has, () -> MemoryProjects.append(s)));
-        rows.buttons(small("Open Shot", "Edits the selected shot. Changes stay in this project.", has, () -> openProject(s, MemoryProjects.Action.EDIT)),
-                small("Save Shot", "Updates the opened shot with your position, scenes, camera and edits.", ready && s.visit != null, () -> MemoryProjects.update(s)));
+        rows.buttons(small("New project", "Starts a named project with these scenes, this range or the full clip.", ready,
+                () -> NativeUi.setScreen(minecraft, MemoryInputScreen.project(this, s))), small("Add current range as shot", "Keep a reusable shot with its own edits. The source clip stays intact.", has, () -> MemoryProjects.append(s)));
+        rows.buttons(small("Open", "Edits the selected shot. Changes stay in this project.", has, () -> openProject(s, MemoryProjects.Action.EDIT)),
+                small("Save shot", "Updates the opened shot with your position, scenes, camera and edits.", ready && s.visit != null, () -> MemoryProjects.update(s)));
         rows.buttons(small("Earlier", "Moves the shot one place earlier.", has && index > 0, () -> MemoryProjects.move(-1)),
                 small("Later", "Moves the shot one place later.", has && index + 1 < selected.cuts().size(), () -> MemoryProjects.move(1)),
                 small(removingShot ? "Confirm" : "Remove", "Removes only this shot. Removing the last one removes the project. Clips are kept.", has, () -> {
                     if (removingShot) MemoryProjects.remove();
                     removingShot = !removingShot;
                 }));
-        var export = small("Export MP4", "Exports every shot as one video, with the export window's settings.", has, () -> openProject(s, MemoryProjects.Action.EXPORT));
+        var settings = MemorySettings.projectExport(AuroraConfig.get());
+        var tracks = new ArrayList<String>();
+        if (settings.gameAudio()) tracks.add("Game");
+        if (settings.microphone()) tracks.add("Mic");
+        if (settings.voiceChat()) tracks.add("Voice chat");
+        rows.heading(tracks.isEmpty() ? "No audio" : "AAC · " + String.join(" + ", tracks));
+        var export = small("Export project as MP4", "Combine all shots in one MP4. The AAC mix includes selected tracks where recorded, even if your last single clip was a GIF.",
+                has, () -> openProject(s, MemoryProjects.Action.EXPORT));
         export.glassStyle(Button.GlassStyle.STAINED).primary(true);
-        rows.buttons(small("Play Reel", "Plays every shot in order.", has, () -> openProject(s, MemoryProjects.Action.PLAY)), export);
+        rows.buttons(small("Play project", "Plays every shot in order.", has, () -> openProject(s, MemoryProjects.Action.PLAY)), export);
     }
 
     // ---- Menus on the timeline ----
@@ -639,6 +682,15 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
             NativeUi.setScreen(minecraft, MemoryConfirmScreen.unsaved(this, s.file,
                     status == MemoryEditStore.Status.CONFLICT, () -> MemoryViewer.leave(minecraft)));
         } else MemoryViewer.leave(minecraft);
+    }
+
+    private static MemoryEditStore.Status failure(MemoryViewer.Session s) {
+        if (s.visit != null) return null;
+        return switch (s.editStore.status()) {
+            case FAILED -> MemoryEditStore.Status.FAILED;
+            case CONFLICT -> MemoryEditStore.Status.CONFLICT;
+            default -> null;
+        };
     }
 
     private void retry(MemoryViewer.Session s) {
@@ -734,7 +786,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                 || projectWaiting != (s.visit == null && s.editStore.status() == MemoryEditStore.Status.SAVING));
         if (stale) removingShot = false;
         if (page == Page.CLIP) stale |= showingSave != s.savingRange.get() || showingPreview != (s.preview != null);
-        if (stale && !timeline.isDragging()) rebuildWidgets();
+        if ((stale || failure != failure(s)) && !timeline.isDragging()) rebuildWidgets();
     }
 
     /** Top of the detached buttons in menu coordinates. */

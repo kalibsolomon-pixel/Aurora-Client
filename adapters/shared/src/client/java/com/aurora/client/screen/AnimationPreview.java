@@ -38,18 +38,18 @@ final class AnimationPreview extends FeatureSetting {
     private static final Vector3f CENTER = new Vector3f(0, 0.92f, 0);
     private static final Vector3f PRONE = new Vector3f();
     private static final Quaternionf FACING = new Quaternionf().rotateZ((float) Math.PI);
-    private Action action = Action.BOW;
-    private boolean sample = true;
+    private Action action = Action.EAT;
+    private boolean sample;
     private ItemStack held = ItemStack.EMPTY;
     private float yaw = 212;
-    private final SegmentedControl compare = new SegmentedControl(new String[]{"Current", "Preview"},
+    private final SegmentedControl compare = new SegmentedControl(new String[]{"Current", "Sample"},
             () -> sample ? 1 : 0, i -> sample = i == 1).trackHeight(20).glassEnabled(false);
 
     AnimationPreview() { super("Player preview"); }
 
     FeatureSetting selector() {
-        return new EnumSetting<>("Preview Action", new Action[]{Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER,
-                Action.SPRINT, Action.SWIM, Action.GLIDE, Action.EAT, Action.DRINK, Action.SOUP, Action.BRUSH, Action.HORN},
+        return new EnumSetting<>("Third-person preview", new Action[]{Action.EAT, Action.DRINK, Action.SOUP, Action.BRUSH, Action.HORN,
+                Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER, Action.SPRINT, Action.SWIM, Action.GLIDE},
                 () -> action, next -> action = next).labels(a -> switch (a) {
             case BOW -> "Bow draw";
             case CROSSBOW -> "Crossbow";
@@ -65,7 +65,7 @@ final class AnimationPreview extends FeatureSetting {
             case BRUSH -> "Brush";
             case HORN -> "Goat horn";
             default -> "Idle";
-        });
+        }).description("Current uses your settings. Sample demonstrates the enhanced pose. Join a world to see held items.");
     }
 
     @Override public List<SemanticActionControl> interactionControls() { return compare.interactionControls(label); }
@@ -81,7 +81,7 @@ final class AnimationPreview extends FeatureSetting {
         compare.layout(cx, cy, controlW, 20);
         compare.renderOverlay(g, cx, cy, controlW, 20, mx, my);
         int muted = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
-        String hint = "Move to rotate";
+        String hint = "Third person · Move to rotate";
         if (AuroraFontRenderer.captionWidth(font, hint) <= cx - x - 10)
             g.text(font, AuroraFontRenderer.caption(hint), x + 5, AuroraFontRenderer.captionTextY(font, cy, 20), muted, false);
         if (mx >= x && mx < x + w && my >= y && my < cy)

@@ -37,19 +37,20 @@ final class AimPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
+    measureSettings(c, false);
     accuracy(c, a);
     placement(c, a);
   }
 
   private void accuracy(Content c, Aggregate a) {
-    c.heading("Accuracy");
+    c.heading("Which attacks connected?", "attacks and accuracy (%)");
     c.stats(
         List.of(
-            stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator()),
+            stat("accuracy", percent(a.accuracy()), a.accuracyDenominator() == 0 ? "no eligible attacks" : a.hits + " / " + a.accuracyDenominator()),
             stat("attempts", Integer.toString(a.attempts), "observed"),
             stat("hits", Integer.toString(a.hits), "confirmed source"),
             stat("emptyMisses", Integer.toString(a.emptyMisses), "aimed, no hit"),
-            stat("uncertain", Integer.toString(a.uncertain), "not proven misses"),
+            withLabel(stat("uncertain", Integer.toString(a.uncertain), "no confirmation"), "Unconfirmed"),
             withLabel(stat("shieldBlocks", Integer.toString(a.shieldBlocks), "not in denominator"),
                 "Shield blocks")));
     if (a.attempts == 0) {
@@ -58,10 +59,11 @@ final class AimPage implements PhenomenaScreen.Page {
     }
     c.stackBar(
         new StackBar(
-            new String[] {"Hits", "Misses", "Uncertain", "Shield blocks"},
+            new String[] {"Hits", "Misses", "Unconfirmed", "Shield blocks"},
             new int[] {a.hits, a.emptyMisses, a.uncertain, a.shieldBlocks},
             new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.MUTED(), Theme.SERIES_3}));
-    c.heading("Trend by recording", "Click a point to open its recording");
+    c.heading("How did accuracy change?", "% per recording");
+    c.text("Choose a point to open its recording.");
     c.block(c.chartHeight(Chart.TREND_HEADER) + Chart.TREND_HEADER, trend(s, a, TrendMetric.ACCURACY, Theme.SERIES_1));
     c.note(
         "Accuracy = confirmed hits / (attempts minus confirmed shield blocks). A blocked attack is"
@@ -97,8 +99,7 @@ final class AimPage implements PhenomenaScreen.Page {
       c.text("No hitbox contacts to plot. Placement needs a recording with measured attack coordinates.");
       return;
     }
-    if (graded > 0) grades(c, grades, graded, distances, byReach);
-    c.heading("Hit placement", "measured contact points");
+    c.heading("Where did attacks land?", hits.size() + " hits · " + others.size() + " other contacts");
     c.row(mode("aim:markers", "Individual impacts", false), mode("aim:heat", "Aggregate density", true));
     c.block(
         c.compact ? 130 : 160,
@@ -106,9 +107,12 @@ final class AimPage implements PhenomenaScreen.Page {
             hits.toArray(double[][]::new), others.toArray(double[][]::new), s.state.aimHeatmap));
     c.note("Each point marks where the attack crossed the hitbox, from feet to head. "
         + "The ideal point changes with elevation and pose. Attacks without contact are left out.");
+    if (graded > 0) grades(c, grades, graded, distances, byReach);
+    else c.note("No aim grades were recorded for these contacts.");
   }
 
   private static void grades(Content c, int[] grades, int graded, List<Double> distances, Map<String, int[]> byReach) {
+    c.heading("How central was your aim?", "client estimates · " + graded + " hits");
     double mean = distances.stream().mapToDouble(Double::doubleValue).average().orElse(Double.NaN);
     double sd =
         distances.isEmpty()

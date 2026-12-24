@@ -34,7 +34,8 @@ final class WaypointPaintScreen extends NativeGui.ScreenBase implements ThemedSc
     private int layer, gx, gy, step, right, controls, pitch, buttonH;
     private int dragging = -1;
     private int lastU, lastV;
-    private ButtonWidget view, undo, clear;
+    private ButtonWidget view, undo, clear, brush, erase;
+    private boolean erasing;
     private String count, slice;
 
     WaypointPaintScreen(Screen parent, Waypoint draft) {
@@ -68,6 +69,8 @@ final class WaypointPaintScreen extends NativeGui.ScreenBase implements ThemedSc
         button(right + controls - half, gy + pitch, half, "+", () -> { layer = Math.min(64, layer + 1); refresh(); });
         undo = button(right, gy + 3 * pitch, half, "Undo", () -> { paint.undo(); refresh(); });
         clear = button(right + controls - half, gy + 3 * pitch, half, "Clear", () -> { paint.clear(); refresh(); });
+        brush = button(right, gy + 4 * pitch, half, "Brush", () -> { erasing = false; refresh(); });
+        erase = button(right + controls - half, gy + 4 * pitch, half, "Erase", () -> { erasing = true; refresh(); });
         button(gx, bottom, (w - 6) / 2, "Cancel", this::onClose);
         button(gx + (w + 6) / 2, bottom, (w - 6) / 2, "Apply", () -> {
             draft.blocks = paint.result();
@@ -92,6 +95,8 @@ final class WaypointPaintScreen extends NativeGui.ScreenBase implements ThemedSc
         slice = "Layer " + switch (plane) { case FLOOR -> "Y"; case FRONT -> "Z"; case SIDE -> "X"; }
                 + (layer < 0 ? " " : " +") + layer;
         count = paint.count() + " / " + WaypointBlocks.LIMIT + " blocks";
+        brush.setMessage(Component.literal(erasing ? "Brush" : "✓ Brush"));
+        erase.setMessage(Component.literal(erasing ? "✓ Erase" : "Erase"));
         undo.active = paint.canUndo();
         clear.active = paint.count() > 1;
         java.util.Arrays.fill(cells, false);
@@ -114,7 +119,7 @@ final class WaypointPaintScreen extends NativeGui.ScreenBase implements ThemedSc
         lastU = u;
         lastV = v;
         if (begin) paint.begin(u, v);
-        paint.stroke(plane, layer, u, v, dragging == InputConstants.MOUSE_BUTTON_RIGHT);
+        paint.stroke(plane, layer, u, v, erasing || dragging == InputConstants.MOUSE_BUTTON_RIGHT);
         refresh();
     }
 
@@ -170,8 +175,7 @@ final class WaypointPaintScreen extends NativeGui.ScreenBase implements ThemedSc
             g.fill(x + 1, y + 1, x + step, y + step, 0x65FFFFFF);
         }
         hint(g, slice, gy + 2 * pitch, ink);
-        hint(g, "Drag to paint", gy + 4 * pitch, ink);
-        hint(g, "Right-drag to erase", gy + 5 * pitch, ink);
+        hint(g, erasing ? "Drag to erase" : "Right-drag to erase", gy + 5 * pitch, ink);
         hint(g, "Dot = first block", gy + 6 * pitch, ink);
         super.extractRenderState(g, mx, my, delta);
     }

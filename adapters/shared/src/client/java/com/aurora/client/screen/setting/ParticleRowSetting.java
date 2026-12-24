@@ -1,8 +1,6 @@
 package com.aurora.client.screen.setting;
 
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.screen.FeatureDetailScreen;
-import com.aurora.client.screen.FeatureMetadata;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -24,18 +22,7 @@ import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * One particle in the Particles list, drawn as a card (owner redesign
- * 2026-11-12): the particle's name over a one-line summary of what is
- * changed, an On/Off label with the visibility switch, and a chevron. The
- * switch shows or hides the particle in place; anywhere else on the card
- * opens the particle's own detail screen with its Visible, Scale and Color
- * Overlay rows and a Reset that clears only this particle.
- *
- * <p>Two semantic controls per card, in visual order: the card's navigation
- * action (Enter/Space open the detail screen) and the switch (Enter/Space
- * toggle it). Each owns its own pointer zone; the switch zone wins.
- */
+/** Per-particle summary with a quick visibility switch and a local expandable editor. */
 public class ParticleRowSetting extends FeatureSetting {
     /**
      * Card height and the inset that aligns cards with the search field above them. 32 since the
@@ -61,7 +48,14 @@ public class ParticleRowSetting extends FeatureSetting {
     private final ToggleSwitch toggle;
     private final SemanticActionControl openControl, toggleControl;
     private final HoverAnim hover = HoverAnim.symmetric(HOVER_MS);
-    private FeatureMetadata detail;
+    private final List<FeatureSetting> editor;
+    private final List<SemanticActionControl> collapsedControls;
+    private List<SemanticActionControl> editorControls;
+    private final AuroraConfig defaults;
+    private ParticleConfigSetting host;
+    private boolean expanded;
+    private int editorY;
+    private FeatureSetting pressed;
 
     /** Memoized summary line, rebuilt only when the particle's settings or the available width change. */
     private long summaryKey = Long.MIN_VALUE;
@@ -70,18 +64,19 @@ public class ParticleRowSetting extends FeatureSetting {
     private int fittedWidth = -1;
     private long fittedFont = Long.MIN_VALUE;
 
-    public ParticleRowSetting(String particleId, String displayName) {
+    public ParticleRowSetting(String particleId, String displayName, AuroraConfig defaults) {
         super(displayName);
         this.particleId = particleId;
+        this.defaults = defaults;
         this.visibleRow = new BooleanSetting("Visible", this::visible, this::setVisible);
-        visibleRow.description("Shows or hides the " + displayName + " particle.");
+        visibleRow.resetDefault(() -> defaults.particleVisibility.getOrDefault(particleId, true)).description("Shows or hides the " + displayName + " particle.");
         this.scaleRow = SliderSetting.of("Scale",
                 () -> {
                     Float s = AuroraConfig.get().particleScale.get(particleId);
                     return s == null ? 1.0 : s.doubleValue();
                 },
-                v -> AuroraConfig.get().particleScale.put(particleId, (float) v),
-                0.0, 1.5, 0.05).percent();
+                v -> { AuroraConfig.get().particleScale.put(particleId, (float) v); changed(); },
+                0.0, 1.5, 0.05).resetDefault(() -> defaults.particleScale.getOrDefault(particleId, 1f)).percent();
         scaleRow.description("The " + displayName + " particle's size. 100% is vanilla.");
         ColorSetting color = new ColorSetting("Color Overlay",
                 () -> {
@@ -97,9 +92,13 @@ public class ParticleRowSetting extends FeatureSetting {
                     } else {
                         AuroraConfig.get().particleColor.put(particleId, v);
                     }
+                    changed();
                 });
+        color.resetDefault(() -> defaults.particleColor.getOrDefault(particleId, 0));
         color.description("Tints this particle with the chosen color. The alpha channel controls tint strength — lower alpha gives a subtle wash, full alpha recolors it completely. Set alpha to 0 to clear the tint and use vanilla colors.");
         this.colorRow = color;
+        this.editor = List.of(visibleRow, scaleRow, colorRow,
+                ButtonSetting.semantic("Reset this particle", "Reset", this::resetParticle));
 
         this.toggle = new ToggleSwitch(this::visible, this::setVisible);
         this.openControl = new SemanticActionControl(SemanticAction.button(
@@ -107,9 +106,9 @@ public class ParticleRowSetting extends FeatureSetting {
                 () -> Component.literal("Opens the " + displayName + " particle's settings."),
                 () -> Component.literal(summaryText()),
                 () -> true,
-                this::openDetail),
+                () -> host.toggle(this)),
                 MinecraftSemanticFeedback.INSTANCE,
-                null, // no press animation — the screen transition is the feedback
+                null,
                 SemanticActionControl.PointerRouting.MANUAL);
         this.toggleControl = new SemanticActionControl(SemanticAction.button(
                 Component.literal(displayName + " visible"),
@@ -123,44 +122,74 @@ public class ParticleRowSetting extends FeatureSetting {
                 MinecraftSemanticFeedback.INSTANCE,
                 null,
                 SemanticActionControl.PointerRouting.MANUAL);
+        collapsedControls = List.of(openControl, toggleControl);
     }
 
-    private boolean visible() {
+    boolean visible() {
         Boolean v = AuroraConfig.get().particleVisibility.get(particleId);
         return v == null || v;
     }
 
     private void setVisible(boolean v) {
         AuroraConfig.get().particleVisibility.put(particleId, v);
+        changed();
     }
 
-    /** The particle's own detail screen: Visible, Scale and Color Overlay, reset as one. */
-    private FeatureMetadata detail() {
-        if (detail == null) {
-            List<FeatureSetting> rows = new ArrayList<>(List.of(visibleRow, scaleRow, colorRow));
-            detail = new FeatureMetadata("particle." + particleId, label,
-                    "Visibility, size and tint of the " + label + " particle.",
-                    () -> true, v -> {}, rows)
-                    .subtitle("Particles")
-                    .resetWith(() -> {
-                        AuroraConfig cfg = AuroraConfig.get();
-                        cfg.particleVisibility.remove(particleId);
-                        cfg.particleScale.remove(particleId);
-                        cfg.particleColor.remove(particleId);
-                    });
+    void attach(ParticleConfigSetting owner) {
+        host = owner;
+        for (var part : editor) part.pairIn(owner);
+    }
+
+    private void changed() { if (host != null) host.changed(); }
+
+    boolean modified() { return visibleRow.isModified() || scaleRow.isModified() || colorRow.isModified(); }
+
+    private void resetParticle() {
+        var cfg = AuroraConfig.get();
+        restore(cfg.particleVisibility, defaults.particleVisibility);
+        restore(cfg.particleScale, defaults.particleScale);
+        restore(cfg.particleColor, defaults.particleColor);
+        changed();
+        AuroraConfig.save();
+    }
+
+    private <T> void restore(java.util.Map<String, T> live, java.util.Map<String, T> factory) {
+        if (factory.containsKey(particleId)) live.put(particleId, factory.get(particleId));
+        else live.remove(particleId);
+    }
+
+    void expand(boolean value) {
+        expanded = value;
+        if (!value) {
+            for (var part : editor) part.onDetailScreenClose();
+            pressed = null;
         }
-        return detail;
     }
 
-    private void openDetail() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null) return;
-        FeatureSetting.clearFocus();
-        com.aurora.client.adapter.NativeUi.setScreen(mc,
-                new FeatureDetailScreen(com.aurora.client.adapter.NativeUi.screen(mc), detail()));
+    List<FeatureSetting> editors() { return editor; }
+
+    boolean editingColor() { return getFocused() == colorRow; }
+
+    boolean clickColor(double mx, double my, int button, int x, int width) {
+        return click(colorRow, mx, my, button, x, editorY + visibleRow.height() + scaleRow.height(), width);
     }
 
-    /** "Hidden", or what differs from vanilla ("Size 75% · Tinted"), or "Vanilla look". */
+    private boolean click(FeatureSetting part, double mx, double my, int button, int x, int y, int width) {
+        if (!part.mouseClicked(mx, my, button, x, y, width)) return false;
+        pressed = part;
+        return true;
+    }
+
+    @Override public boolean mouseDragged(double mx, double my, int button, double dx, double dy, int x, int y, int w) {
+        return pressed != null && pressed.mouseDragged(mx, my, button, dx, dy, x, y, w);
+    }
+
+    @Override public boolean mouseReleased(double mx, double my, int button) {
+        var part = pressed;
+        pressed = null;
+        return part != null && part.mouseReleased(mx, my, button);
+    }
+
     private String summaryText() {
         AuroraConfig cfg = AuroraConfig.get();
         boolean on = visible();
@@ -171,22 +200,37 @@ public class ParticleRowSetting extends FeatureSetting {
         long key = (on ? 1L : 0L) | ((long) (pct & 0xFFF) << 1) | ((long) tint << 13);
         if (key != summaryKey) {
             summaryKey = key;
-            if (!on) summary = "Hidden";
-            else if (pct == 100 && tint == 0) summary = "Vanilla look";
-            else if (tint == 0) summary = "Size " + pct + "%";
-            else if (pct == 100) summary = "Tinted";
-            else summary = "Size " + pct + "% · Tinted";
+            summary = (on ? "Visible" : "Hidden") + " · " + pct + "% · "
+                    + (tint == 0 ? "No tint" : String.format("#%08X", tint));
             fittedWidth = -1;
         }
         return summary;
     }
 
-    @Override public int baseHeight() { return CARD_H; }
-    @Override public int height() { return CARD_H; }
+    @Override public int baseHeight() {
+        int height = CARD_H;
+        if (expanded) for (var part : editor) height += part.height();
+        return height;
+    }
+    @Override public int height() { return baseHeight(); }
 
-    @Override
-    public List<SemanticActionControl> interactionControls() {
-        return List.of(openControl, toggleControl);
+    @Override public List<SemanticActionControl> interactionControls() {
+        if (!expanded) return collapsedControls;
+        if (editorControls == null) {
+            var controls = new ArrayList<>(collapsedControls);
+            for (var part : editor) controls.addAll(part.controlsWithReset());
+            editorControls = List.copyOf(controls);
+        }
+        return editorControls;
+    }
+
+    @Override public void renderGlassPass(GuiGraphicsExtractor ctx, int x, int y, int width) {
+        if (!expanded) return;
+        int top = y + CARD_H;
+        for (var part : editor) {
+            part.renderGlassPass(ctx, x, top, width);
+            top += part.height();
+        }
     }
 
     @Override
@@ -250,14 +294,28 @@ public class ParticleRowSetting extends FeatureSetting {
         float chevX = right - CHEV_SLOT / 2f, chevY = y + CARD_H / 2f;
         ctx.pose().pushMatrix();
         ctx.pose().translate(chevX, chevY);
-        ctx.pose().rotate((float) (-Math.PI / 2));
+        ctx.pose().rotate((float) (expanded ? Math.PI : -Math.PI / 2));
         MaterialIconRenderer.drawIcon(ctx, tr, CHEVRON, 0, 0, 12, chev);
         ctx.pose().popMatrix();
+        if (expanded) {
+            int top = editorY = y + CARD_H;
+            for (var part : editor) {
+                part.render(ctx, x, top, width, mouseX, mouseY);
+                top += part.height();
+            }
+        }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button, int rowX, int rowY, int rowWidth) {
         if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
+        if (expanded && mouseY >= rowY + CARD_H) {
+            int top = rowY + CARD_H;
+            for (var part : editor) {
+                if (mouseY < top + part.height()) return click(part, mouseX, mouseY, button, rowX, top, rowWidth);
+                top += part.height();
+            }
+        }
         float cx = rowX + INSET, right = rowX + rowWidth - INSET;
         if (mouseX < cx || mouseX >= right || mouseY < rowY || mouseY >= rowY + CARD_H) return false;
         // The switch zone (its label through the switch) toggles; the rest of the card opens.
@@ -269,7 +327,7 @@ public class ParticleRowSetting extends FeatureSetting {
             }
             return true;
         }
-        if (!openControl.activateFromPointer(mouseX, mouseY, button)) openDetail();
+        if (!openControl.activateFromPointer(mouseX, mouseY, button)) host.toggle(this);
         return true;
     }
 }

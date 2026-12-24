@@ -60,7 +60,7 @@ public final class MemoryLibrary {
     }
 
     public enum Filter {
-        ALL("All"), CLIPS("Clips"), RECORDINGS("Recordings"), PULSAR("Pulsar"), MARKED("Marked");
+        ALL("All"), CLIPS("Clips"), RECORDINGS("Recordings"), PULSAR("Pulsar"), MARKED("Marked"), TRASH("Trash");
 
         private final String label;
 
@@ -70,7 +70,8 @@ public final class MemoryLibrary {
 
         boolean accepts(Item item) {
             return switch (this) {
-                case ALL -> true;
+                // The Trash tab reads its own directory on demand.
+                case ALL, TRASH -> true;
                 case CLIPS -> MemoryClipFile.KIND_CLIP.equals(item.meta().kind());
                 case RECORDINGS -> MemoryClipFile.KIND_RECORDING.equals(item.meta().kind());
                 case PULSAR -> item.meta().fightId() != null;

@@ -113,6 +113,9 @@ public class KeyListSetting extends FeatureSetting {
     private boolean passDrewPill = false;
 
     private boolean listening = false;
+    private String feedback;
+    private int lastCount = -1;
+    private String countLabel;
     private int lastX, lastY, lastW = 240;
     private final HoverAnim hoverAnim = HoverAnim.symmetric(140L);
     private final com.aurora.client.ui.util.TimedTransition materialHover = new com.aurora.client.ui.util.TimedTransition(
@@ -158,6 +161,7 @@ public class KeyListSetting extends FeatureSetting {
         // values are unique in the list, so this removes exactly the row.
         if (!copy.contains(value)) return;
         copy.remove(Integer.valueOf(value));
+        feedback = null;
         setter.accept(copy);
         saveAction.run(); // exactly one save, only on real mutation
         chipsVersion++;
@@ -167,7 +171,9 @@ public class KeyListSetting extends FeatureSetting {
     /** The ONE add path (capture); bumps the same mutation version. */
     private void addEntry(int keyCode) {
         List<Integer> copy = new ArrayList<>(safeList());
-        if (keyCode < 0 || copy.contains(keyCode) || copy.size() >= KeystrokesModule.MAX_EXTRA_KEYS) return;
+        if (keyCode < 0) { feedback = "Unknown key"; return; }
+        if (copy.contains(keyCode)) { feedback = "Already added"; return; }
+        if (copy.size() >= KeystrokesModule.MAX_EXTRA_KEYS) { feedback = "List full"; return; }
         copy.add(keyCode);
         setter.accept(copy);
         saveAction.run();
@@ -241,7 +247,12 @@ public class KeyListSetting extends FeatureSetting {
         boolean disabled = reconcileDisabledState();
 
         int labelBand = inlineAdd() ? INLINE_ROW : 16;
-        renderLabelWithTooltip(ctx, com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr,label,Math.max(0,width-(24)),0), x + 12, AuroraFontRenderer.textY(tr, y, labelBand),
+        if (lastCount != safeList().size()) {
+            lastCount = safeList().size();
+            countLabel = label + " · " + lastCount + "/" + KeystrokesModule.MAX_EXTRA_KEYS;
+        }
+        int labelWidth = width - 24 - (inlineAdd() ? com.aurora.client.ui.util.UiDensity.KEY_W : 0);
+        renderLabelWithTooltip(ctx, com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr,countLabel,Math.max(0,labelWidth),0), x + 12, AuroraFontRenderer.textY(tr, y, labelBand),
                 disabled ? AuroraTheme.TEXT_DIM : AuroraTheme.TEXT_PRIMARY, mouseX, mouseY, disabled);
 
         List<Integer> items = safeList();
@@ -329,9 +340,7 @@ public class KeyListSetting extends FeatureSetting {
                     listening ? AuroraTheme.IOS_BLUE : borderTint);
         }
 
-        String addText = listening ? "> press key <"
-                : items.size() >= KeystrokesModule.MAX_EXTRA_KEYS ? "List full (12 max)"
-                : "+ Add Key";
+        String addText = AuroraFontRenderer.ellipsize(tr, captureLabel(), Math.max(0, addW - 8), 0);
         int addTextW = tr.width(addText);
         int textCol = listening ? MaterialSurface.color(ThemeToken.ON_BACKGROUND) : textColor;
         ctx.text(tr, addText, addX + (addW - addTextW) / 2,
@@ -416,6 +425,7 @@ public class KeyListSetting extends FeatureSetting {
 
     @Override
     public void onDetailScreenOpen() {
+        feedback = null;
         cancelListening();
     }
 
@@ -471,11 +481,20 @@ public class KeyListSetting extends FeatureSetting {
         return chipControlList;
     }
 
+    String captureLabel() {
+        if (listening) return "> press key <";
+        int size = safeList().size();
+        if (size >= KeystrokesModule.MAX_EXTRA_KEYS) return "List full (12 max)";
+        if (feedback != null) return feedback + " · Add Key";
+        return size == KeystrokesModule.MAX_EXTRA_KEYS - 1 ? "+ Add Key · Last slot" : "+ Add Key";
+    }
+
     private void beginListening() {
         if (isDisabled() || listening) return;
         // Claims the SHARED exclusive slot — a listening Keybind anywhere
         // is cancelled first; there is never more than one capture owner.
         if (!claimCaptureOwnership()) return;
+        feedback = null;
         listening = true;
         requestFocus();
     }

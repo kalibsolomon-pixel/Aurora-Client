@@ -1,5 +1,6 @@
 package com.aurora.client.hud.preview;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
@@ -24,7 +25,8 @@ public final class EnderChestSnapshot {
 
     private static final ItemStack[] CACHE = new ItemStack[27];
     private static List<ItemStack> snapshotView = List.of();
-    private static boolean valid = false;
+    // A new connection must never inherit the previous server's inventory or keep it alive.
+    private static java.lang.ref.WeakReference<Object> capturedOn = new java.lang.ref.WeakReference<>(null);
 
     static { Arrays.fill(CACHE, ItemStack.EMPTY); }
 
@@ -35,7 +37,10 @@ public final class EnderChestSnapshot {
         if (menu.getRowCount() != 3) return;
         Container c = menu.getContainer();
         if (c.getContainerSize() < 27) return;
-        boolean changed = !valid;
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null) return;
+        boolean changed = capturedOn.get() != connection;
+        if (changed) Arrays.fill(CACHE, ItemStack.EMPTY);
         for (int i = 0; i < 27; i++) {
             ItemStack item = c.getItem(i);
             if (!ItemStack.matches(CACHE[i], item)) {
@@ -45,14 +50,17 @@ public final class EnderChestSnapshot {
         }
         if (changed) {
             snapshotView = Collections.unmodifiableList(new ArrayList<>(Arrays.asList(CACHE)));
-            valid = true;
+            capturedOn = new java.lang.ref.WeakReference<>(connection);
         }
     }
 
     /** Read-only view of the most recently captured slots. */
     public static List<ItemStack> view() {
-        return snapshotView;
+        return hasData() ? snapshotView : List.of();
     }
 
-    public static boolean hasData() { return valid; }
+    public static boolean hasData() {
+        var client = Minecraft.getInstance();
+        return client != null && client.getConnection() != null && capturedOn.get() == client.getConnection();
+    }
 }

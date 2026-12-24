@@ -35,7 +35,7 @@ import net.minecraft.network.chat.Component;
 final class HistoryPage implements PhenomenaScreen.Page {
   private static final int ROW_H = 30;
   private final PhenomenaScreen s;
-  private String comparisonId;
+  private boolean headerRecording;
   private FightAnalytics reviewSource;
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
@@ -214,8 +214,12 @@ final class HistoryPage implements PhenomenaScreen.Page {
   @Override
   public void build(Content c) {
     var f = selected();
-    if (s.state.detail && f != null) detail(c, f);
-    else {
+    if (s.state.detail && f != null) {
+      if (!headerRecording) c.actions(recordButton().content());
+      detail(c, f);
+      c.heading("Manage recording");
+      c.setting("Delete this recording", "Saved clips and exported reports stay on disk.", deleteButton());
+    } else {
       s.state.closeDetail();
       list(c);
     }
@@ -230,8 +234,20 @@ final class HistoryPage implements PhenomenaScreen.Page {
         | (PhenomenaClient.liveWorld() ? 4 : 0);
   }
 
-  private void recording(Content c) {
+  void headerRecording(boolean shown) { headerRecording = shown; }
+
+  KButton recordButton() {
     boolean manual = PhenomenaClient.recording.manual();
+    return new KButton(manual ? "End recording" : "Start recording", KButton.Style.PRIMARY, () -> {
+      if (manual) RecordingCommands.end();
+      else RecordingCommands.start();
+      s.rebuild();
+    }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
+        && PhenomenaClient.liveWorld())).tooltip(manual ? "Save this manual session."
+            : "Join a world with Pulsar enabled to start a manual session.");
+  }
+
+  private void recording(Content c) {
     var modes = PulsarMemory.ReplayFilter.values();
     var footage = s.dropdown("footage", () -> s.state.replayFilter == PulsarMemory.ReplayFilter.ALL
             ? "Replays: All" : s.state.replayFilter.label,
@@ -242,27 +258,16 @@ final class HistoryPage implements PhenomenaScreen.Page {
         }).enabled(!PhenomenaClient.history.isEmpty()).tooltip("Filter by the best replay in Memory. Recording pauses do not count as footage.");
     var folders = s.dropdown("folders", () -> "Open folder", List.of("Recordings folder", "Exports folder"),
         () -> -1, i -> FightActions.openFolder(i == 0 ? SafePaths.Managed.FIGHTS : SafePaths.Managed.EXPORTS));
-    var record = new KButton(manual ? "End recording" : "Start recording", KButton.Style.PRIMARY, () -> {
-      if (manual) RecordingCommands.end();
-      else RecordingCommands.start();
-      s.rebuild();
-    }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
-        && PhenomenaClient.liveWorld()));
-    int room = (c.width - 8) / 3;
-    if (record.preferredWidth(s.getFont()) + 16 <= room)
-      record.icon(com.aurora.client.screen.IconCatalog.glyph(manual ? "stop" : "radio_button_checked"));
-    if (folders.preferredWidth(s.getFont()) + 16 <= room)
-      folders.icon(com.aurora.client.screen.IconCatalog.glyph("folder_open"));
-    c.row(record.content(), folders.content(), footage.content());
+    if (headerRecording) c.row(folders.content(), footage.content());
+    else c.row(recordButton().content(), folders.content(), footage.content());
   }
 
   private void list(Content c) {
     if (PhenomenaClient.history.isEmpty()) {
       replayOptions = null;
       recording(c);
-      c.guide("history", "No recordings yet",
-          "Finished fights and manual sessions appear here, each with its reach, aim and jump"
-              + " resets and an offline report.");
+      c.guide("history", "No recordings yet", AnalysisSupport.captureStep());
+      AnalysisSupport.captureActions(c);
       return;
     }
     builtQuery = s.state.historyQuery;
@@ -310,6 +315,17 @@ final class HistoryPage implements PhenomenaScreen.Page {
           new KButton("Retry", s.replay::retry).enabled(!s.replay.looking()).content());
     if (fights.isEmpty()) {
       c.heading("No matching recordings");
+      if (filtering && builtQuery.isBlank() && s.state.opponent == null && s.state.outcome == HistoryQuery.OutcomeFilter.ALL) {
+        c.text(switch (s.state.replayFilter) {
+          case FULL -> "No playable clip covers the whole fight. Check partial replays or extend the Memory buffer for future fights.";
+          case PARTIAL -> "No fight here has a replay covering only part of it.";
+          case OTHER -> "No fight here needs a different Minecraft version to play its linked clip.";
+          case NONE -> "Every recording here already has a replay.";
+          default -> com.aurora.client.memory.MemoryStatus.fightHint();
+        });
+        if (s.state.replayFilter == PulsarMemory.ReplayFilter.PLAYABLE || s.state.replayFilter == PulsarMemory.ReplayFilter.FULL)
+          AnalysisSupport.captureActions(c);
+      }
       c.text("Show " + (total == 1 ? "the only recording" : "all " + recordings(total)) + " and keep your sort order.");
       c.row(new KButton("Clear filters", KButton.Style.PRIMARY, this::clearFilters).content());
       return;
@@ -322,7 +338,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
         ? new KButton("Save clip", () -> s.replay.save(selected)).tooltip("Save the clip offered in chat.")
         : has && s.replay.saving() ? new KButton("Saving…", () -> {}).enabled(false)
         : other != null ? new KButton("Find clip", s::locateClip)
-            .tooltip("Find this clip in Memories. Playback needs Minecraft " + other.meta().minecraftVersion() + ".")
+            .tooltip("Find this clip in Memory Library. Playback needs Minecraft " + other.meta().minecraftVersion() + ".")
         : has && !playable && s.replay.incomplete() ? new KButton("Retry", s.replay::retry).enabled(!s.replay.looking())
             .tooltip("Couldn’t check every Memory clip. Look again for a replay.")
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
@@ -331,7 +347,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     c.recordings(table, fights.size(), ROW_H,
         new KButton("Details", KButton.Style.PRIMARY, () -> open(s.state.selectedFight)).enabled(has).content(),
         replay.content(),
-        reportButton(false), exportButton(), deleteButton());
+        reportButton(false), exportButton());
   }
 
   private void clearFilters() {
@@ -421,28 +437,28 @@ final class HistoryPage implements PhenomenaScreen.Page {
     var st = f.statistics();
     s.replay.select(f);
     ReplayRow.add(c, f, false);
-    c.row(reportButton(true), exportButton(), deleteButton());
+    c.row(reportButton(true), exportButton());
     c.heading(
         resultLabel(f) + " / " + duration(f.durationNanos()),
         f.manual() ? "Manual session" : PulsarLabels.opponent(f));
     c.text(provenance(f.resolution()));
-    boolean pinned = f.id().equals(comparisonId);
-    c.row(new KButton(comparisonId != null ? "Clear comparison" : "Compare with this", () -> {
-      comparisonId = comparisonId != null ? null : f.id();
+    boolean pinned = f.id().equals(s.state.comparisonId);
+    c.row(new KButton(s.state.comparisonId != null ? "Clear comparison" : "Compare with this", () -> {
+      s.state.comparisonId = s.state.comparisonId != null ? null : f.id();
       s.rebuild();
-    }).tooltip(comparisonId != null ? "Stop comparing recordings."
+    }).tooltip(s.state.comparisonId != null ? "Stop comparing recordings."
         : "Pin this recording, then open another to compare their results.").content());
-    if (comparisonId == null) {
+    if (s.state.comparisonId == null) {
       var previous = PhenomenaClient.history.stream()
           .filter(other -> !other.manual() && other.startEpochMillis() < f.startEpochMillis())
           .findFirst().orElse(null);
       if (previous != null) c.row(new KButton("Compare previous fight", () -> {
-        comparisonId = previous.id();
+        s.state.comparisonId = previous.id();
         s.rebuild();
       }).tooltip("Compare accuracy, reach, hits and jump timing with the previous fight.").content());
     }
-    if (comparisonId != null && !pinned) {
-      var baseline = PhenomenaClient.history.stream().filter(r -> comparisonId.equals(r.id())).findFirst().orElse(null);
+    if (s.state.comparisonId != null && !pinned) {
+      var baseline = PhenomenaClient.history.stream().filter(r -> s.state.comparisonId.equals(r.id())).findFirst().orElse(null);
       if (baseline != null) {
         if (s.replay.sharesClip(baseline)) {
           c.row(new KButton("Review both fights", () -> s.replay.watchBoth(s, baseline))
@@ -510,7 +526,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
       c.note(REACH_REQUIREMENTS);
       return;
     }
-    c.heading(a.reach.eligible() == 0 ? "Estimated reach on misses" : "Reach per hit",
+    c.heading("How far away was each attack?",
         replays == null ? "Time into the fight" : playableCount == 0 ? "Click a point to inspect"
             : playableCount < moments.size() ? "Click to inspect or replay" : "Click a point to replay");
     Chart chart = new Chart(distances, 0, Double.NaN, "m", "s", null, grid(), true,
@@ -518,6 +534,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (selectedMoment != null)
       chart.selectedAttack(selectedMoment.fightMs() / 1000.0, selectedMoment.reach());
     c.block(c.chartHeight(), chart);
+    c.note("Seconds into the fight · Distance in blocks. Hollow points are estimates for attacks without a hit.");
   }
 
   private void attackHeading(Content c, PulsarMemory.AttackIndex attacks, String range) {

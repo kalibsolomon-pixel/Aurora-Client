@@ -75,6 +75,10 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     private ScreenshotIndex.Entry selected;
     private enum EditMode { NONE, CROP, REDACT }
     private EditMode editMode = EditMode.NONE;
+    private Path savedCopy;
+    private boolean redactedCopy;
+
+    private boolean viewingCopy() { return selected != null && selected.path().equals(savedCopy); }
     private boolean draggingEdit;
     private boolean savingEdit;
     private float cropX0, cropY0, cropX1, cropY1;
@@ -219,7 +223,8 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     private void buildRenameField(int bh) {
         int renameY = panelY + UiDensity.HEADER + 4;
         int applyW = 64;
-        int fieldW = Math.max(80, bodyW - applyW - 6);
+        int deleteW = Math.min(bodyW / 3, buttonWidth("Confirm delete"));
+        int fieldW = Math.max(40, bodyW - applyW - deleteW - 12);
         if (renameField == null) {
             renameField = new EditBox(this.font, bodyX, renameY, fieldW, bh, Component.literal("Rename screenshot"));
             // Let the validator explain oversized input instead of silently committing a clipped name.
@@ -234,50 +239,44 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
         this.addRenderableWidget(ButtonWidget.semantic(bodyX + fieldW + 6, renameY, applyW, bh,
                 Component.literal("Rename"), "Renames this screenshot file.", this::commitRename)
                 .glassBackground(true));
+        deleteBtn = addRenderableWidget(ButtonWidget.semantic(bodyX + bodyW - deleteW, renameY, deleteW, bh,
+                Component.literal(deleteConfirm.isArmed() ? "Confirm delete" : "Delete"),
+                "Permanently deletes this screenshot. Press again to confirm.", this::deleteSelected).destructive(true));
+        deleteBtnArmed = deleteConfirm.isArmed();
         bodyY = renameY + bh + 12;
     }
 
     private void buildFileActions(int y, int height) {
-        boolean cropping = editMode == EditMode.CROP;
-        String cropLabel = cropping ? "Cancel crop" : "Crop";
         int gap = 6;
-        int[] widths = UiDensity.fitRowWidths(bodyW, gap, buttonWidth("Copy"), buttonWidth(cropLabel),
-                buttonWidth(cropping ? "Save crop" : "Redact"), buttonWidth("Open"), buttonWidth("Confirm delete"));
+        if (editMode == EditMode.CROP) {
+            int half = (bodyW - gap) / 2;
+            cropBtn = addRenderableWidget(ButtonWidget.semantic(bodyX, y, half, height,
+                    Component.literal("Cancel crop"), "Keep the original screenshot.", this::cancelEdit));
+            buildSaveAction(bodyX + half + gap, y, half, height, "Save cropped copy",
+                    "Save the selected region as a new PNG alongside the original.");
+            return;
+        }
+        String copy = viewingCopy() ? redactedCopy ? "Copy redacted" : "Copy cropped" : "Copy";
+        int[] widths = UiDensity.fitRowWidths(bodyW, gap, buttonWidth(copy), buttonWidth("Crop"),
+                buttonWidth("Redact"), buttonWidth("Open"), buttonWidth("Folder"));
         int x = bodyX;
-        this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[0], height,
-                Component.literal("Copy"), "Copies this screenshot image to your system clipboard.", this::copySelected)
-                .glassBackground(true)).active = !cropping;
+        addRenderableWidget(ButtonWidget.semantic(x, y, widths[0], height, Component.literal(copy),
+                "Copy " + selected.fileName() + " to the clipboard.", this::copySelected)
+                .glassStyle(Button.GlassStyle.STAINED).primary(true));
         x += widths[0] + gap;
-
-        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[1], height,
-                Component.literal(cropLabel),
-                cropping ? "Returns to the screenshot preview." : "Select a region to save as a cropped copy.",
-                cropping ? this::cancelEdit : () -> enterEdit(EditMode.CROP)).glassBackground(true));
+        cropBtn = addRenderableWidget(ButtonWidget.semantic(x, y, widths[1], height, Component.literal("Crop"),
+                "Select a region to save as a cropped copy.", () -> enterEdit(EditMode.CROP)));
         cropBtn.active = false;
         x += widths[1] + gap;
-
-        if (cropping) {
-            buildSaveAction(x, y, widths[2], height, "Save crop",
-                    "Saves the selected region as a new PNG file alongside the original.");
-        } else {
-            redactBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[2], height,
-                    Component.literal("Redact"), "Cover sensitive details with opaque masks and save a copy.",
-                    () -> enterEdit(EditMode.REDACT)).glassBackground(true));
-            redactBtn.active = false;
-        }
+        redactBtn = addRenderableWidget(ButtonWidget.semantic(x, y, widths[2], height, Component.literal("Redact"),
+                "Cover private details with opaque masks and save a copy.", () -> enterEdit(EditMode.REDACT)));
+        redactBtn.active = false;
         x += widths[2] + gap;
-
-        this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[3], height,
-                Component.literal("Open"), "Opens this screenshot in your system image viewer.",
-                () -> { if (selected != null) NativeUi.openPath(selected.path()); }).glassBackground(true)).active = !cropping;
+        addRenderableWidget(ButtonWidget.semantic(x, y, widths[3], height, Component.literal("Open"),
+                "Open this screenshot in your image viewer.", () -> { if (selected != null) NativeUi.openPath(selected.path()); }));
         x += widths[3] + gap;
-
-        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[4], height,
-                Component.literal(deleteConfirm.isArmed() ? "Confirm delete" : "Delete"),
-                "Deletes this screenshot permanently. Press again to confirm.",
-                this::deleteSelected).destructive(true));
-        deleteBtn.active = !cropping;
-        deleteBtnArmed = deleteConfirm.isArmed();
+        addRenderableWidget(ButtonWidget.semantic(x, y, widths[4], height, Component.literal("Folder"),
+                "Open the screenshots folder.", this::openScreenshotsFolder));
     }
 
     private void buildRedactionActions(int y, int height) {
@@ -350,6 +349,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
+        scroll.set(scroll.current());
         ScreenshotIO.invalidateDecodes();
         detailSession++;
         if (entry != null) focusedGridPath = entry.path();
@@ -387,6 +387,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
         }
         try {
             Path renamed = ScreenshotIndex.rename(selected.path(), raw);
+            if (viewingCopy()) savedCopy = renamed;
             String fileName = renamed.getFileName().toString();
             openDetail(new ScreenshotIndex.Entry(renamed, fileName, ScreenshotIndex.stripPng(fileName),
                     selected.modifiedMs(), selected.sizeBytes()));
@@ -464,9 +465,11 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
                     Throwable cause = err instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
                             ? ce.getCause() : err;
                     toast.flash((redact ? "Redaction failed: " : "Crop failed: ") + cause.getMessage(), 2200L);
-                    saveEditBtn.setMessage(Component.literal(redact ? "Save redacted copy" : "Save crop"));
+                    saveEditBtn.setMessage(Component.literal(redact ? "Save redacted copy" : "Save cropped copy"));
                 } else {
                     // Drop all actions bound to the original before the edited copy is indexed.
+                    savedCopy = out;
+                    redactedCopy = redact;
                     openDetail(null);
                     toast.flash("Saved " + out.getFileName(), 2000L);
                     rescanAsync(out);
@@ -488,7 +491,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
             } catch (Exception e) {
                 toast.flash("Delete failed", 2000L);
             }
-        }
+        } else toast.flash("Delete permanently? Press Confirm delete.", 2200L);
         syncDeleteButton();
     }
 
@@ -754,12 +757,13 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
                     onBg, false);
             renderGrid(ctx, mouseX, mouseY, onBg, muted);
         } else {
-            String title = AuroraFontRenderer.ellipsizeRole(this.font, selected.displayName(),
+            String prefix = viewingCopy() ? (redactedCopy ? "Redacted copy · " : "Cropped copy · ") : "";
+            String title = AuroraFontRenderer.ellipsizeRole(this.font, prefix + selected.displayName(),
                     Math.max(40, headerRightLimit - detailTitleX), AuroraFontRenderer.Role.TITLE);
             ctx.text(this.font, AuroraFontRenderer.role(title, AuroraFontRenderer.Role.TITLE),
                     detailTitleX,
                     AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
-                    onBg, false);
+                    viewingCopy() ? ThemeManager.color(ThemeToken.ACCENT) : onBg, false);
             renderDetailPreview(ctx, secondary, muted);
         }
 
@@ -865,7 +869,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
         int pad = 6;
         sourceW = tex.sourceWidth();
         sourceH = tex.sourceHeight();
-        int infoH = editMode == EditMode.REDACT ? 25 : 14;
+        int infoH = editMode == EditMode.NONE ? 14 : 26;
         int availW = Math.max(1, bodyW - pad * 2);
         int availH = Math.max(1, bodyH - pad * 2 - infoH);
         double scale = Math.min((double) availW / tex.width(), (double) availH / tex.height());
@@ -878,6 +882,12 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
                 previewX, previewY, 0f, 0f, previewW, previewH, previewW, previewH, previewW, previewH, -1);
 
         if (editMode == EditMode.CROP) {
+            var bounds = ScreenshotIndex.computeCropRect(sourceW, sourceH, cropX0, cropY0, cropX1, cropY1);
+            boolean valid = bounds.width() >= 4 && bounds.height() >= 4;
+            saveEditBtn.active &= valid;
+            drawPreviewCaption(ctx, "X " + bounds.x() + " · Y " + bounds.y() + " · "
+                    + bounds.width() + "×" + bounds.height() + " px" + (valid ? "" : " · Minimum 4×4"),
+                    bodyY + bodyH - 25, secondary);
             int cx0 = previewX + Math.round(Math.min(cropX0, cropX1) * previewW);
             int cy0 = previewY + Math.round(Math.min(cropY0, cropY1) * previewH);
             int cx1 = previewX + Math.round(Math.max(cropX0, cropX1) * previewW);
@@ -894,10 +904,10 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
             ctx.fill(Math.max(cx0, cx1 - 1), cy0, cx1, cy1, accent);
         } else if (editMode == EditMode.REDACT) {
             for (int i = 0; i < masks.size(); i++) {
-                if (i != activeMask) drawMask(ctx, masks.get(i), false);
+                if (i != activeMask) drawMask(ctx, masks.get(i), false, i + 1);
             }
-            if (activeMask >= 0) drawMask(ctx, masks.get(activeMask), true);
-            if (draftMask != null) drawMask(ctx, draftMask, true);
+            if (activeMask >= 0) drawMask(ctx, masks.get(activeMask), true, activeMask + 1);
+            if (draftMask != null) drawMask(ctx, draftMask, true, masks.size() + 1);
         }
 
         String info = tex.sourceWidth() + "×" + tex.sourceHeight() + "  •  "
@@ -907,7 +917,9 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
             String hint = masks.isEmpty() ? "Drag on the image to cover sensitive details"
                     : "Click a mask to select it. Arrows move, Shift + arrows resize, Delete removes.";
             drawPreviewCaption(ctx, hint, bodyY + bodyH - 24, secondary);
-            info += "  •  " + masks.size() + (masks.size() == 1 ? " mask" : " masks");
+            info = masks.isEmpty() ? "Opaque masks · Original kept"
+                    : (activeMask < 0 ? masks.size() + " opaque masks"
+                            : "Opaque mask " + (activeMask + 1) + " of " + masks.size()) + " · Page Up / Down to select";
         }
         drawPreviewCaption(ctx, info, bodyY + bodyH - 13, secondary);
     }
@@ -918,13 +930,16 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
                 AuroraFontRenderer.captionY(this.font, y, 0), color);
     }
 
-    private void drawMask(GuiGraphicsExtractor ctx, ScreenshotRedaction.Rect mask, boolean active) {
+    private void drawMask(GuiGraphicsExtractor ctx, ScreenshotRedaction.Rect mask, boolean active, int number) {
         if (mask.empty()) return;
         int left = previewX + (int) ((double) mask.left() * previewW / sourceW);
         int top = previewY + (int) ((double) mask.top() * previewH / sourceH);
         int right = previewX + (int) Math.ceil((double) mask.right() * previewW / sourceW);
         int bottom = previewY + (int) Math.ceil((double) mask.bottom() * previewH / sourceH);
         ctx.fill(left, top, right, bottom, ScreenshotRedaction.MASK_ARGB);
+        String label = Integer.toString(number);
+        if (right - left >= font.width(label) + 6 && bottom - top >= font.lineHeight + 5)
+            ctx.text(font, label, left + 3, top + 3, 0xffffffff, false);
         if (!active) return;
         int accent = MaterialSurface.color(ThemeToken.ACCENT);
         ctx.fill(left, top, right, top + 1, accent);

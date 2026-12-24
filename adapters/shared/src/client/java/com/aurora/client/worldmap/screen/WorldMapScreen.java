@@ -54,7 +54,19 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
     private String status = "";
     private final MarkerLabelLayout nameLayout = new MarkerLabelLayout();
 
-    public WorldMapScreen() { super(Component.literal("World Map")); }
+    private final Screen parent;
+    private boolean actionsOpen;
+    private ButtonWidget actions;
+    private int menuX, menuY, menuW, menuH;
+    private Waypoint menuPoint;
+    private int menuWorldX, menuWorldZ;
+
+    public WorldMapScreen() { this(null); }
+
+    public WorldMapScreen(Screen parent) {
+        super(Component.literal("World Map"));
+        this.parent = parent;
+    }
 
     // ---- Chrome geometry (premium-design audit, 2026-10-19) ----
     // One top toolbar bar (navigation leading, screen actions trailing, Done
@@ -122,8 +134,67 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
                 Component.literal("Settings"), "Map appearance, caching and legacy import.",
                 () -> com.aurora.client.adapter.NativeUi.setScreen(minecraft, new FeatureDetailScreen(this,
                         FeatureRegistry.modules().stream().filter(f -> f.id.equals("world_map")).findFirst().orElseThrow()))));
+        int actionsW = Math.min(width / 3, Math.max(68, font.width("Actions") + 22));
+        actions = addRenderableWidget(ButtonWidget.semantic(right - actionsW, statusTop() + 1,
+                actionsW, STATUS_H - 2, Component.literal("Actions"),
+                "Map controls and actions at the center. Shift-right-click to choose a point.", () -> {
+                    if (actionsOpen) closeActions();
+                    else openActions(width / 2, height / 2);
+                }));
+        if (actionsOpen) buildActions();
         if (follow) centerPlayer();
         lastFrame = System.nanoTime();
+    }
+
+    private void openActions(int x, int y) {
+        dragging = false;
+        actionsOpen = true;
+        menuWorldX = (int) Math.floor(viewport.worldX(x, width));
+        menuWorldZ = (int) Math.floor(viewport.worldZ(y, height));
+        menuPoint = null;
+        for (var marker : markers) {
+            if (markerHit(x, y, screenX(marker.x + .5), screenZ(marker.z + .5))) {
+                menuPoint = marker;
+                break;
+            }
+        }
+        setFocused(null);
+        rebuildWidgets();
+    }
+
+    private void closeActions() {
+        actionsOpen = false;
+        menuPoint = null;
+        rebuildWidgets();
+    }
+
+    private void buildActions() {
+        menuW = Math.min(width - 2 * BAR_PAD, Math.max(210, font.width("Shift-click a marker to navigate") + 36));
+        menuX = width - BAR_PAD - menuW;
+        menuH = 3 * CTRL_H + 2 * (font.lineHeight + 4) + 22;
+        menuY = statusTop() - menuH - 3;
+        int x = menuX + GAP, y = menuY + menuH - 3 * (CTRL_H + 4) - 2, w = menuW - 2 * GAP;
+        addRenderableWidget(ButtonWidget.semantic(x, y, w, CTRL_H,
+                Component.literal("Add here · Right-click"), "Add a waypoint at " + menuWorldX + ", " + menuWorldZ,
+                () -> { closeActions(); addAt(menuWorldX, menuWorldZ); }));
+        var point = menuPoint;
+        var feature = WaypointFeature.get();
+        boolean stop = point != null && feature != null && point.id.equals(feature.navigationId());
+        addRenderableWidget(ButtonWidget.semantic(x, y + CTRL_H + 4, w, CTRL_H,
+                Component.literal(stop ? "Stop navigation · Shift-click" : "Navigate · Shift-click a marker"),
+                "Choose a waypoint with Shift-right-click.", () -> {
+                    if (feature != null && point != null) feature.navigateTo(stop ? null : point);
+                    closeActions();
+                })).active = point != null;
+        addRenderableWidget(ButtonWidget.semantic(x, y + 2 * (CTRL_H + 4), w, CTRL_H,
+                Component.literal("Follow player · P"), "Return to the live dimension.",
+                () -> { closeActions(); centerPlayer(); }));
+    }
+
+    private void addAt(int x, int z) {
+        int y = minecraft.player == null ? 64 : minecraft.player.blockPosition().getY();
+        com.aurora.client.adapter.NativeUi.setScreen(minecraft, new WaypointEditScreen(this,
+                new Waypoint("Waypoint", x, y, z, dimension(), 0xFFFFAA00), true));
     }
 
     private String dimension() {
@@ -251,19 +322,28 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
         String position = (int) Math.floor(viewport.worldX(mx, width)) + ", "
                 + (int) Math.floor(viewport.worldZ(my, height)) + "  \u00b7  " +
                 String.format(java.util.Locale.ROOT, "%.2f px/block", viewport.scale());
+        position = AuroraFontRenderer.ellipsize(font, position, actions.getX() - BAR_PAD - 14, 1);
         g.text(font, position, BAR_PAD + 8, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
         // Right side of the status bar: a transient status message, else the
         // gesture hint (muted; dropped entirely when there is no room).
-        int trailingRoom = width - 2 * BAR_PAD - 16 - font.width(position) - 16;
+        int trailingRoom = actions.getX() - BAR_PAD - 30 - font.width(position);
         String trailing = !status.isEmpty() ? status : target == null ? gestureHint(trailingRoom)
                 : "D to center  ·  " + location(target) + "  ·  " + target.name;
         if (trailingRoom > 40 && !trailing.isEmpty()) {
             String fitted = AuroraFontRenderer.ellipsize(font, trailing, trailingRoom, 1);
-            g.text(font, fitted, width - BAR_PAD - 8 - font.width(fitted), textY,
+            g.text(font, fitted, actions.getX() - 6 - font.width(fitted), textY,
                     ThemeManager.color(status.isEmpty() ? ThemeToken.ON_BACKGROUND_MUTED : ThemeToken.ON_SURFACE), false);
         }
+        if (actionsOpen) {
+            MaterialSurface.floatingPanel(g, menuX, menuY, menuW, menuH, 5);
+            String at = menuPoint == null ? menuWorldX + ", " + menuWorldZ : menuPoint.name;
+            g.text(font, AuroraFontRenderer.ellipsize(font, at, menuW - 16, 1), menuX + 8, menuY + 6,
+                    MaterialSurface.color(ThemeToken.ON_SURFACE), false);
+            g.text(font, AuroraFontRenderer.ellipsize(font, "Drag to pan · Wheel to zoom", menuW - 16, 1),
+                    menuX + 8, menuY + 10 + font.lineHeight, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        }
         super.extractRenderState(g, mx, my, delta);
-        if (hovered != null && my >= topBarBottom() && my < statusTop()) {
+        if (!actionsOpen && hovered != null && my >= topBarBottom() && my < statusTop()) {
             String details = hovered.x + ", " + hovered.y + ", " + hovered.z + "  ·  " + location(hovered);
             String action = hovered.id.equals(destination) ? "Shift-click to stop navigation" : "Shift-click to navigate";
             int tw = Math.min(width - 16, Math.max(font.width(hovered.name),
@@ -385,7 +465,12 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (super.mouseClicked(event, doubleClick)) return true;
+        if (actionsOpen && !actions.isMouseOver(event.x(), event.y())
+                && (event.x() < menuX || event.x() >= menuX + menuW || event.y() < menuY || event.y() >= statusTop())) {
+            closeActions();
+            return true;
+        }
+        if (super.mouseClicked(event, doubleClick) || actionsOpen) return true;
         if (event.y() < topBarBottom() || event.y() >= statusTop()) return true;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (Waypoint waypoint : markers) {
@@ -402,12 +487,9 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
             dragging = true; follow = false; setFocused(null); return true;
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
-            int x = (int) Math.floor(viewport.worldX(event.x(), width));
-            int z = (int) Math.floor(viewport.worldZ(event.y(), height));
-            int y = minecraft.player == null ? 64 : minecraft.player.blockPosition().getY();
-            // Color regions do not contain heights: the editor exposes Y explicitly.
-            com.aurora.client.adapter.NativeUi.setScreen(minecraft, new WaypointEditScreen(this,
-                    new Waypoint("Waypoint", x, y, z, dimension(), 0xFFFFAA00), true)); return true;
+            if (event.hasShiftDown()) openActions((int) event.x(), (int) event.y());
+            else addAt((int) Math.floor(viewport.worldX(event.x(), width)), (int) Math.floor(viewport.worldZ(event.y(), height)));
+            return true;
         }
         return false;
     }
@@ -417,10 +499,16 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
     }
     @Override public boolean mouseReleased(MouseButtonEvent event) { dragging = false; return super.mouseReleased(event); }
     @Override public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        if (actionsOpen) return true;
         if (sy == 0 || y < topBarBottom() || y >= statusTop()) return false;
         follow = false; viewport.zoom(sy > 0 ? 2 : .5, x, y, width, height); return true;
     }
     @Override public boolean keyPressed(KeyEvent event) {
+        if (actionsOpen && (event.key() == InputConstants.KEY_ESCAPE || event.key() == InputConstants.KEY_P)) {
+            closeActions();
+            if (event.key() == InputConstants.KEY_P) centerPlayer();
+            return true;
+        }
         if (coordinates.isFocused()) {
             if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
                 goToCoordinates(); return true;
@@ -448,6 +536,6 @@ public final class WorldMapScreen extends NativeGui.ScreenBase implements Themed
     @Override public void onClose() {
         WorldMapClient engine = WorldMapClient.get();
         if (engine != null) engine.restoreLiveDimension();
-        com.aurora.client.adapter.NativeUi.setScreen(minecraft, null);
+        com.aurora.client.adapter.NativeUi.setScreen(minecraft, parent);
     }
 }

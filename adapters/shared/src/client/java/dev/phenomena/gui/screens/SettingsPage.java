@@ -15,6 +15,50 @@ import java.util.function.*;
 /** Configuration grouped into sections. Changes apply immediately and save on close. */
 final class SettingsPage implements PhenomenaScreen.Page {
   private final PhenomenaScreen s;
+  private Boolean focusTargets;
+  private List<String> steps = List.of(), intervals = List.of();
+  private long stepsAt;
+  private double target, tolerance;
+  private int ticks;
+
+  void focusCombat(boolean targets) { focusTargets = targets; }
+
+  private void anchor(Content c, boolean targets) {
+    if (focusTargets != null && focusTargets == targets) {
+      c.finishSections();
+      s.state.setScroll(c.y());
+      focusTargets = null;
+    }
+  }
+
+  private List<String> captureSteps() {
+    long now = System.nanoTime();
+    if (!steps.isEmpty() && now - stepsAt < 250_000_000L) return steps;
+    stepsAt = now;
+    var cfg = c();
+    String tracking = !com.aurora.client.config.AuroraConfig.get().pulsarEnabled ? "Turn on Pulsar in Overview"
+        : !cfg.tracking ? "Off · Manual only" : s.capture.view().title();
+    steps = List.of("1 · Track fights: " + tracking,
+        "2 · Keep results: " + (cfg.recording ? "Automatic wins and losses" : "Manual saves only"),
+        "3 · Memory offer: " + (!cfg.memoryPrompt ? "Offers off"
+            : !com.aurora.client.config.AuroraConfig.get().memoryEnabled ? "Memory is off"
+            : com.aurora.client.memory.MemoryStatus.recent()));
+    return steps;
+  }
+
+  private List<String> intervals() {
+    var cfg = c();
+    if (intervals.isEmpty() || cfg.perfectReachTarget != target || cfg.perfectReachTolerance != tolerance
+        || cfg.jumpWindowTicks != ticks) {
+      target = cfg.perfectReachTarget;
+      tolerance = cfg.perfectReachTolerance;
+      ticks = cfg.jumpWindowTicks;
+      intervals = List.of("Reach interval: " + Format.number(Math.max(0, target - tolerance), 2)
+              + "–" + Format.number(target + tolerance, 2) + " blocks",
+          "Jump window: " + (ticks == 0 ? "Same tick only" : "−" + ticks + " to +" + ticks + " client ticks"));
+    }
+    return intervals;
+  }
 
   SettingsPage(PhenomenaScreen s) {
     this.s = s;
@@ -86,7 +130,9 @@ final class SettingsPage implements PhenomenaScreen.Page {
 
   private void recording(Content c) {
     var cfg = c();
-    c.heading("Tracking");
+    c.heading("From a fight to a clip");
+    stepsAt = 0;
+    c.lines(3, new Blocks.Lines(this::captureSteps));
     c.setting(
         "Automatic capture",
         "Uses configured server announcements or generic combat on other servers. Manual recording"
@@ -110,6 +156,11 @@ final class SettingsPage implements PhenomenaScreen.Page {
             + " as a Memory clip from just before it began. Needs Memory to be on.",
         toggle(
             "Offer to save fights in Memory", () -> cfg.memoryPrompt, v -> cfg.memoryPrompt = v));
+    c.text("After a player fight or manual session with a hit, use Save in chat or Save clip in History. "
+        + "Both use the same offer for up to five minutes. Only the two newest offers stay available.");
+    c.actions(new KButton("Memory settings", () -> com.aurora.client.memory.MemoryStatus.setup(s)).content(),
+        new KButton("Capture overview", () -> s.selectTab(dev.phenomena.gui.ui.UiState.Tab.OVERVIEW)).content());
+    c.heading("History and retention");
     c.setting(
         "Recordings kept",
         "Maximum recordings in session history; existing files are preserved.",
@@ -177,7 +228,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
             v -> cfg.serverInactivitySeconds = v));
     c.setting(
         "Result grace",
-        "How long after a fight ends a result announcement can still settle it.",
+        "Seconds to accept a late result after the fight ends. This never extends hit confirmation.",
         slider(
             "Result grace",
             cfg.resultGraceSeconds,
@@ -186,6 +237,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
             .5,
             SettingsPage::secs,
             v -> cfg.resultGraceSeconds = v));
+    anchor(c, false);
+    c.heading("Hit confirmation", "milliseconds after an attack");
     c.setting(
         "Damage confirmation window",
         "How long after an attack a server damage report may confirm it.",
@@ -201,7 +254,9 @@ final class SettingsPage implements PhenomenaScreen.Page {
 
   private void thresholds(Content c) {
     var cfg = c();
-    c.heading("Reach and jump thresholds", "frozen into each new recording");
+    anchor(c, true);
+    c.heading("Measurement targets", "new recordings only");
+    c.lines(2, new Blocks.Lines(this::intervals));
     c.setting(
         "Target reach",
         "Eye to the attack pick's hitbox contact, in blocks.",
@@ -222,7 +277,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
             0,
             .5,
             .02,
-            v -> "±" + Format.number(v, 2),
+            v -> "±" + Format.number(v, 2) + " blocks",
             v -> cfg.perfectReachTolerance = v));
     c.setting(
         "Jump candidate window",
@@ -249,6 +304,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
       var meta = com.aurora.client.screen.FeatureRegistry.modules().stream().filter(m -> m.id.equals("pulsar")).findFirst().orElseThrow();
       com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), new com.aurora.client.screen.FeatureDetailScreen(s, meta));
     }).content());
+    c.setting("Reset dashboard view", "Clear filters, comparison, selection and scroll positions. Keep measurements and recordings.",
+        new KButton("Reset view", s::resetWindow).content());
     c.heading("In this window");
     c.text("1–6 switch tabs. Tab and Shift+Tab move focus; Enter or Space activates. Arrow keys read measurements, adjust sliders and change list selection. Page Up/Down and Home/End scroll. Escape dismisses the current dialog, then returns to the previous screen.");
   }

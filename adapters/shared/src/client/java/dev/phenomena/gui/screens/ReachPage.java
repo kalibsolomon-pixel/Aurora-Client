@@ -35,7 +35,8 @@ final class ReachPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
-    c.heading("Reach and spacing");
+    measureSettings(c, true);
+    c.heading("How far away were confirmed hits?", "blocks");
     if (a.reach.count() > 0 && a.hasDistinctReachSummary()) {
       c.text("Saved totals · " + hits(a.reachCount) + " · average " + meters(a.averageReach())
           + " · max " + meters(a.maxReachOrNaN()));
@@ -55,7 +56,8 @@ final class ReachPage implements PhenomenaScreen.Page {
       }
       return;
     }
-    String window = all.mixed() ? "Varies" : number(all.target(), 2) + " ± " + number(all.tolerance(), 2);
+    String window = all.mixed() ? "Varies" : number(Math.max(0, all.target() - all.tolerance()), 2)
+        + "–" + number(all.target() + all.tolerance(), 2);
     c.stats(
         List.of(
             withLabel(stat("reachWithin", all.within() + " / " + all.count(), percent(all.withinPercent())),
@@ -64,9 +66,9 @@ final class ReachPage implements PhenomenaScreen.Page {
             stat("reachDeviation", meters(all.deviation()), "standard deviation"),
             stat("reachError", meters(all.error()), all.mixed() ? "per recording" : "from " + number(all.target(), 2) + " m"),
             stat("maxReach", meters(all.max()), "eligible hits"),
-            new Stat("Target window", window, all.mixed() ? "per recording" : "when recorded",
-                "Each hit uses the target and tolerance saved with its recording. Change them under Settings > Combat & thresholds.")));
-    c.heading("Reach distribution", "eligible hits per 0.05-block bin");
+            new Stat("Target window", window, all.mixed() ? "per recording" : "blocks · saved",
+                "Each hit uses the target and tolerance saved with its recording. Change them under Settings > Combat.")));
+    c.heading("Where did hits cluster?", "hits per 0.05 blocks");
     c.block(
         c.chartHeight(26) + 26,
         new FlowCharts.ReachHistogram(all, grid()));

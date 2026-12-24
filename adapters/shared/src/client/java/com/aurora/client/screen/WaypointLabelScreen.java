@@ -76,8 +76,9 @@ final class WaypointLabelScreen extends NativeGui.ScreenBase implements ThemedSc
             item.setValue(itemId);
             item.setResponder(this::search);
         }
-        place(text, x + col, top, w - col);
         int held = Math.min(86, w / 4);
+        place(text, x + col, top, w - col - held - gap);
+        button(x + w - held, top, held, "Use name", () -> text.setValue(""));
         place(item, x + col, top + pitch, w - col - held - gap);
         var hand = minecraft.player == null ? null : minecraft.player.getMainHandItem();
         button(x + w - held, top + pitch, held, "Held item", () ->
@@ -181,8 +182,8 @@ final class WaypointLabelScreen extends NativeGui.ScreenBase implements ThemedSc
         if (sample.label.layout() == Layout.HIDDEN) {
             AuroraFontRenderer.drawCentered(g, font, "Label hidden", x + w / 2, cy - font.lineHeight / 2, secondary);
         } else preview.preview(g, font, sample, x + w / 2, cy, w, previewHeight);
-        g.text(font, "Caption", x, AuroraFontRenderer.textY(font, top, h), secondary, false);
-        g.text(font, "Item icon", x, AuroraFontRenderer.textY(font, item.getY(), h), secondary, false);
+        g.text(font, AuroraFontRenderer.ellipsize(font, "Caption", text.getX() - x - 4, 1), x, AuroraFontRenderer.textY(font, top, h), secondary, false);
+        g.text(font, AuroraFontRenderer.ellipsize(font, "Item icon", item.getX() - x - 4, 1), x, AuroraFontRenderer.textY(font, item.getY(), h), secondary, false);
         g.text(font, AuroraFontRenderer.ellipsize(font, match, w - Math.min(86, w / 4) - 8, 1), x,
                 AuroraFontRenderer.textY(font, 2 * item.getY() - top, h),
                 invalidItem ? ThemeManager.color(ThemeToken.STATUS_ERROR) : secondary, false);

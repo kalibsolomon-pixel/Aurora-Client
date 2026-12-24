@@ -93,33 +93,37 @@ public final class SettingsPages {
         // General: how Aurora's menus take input, then sound.
         PAGES.add(new Page("General", List.of(
                 group("quick_start", "Quick Start",
-                        new StatusRow("Setup goal", ProfileTools::goal),
-                        ButtonSetting.semantic("Choose Goal", "Next", ProfileTools::nextGoal)
-                                .description("Choose PvP, SMP, manual recording or a minimal HUD with FPS. No settings change until you switch profiles."),
-                        new StatusRow("Next step", () -> ProfileTools.guidance),
-                        ButtonSetting.semantic("Create Setup Profile", "Create", ProfileTools::setup)
-                                .description("Save a new inactive profile. Performance keeps your machine settings. Recording waits for a manual start."),
-                        ButtonSetting.semantic("Choose a Playstyle", "Profiles", () -> {
-                            var mc = net.minecraft.client.Minecraft.getInstance();
-                            com.aurora.client.adapter.NativeUi.setScreen(mc,
-                                    new ProfileManagerScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
-                        }).description("Create a PvP, SMP or Minimal profile and switch when ready. You can also keep your current settings."),
-                        new StatusRow("Server rules", () -> "Check server rules. Hover a feature summary for fair play notes."),
-                        new StatusRow("Privacy", () -> "Review Share Aurora Logo in World & HUD. Check clips for names and chat before sharing."),
-                        new StatusRow("Compatibility", () -> "See Diagnostics for features handled by other mods."))
+                        new EnumSetting<>("Choose a Playstyle", ProfileTools.Goal.class,
+                                () -> ProfileTools.goal, ProfileTools::choose)
+                                .labels(goal -> goal.title).valueDescriptions(goal -> goal.outcome),
+                        new SectionFooterSetting("Setup preview", () -> ProfileTools.goal.outcome),
+                        ButtonSetting.semantic("Create inactive profile", "Create", ProfileTools::setup)
+                                .description("Create a new profile. Your active profile stays unchanged."),
+                        new SectionFooterSetting("Next step", () -> ProfileTools.guidance),
+                        ButtonSetting.semantic("Switch now", "Switch", ProfileTools::switchNow)
+                                .description("Start using the profile you just created.")
+                                .visibleWhen(() -> ProfileTools.created != null),
+                        ButtonSetting.semantic("Keep current settings", "Done", () -> {
+                            var screen = com.aurora.client.adapter.NativeUi.screen(net.minecraft.client.Minecraft.getInstance());
+                            if (screen != null) screen.onClose();
+                        }).description("Leave Quick Start without switching profiles."),
+                        new SectionFooterSetting("Check server rules before enabling player information or extra visibility. Check names, chat and voices before sharing recordings."),
+                        FeatureRegistry.jump("Server rules · Player Health", "player_health", "Show Players"),
+                        FeatureRegistry.jump("Share Aurora Logo", "nametags", "Share Aurora Logo"),
+                        FeatureRegistry.jump("Streamer Mode", "streamer_mode", "My identity"),
+                        FeatureRegistry.pageLink("Compatibility", "Diagnostics", "Compatibility"))
                         .pageSummary("Optional setup. Use the Features tab anytime to customize Aurora."),
-                group("discover", "Find Features",
-                        ButtonSetting.semantic("Favorites", "Show", () -> SplitMenu.openFilter("@favorites"))
-                                .description("Press Ctrl+D while inspecting a feature to add or remove it. Search with @favorites."),
-                        ButtonSetting.semantic("Recently Changed", "Show", () -> SplitMenu.openFilter("@recent"))
-                                .description("Find the last ten features you edited on this device with @recent."),
-                        ButtonSetting.semantic("Modified Features", "Show", () -> SplitMenu.openFilter("@modified"))
-                                .description("Search @modified for features with switches or settings that differ from defaults."))
-                        .pageSummary("Press Ctrl+D on a feature to favorite it."),
-                group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
+                group("search", "Search", searchInstant, searchTolerance,
+                        new SectionFooterSetting("Example query", () -> switch (cfg.searchTypoTolerance) {
+                            case 0 -> "Exact · crosshair";
+                            case 1 -> "One edit · crosshar finds Crosshair";
+                            case 2 -> "Two edits · crosshirr finds Crosshair";
+                            default -> "Three edits · coordinaxxx finds Coordinates";
+                        })).pageSummary("How the search bar finds features and settings."),
                 entry("text_editing").pageSummary("Keyboard and mouse editing in single-line fields, including chat."),
                 entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
-                group("startup_chime", "Startup Chime", startupChime, chimeSound, previewChime)
+                group("startup_chime", "Startup Chime", startupChime, chimeSound, previewChime,
+                        FeatureRegistry.jump("Gameplay alert sounds", "alerts", "Sound"))
                         .pageSummary("A sound when the main menu is ready."))));
 
         // Group shortcuts by use. Feature rows are mirrors (KeybindSetting#mirror) of the rows on
@@ -153,9 +157,9 @@ public final class SettingsPages {
         FeatureSetting textSize = new SegmentedSetting<>("Text Size", AuroraConfig.TextSize.class,
                         () -> cfg.textSize == null ? AuroraConfig.TextSize.DEFAULT : cfg.textSize,
                         v -> {
+                            // The inspector invalidates text metrics and reflows in place.
                             cfg.textSize = v;
                             AuroraConfig.save();
-                            com.aurora.client.ui.util.MenuScaleContext.applyToOpenScreen();
                         },
                         AuroraConfig.TextSize::getLabel)
                 .resetDefault(() -> defaults.textSize)
@@ -213,6 +217,9 @@ public final class SettingsPages {
         // World & HUD: the world first, then how the HUD editor behaves while you
         // place modules, then the tab list.
         List<FeatureMetadata> worldEntries = new ArrayList<>();
+        worldEntries.add(group("sky", "Sky & Weather",
+                FeatureRegistry.jump("Sky & Weather", "overlays", "Sky Style"))
+                .pageSummary("Overlays controls the skybox, local weather and celestial bodies."));
         if (EphemeraOwnership.ownsWorldVisuals()) {
             worldEntries.add(group("world_visuals", "World Visuals", FeatureRegistry.mappingAction("Open Ephemera Settings",
                     "Adjust Gradient Dithering and Smooth Fog in Ephemera's Visuals tab.",
@@ -231,10 +238,8 @@ public final class SettingsPages {
                         .description("Align nearby edges and centers when moving a module. Hold Shift for free placement."))
                 .pageSummary("Help lining up HUD modules while you move them. Open the editor with the HUD Editor Key."));
         worldEntries.add(entry("tab_list").pageSummary("Clean up and restyle the multiplayer player list."));
+        worldEntries.add(entry("server_list").pageSummary("Drag to reorder servers or use the arrows in Multiplayer."));
         PAGES.add(new Page("World & HUD", List.copyOf(worldEntries)));
-
-        PAGES.add(new Page("Multiplayer", List.of(
-                entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."))));
 
         // Performance: the switches a player changes. Ephemera's engine groups
         // follow once it reports them (attachEphemeraSettings).
@@ -242,12 +247,20 @@ public final class SettingsPages {
                 entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
                 group("debug_screen", "Debug Screen (F3)", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
                         ? new StatusRow("F3 updates", () -> "Managed by Ephemera") : shared.debugEntryCache()).pageSummary("Makes the F3 screen cheaper to draw."),
-                group("maps", "Minimap", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."))));
+                group("maps", "Minimap", shared.minimapRefreshCap(),
+                        new SectionFooterSetting("Lower redraw rates save work but update terrain less often."),
+                        FeatureRegistry.jump("Minimap", "minimap", "Terrain & Colors"))
+                        .pageSummary("Limits how often the minimap redraws its terrain."),
+                group("engine_status", "Engine",
+                        new StatusRow("Source", () -> EphemeraBridge.isLoaded() ? "Ephemera" : "Aurora and Minecraft"),
+                        StatusRow.summary("Renderer", com.aurora.client.adapter.NativeUi::gpuBackend),
+                        new SectionFooterSetting("Engine options marked restart apply next launch. Enable terrain before its dependent options. Mesh shaders require Vulkan."),
+                        FeatureRegistry.pageLink("Diagnostics", "Diagnostics", "Compatibility")))));
 
-        FeatureSetting copyDiagnostics = ButtonSetting.semantic("Copy Diagnostics", "Copy",
+        FeatureSetting copyDiagnostics = ButtonSetting.semantic("Copy report", "Copy",
                 com.aurora.client.diagnostics.DiagnosticsReport::runAndCopy)
                 .description("Closes this menu, measures frame times for 5 seconds, then copies a text report to your clipboard: your mod list, both engines' settings and health, any Aurora feature that could not start and why, the renderer, recent Aurora errors and the frame-time result. Nothing is sent anywhere; paste it where you are asking for help. It contains no account, world or server names.");
-        FeatureSetting copyDiagnosticsDiff = ButtonSetting.semantic("Copy Diagnostics Diff", "Copy",
+        FeatureSetting copyDiagnosticsDiff = ButtonSetting.semantic("Copy changes", "Copy",
                 com.aurora.client.diagnostics.DiagnosticsReport::copyLastDiff)
                 .description("Compares the two latest completed local diagnostics runs. Copies frame times, UI fills, and any health changes.");
         // Diagnostics: the gameplay test as one flow (goal, live readings, test,
@@ -255,6 +268,7 @@ public final class SettingsPages {
         // what, then the one report to attach to bug reports.
         PAGES.add(new Page("Diagnostics", List.of(
                 group("hardware", "Hardware Intelligence",
+                        new SectionFooterSetting("Choose a goal and play for 10 seconds. Review the result, try one change and repeat the route. Then keep or undo it."),
                         new EnumSetting<>("Performance Target", AuroraConfig.PerformanceTarget.class,
                                 () -> cfg.perfTarget, v -> cfg.perfTarget = v)
                                 .resetDefault(() -> defaults.perfTarget)
@@ -272,14 +286,19 @@ public final class SettingsPages {
                         new StatusRow("Last test", HardwareMonitor::result))
                         .pageSummary("Measure ten seconds of play against your FPS goal."),
                 group("test_results", "Test Results",
+                        new StatusRow("Likely limit", () -> HardwareMonitor.advice().cause()),
+                        new SectionFooterSetting("Recommendation", () -> HardwareMonitor.advice().suggestion()),
+                        new StatusRow("Confidence", HardwareMonitor::confidence),
+                        new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
+                        new SectionFooterSetting("Confidence depends on similar conditions. Compare repeated runs on the same route."),
                         StatusRow.summary("Average / low / p95", () -> HardwareMonitor.entry(false), HardwareMonitor::summaryRevision),
                         new StatusRow("50 ms or longer", HardwareMonitor::spikes),
                         StatusRow.summary("Test settings", () -> HardwareMonitor.entry(true), HardwareMonitor::summaryRevision),
-                        new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
-                        new StatusRow("Likely limit", () -> HardwareMonitor.advice().cause()),
-                        new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion()))
+                        new SectionFooterSetting("Average is typical FPS. Low describes slow frames. 95% of frames finish within the p95 time. Frames over 50 ms may feel like stutters."))
                         .pageSummary("Review frame times and see what may be limiting performance."),
                 group("trial", "Trial Settings",
+                        StatusRow.summary("Trial status", HardwareMonitor::trialState, HardwareMonitor::summaryRevision),
+                        new SectionFooterSetting("Repeat the route at the same resolution. Changing worlds will undo an active trial."),
                         StatusRow.summary("Next step", HardwareMonitor::nextStep, HardwareMonitor::summaryRevision),
                         StatusRow.summary("Trial change", HardwareMonitor::preview, HardwareMonitor::summaryRevision),
                         ButtonSetting.semantic("Try One Setting", "Apply", HardwareMonitor::tryChange)
@@ -299,13 +318,15 @@ public final class SettingsPages {
                                 .description("Cycle through the last ten successful gameplay tests. Compare the newest against the selected earlier run."),
                         StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison, HardwareMonitor::summaryRevision))
                         .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
+                testHistory(),
                 group("feature_cost", "Feature Tick Costs",
+                        new SectionFooterSetting("Measure 200 ticks. CPU time includes idle calls, in microseconds per tick or render call. Glass and GPU work are excluded."),
                         ButtonSetting.semantic("Measure Feature Ticks", "Start", FeatureSample::start)
                                 .description("Close the menu and play for 200 client ticks. Compare the three slowest Aurora tick handlers in microseconds per tick. CPU averages include idle callbacks. Menu covers manager lists and feature details. Glass and GPU work are excluded."),
                         new StatusRow("Top three (µs/tick)", FeatureSample::result),
                         new StatusRow("HUD / world / menu (µs/call)", FeatureSample::rendering))
                         .pageSummary("Measure Aurora tick handlers while playing."),
-                group("recovery_center", "Recovery Center",
+                group("recovery_center", "Fix a problem",
                         ButtonSetting.semantic("Check Features and Keys", "Check", ProfileTools::inspect)
                                 .description("Find unavailable or quarantined features and profile hotkeys with conflicts."),
                         new StatusRow("Affected features", () -> ProfileTools.issues),
@@ -313,12 +334,14 @@ public final class SettingsPages {
                         ButtonSetting.semantic("Browse Profile Backups", "Next", ProfileTools::browse)
                                 .description("Check the last readable launch backup for each profile, including inactive profiles."),
                         new StatusRow("Launch backup", () -> ProfileTools.recovery),
-                        ButtonSetting.semantic("Restore Backup Copy", "Restore", ProfileTools::restore)
+                        ButtonSetting.semantic("Restore backup as new profile", "Restore", ProfileTools::restore)
                                 .disabled(() -> !ProfileTools.hasBackup())
                                 .description("Keep your current profile and create a new profile from the selected backup."))
                         .pageSummary("Check conflicts and recover settings from local backups."),
                 compatibility(), optimizationOwners(cfg),
-                group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
+                group("support", "Get support",
+                        new SectionFooterSetting("Copy report measures five seconds of gameplay and puts mods, settings, renderer, errors and frame times on your clipboard. Copy changes compares the last two completed runs. Nothing is uploaded."),
+                        copyDiagnostics, copyDiagnosticsDiff)
                         .pageSummary("Collects a diagnostics report to attach to bug reports."))));
 
         FeatureSetting openScreenshots = FeatureRegistry.mappingAction("Open Screenshot Manager",
@@ -356,7 +379,7 @@ public final class SettingsPages {
                                 .resetDefault("resourcepackRestore", () -> defaults.resourcepackRestore)
                                 .description("After a failed reload, try the last working pack order once.")
                                 .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
-                        new StatusRow("Update checks", () -> "Sends ZIP hashes to Modrinth"),
+                        new SectionFooterSetting("Manual and automatic checks send installed ZIP hashes to Modrinth to identify matching versions."),
                         new BooleanSetting("Automatic Pack Updates", () -> cfg.resourcepackAutoUpdate, v -> cfg.resourcepackAutoUpdate = v)
                                 .resetDefault("resourcepackAutoUpdate", () -> false)
                                 .description("Check at startup for newer compatible releases of installed Modrinth packs.")
@@ -374,14 +397,8 @@ public final class SettingsPages {
                         new StatusRow("Start budget", StorageManager::budget),
                         ButtonSetting.semantic("Storage Budget", "Next", StorageManager::cycle)
                                 .description("Block new saves, recordings and exports at this usage. Existing recordings may finish. Keep at least 256 MiB free to start."),
-                        new StatusRow("Deleted clip", StorageManager::selection),
-                        ButtonSetting.semantic("Browse Trash", "Next", StorageManager::next)
-                                .description("Scan first, then cycle through deleted clips, newest first."),
-                        new TextSetting("Restore As", StorageManager::rename, StorageManager::rename)
-                                .placeholder("Original name").maxLength(120)
-                                .description("Optional new name for the clip, thumbnail and edits."),
-                        ButtonSetting.semantic("Restore Deleted Clip", "Restore", StorageManager::restore)
-                                .description("Restore the selected clip or the most recent deletion. Existing files are kept."),
+                        ButtonSetting.semantic("Memory Library Trash", "Browse", StorageManager::openTrash)
+                                .description("Search deleted clips and restore them. Choose a different name only if it is already in use."),
                         ButtonSetting.semantic("Open Memory Folder", "Open", StorageManager::open)
                                 .description("Review exports and the .trash folder. Trashed clips occupy space until manually removed."),
                         new StatusRow("Storage advice", StorageManager::status))
@@ -498,6 +515,23 @@ public final class SettingsPages {
                 .pageGroup(true);
     }
 
+    private static FeatureMetadata testHistory() {
+        List<FeatureSetting> rows = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            int index = i;
+            rows.add(ButtonSetting.semantic("Test " + (i + 1), "Compare", () -> HardwareMonitor.select(index))
+                    .description("Compare this run with your latest gameplay test.")
+                    .visibleWhen(() -> HardwareMonitor.hasRun(index)));
+            rows.add(StatusRow.summary("Result", () -> HardwareMonitor.run(index, false), HardwareMonitor::summaryRevision)
+                    .visibleWhen(() -> HardwareMonitor.hasRun(index)));
+            rows.add(StatusRow.summary("Settings", () -> HardwareMonitor.run(index, true), HardwareMonitor::summaryRevision)
+                    .visibleWhen(() -> HardwareMonitor.hasRun(index)));
+        }
+        rows.add(new StatusRow("Latest vs earlier", HardwareMonitor::comparison));
+        return group("test_history", "Local tests", rows.toArray(FeatureSetting[]::new))
+                .pageSummary("Up to ten successful runs, newest first.");
+    }
+
     private static FeatureMetadata compatibility() {
         List<FeatureSetting> rows = new ArrayList<>();
         rows.add(new StatusRow("Ephemera", () -> !EphemeraBridge.isLoaded() ? "Not installed"
@@ -520,7 +554,12 @@ public final class SettingsPages {
 
     private static FeatureMetadata optimizationOwners(AuroraConfig cfg) {
         List<FeatureSetting> rows = new ArrayList<>();
+        String[] filter = {""};
+        rows.add(new TextSetting("Find an optimization", () -> filter[0],
+                value -> filter[0] = value.toLowerCase(java.util.Locale.ROOT))
+                .description("Filter by optimization name.").transientInput());
         for (var entry : OptimizationOwners.ALL) {
+            String search = entry.label().toLowerCase(java.util.Locale.ROOT);
             rows.add(new StatusRow(entry.label(), new java.util.function.Supplier<>() {
                 long generation = -1;
                 String owner;
@@ -532,7 +571,7 @@ public final class SettingsPages {
                     return !"Aurora".equals(owner) ? owner
                             : entry.enabled().test(cfg) ? "Aurora" : "Aurora (off)";
                 }
-            }));
+            }).visibleWhen(() -> filter[0].isEmpty() || search.contains(filter[0])));
         }
         return group("optimization_owners", "Optimization Owners", rows.toArray(FeatureSetting[]::new))
                 .pageSummary("The mod responsible for each optimization. Other mods keep their own switches.");
