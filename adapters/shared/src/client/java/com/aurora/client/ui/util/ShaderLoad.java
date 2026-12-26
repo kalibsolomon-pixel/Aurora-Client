@@ -23,6 +23,7 @@ public final class ShaderLoad {
         com.aurora.client.render.AuroraSkyPipeline.CACHE.invalidate();
         AuroraBrand.invalidate();
         com.aurora.client.hud.WorldLineRenderer.invalidateShaders();
+        com.aurora.client.render.WorldPostEffectRenderer.invalidatePipeline();
     }
 
     /**

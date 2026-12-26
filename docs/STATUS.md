@@ -102,6 +102,12 @@ With **Custom Title Screen** enabled, In-Game Account Switcher (IAS) 9.0.8 for F
 
 ## Structure and integration
 
+**Directional motion blur and Ephemera compatibility** (2026-12-26)
+
+- Directional motion blur (`CameraBlur`) now filters angular velocity with a real-time 4.5 ms exponential moving average, ramps smoothly on sub-millisecond high-FPS frames, uses a 0.20–0.75 px smoothstep threshold, and clears after 12 ms idle. `WorldPostEffectRenderer` precompiles its pipeline once on the title screen, replaces Pass 1 with `copyTextureToTexture` on native Vulkan (26.2–26.4, disabled under VulkanMod and OpenGL), and skips per-frame label allocation.
+- When Ephemera owns frame input sampling (`ephemera:frame_pacer` `ownsInputSampling`), Aurora stands down its duplicate decoupled-input cursor consumption while keeping Free Look, Zoom, diagnostics, and glass hooks active; when Aurora consumes frame-head motion on fallback paths, it notifies `onExternalInputConsumed` so Ephemera skips mid-frame re-polls on slow tick frames. `FontDecorationMergeMixin` now yields to Ephemera's `engine_ownership` capability, and `LivingEntityRendererExtractMixin` clears `AuroraHealthSnapshots` on skipped frames for pooled render states.
+- Hot-path reductions: `MemoryRecorder` skips non-`Collection` `BundlePacket` iterables, `MemoryViewer` memoizes hideable HUD wrappers, `PlayerPose` fast-paths in-range angle diffs, and `HeldItemTweaks` fast-paths empty `itemScales`.
+
 **Resource pack reloads** (2026-12-18)
 
 Aurora leaves font references, shader reloads, ZIP access and final mipmap pixels to Minecraft. It skips redundant glyph warmup, reuses built-in Unifont and model definitions, and speeds up cutout coverage scans. The 26.4.1 Vulkan test with 64x textures measured a 466 ms median warm reload and 127 ms of blocking. [Measurements and regression checks](reports/2026-12-18-resource-pack-loading.md) cover the tested packs, the cost of first font use and the limits of that comparison.

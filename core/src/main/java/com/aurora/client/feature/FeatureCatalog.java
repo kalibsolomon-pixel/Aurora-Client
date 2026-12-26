@@ -557,7 +557,8 @@ public final class FeatureCatalog {
                 .gates("perfSoundListenerThrottle").yieldsTo("ephemera");
         mixin("DebugScreenEntryCacheMixin", "the F3 entry cache", "performance")
                 .gates("perfDebugEntryCache").yieldsTo("ephemera");
-        mixin("FontDecorationMergeMixin", "merged underline and strikethrough quads", "performance").gates("perfMergeTextDecorations");
+        mixin("FontDecorationMergeMixin", "merged underline and strikethrough quads", "performance")
+                .gates("perfMergeTextDecorations").yieldsToEphemera("engine_ownership");
         // ModernFix (5.27.20) only makes unihex providers lazy; it owns no FontManager or FontSet work.
         mixin("FontManagerDeferredMixin", "preparing unused Aurora fonts on first use", "performance")
                 .gates("perfDeferAuroraFonts");

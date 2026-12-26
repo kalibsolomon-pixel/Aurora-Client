@@ -69,7 +69,55 @@ public final class WorldPostEffectRenderer {
     private static ClientLevel lastLevel;
     private static long lastFrameNanos;
     private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
+    private static final java.util.function.Supplier<String> PASS_LABEL = () -> "Aurora world post";
+    private static final boolean VULKAN_MOD = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod");
+    private static Object cachedCopyDevice;
+    private static boolean cachedNativeVulkan;
     private static boolean failed;
+    private static boolean pipelineWarmed;
+
+    public static void invalidatePipeline() {
+        pipelineWarmed = false;
+    }
+
+    private static void precompileIfNeeded() {
+        if (pipelineWarmed || failed || !ShaderLoad.settled()) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
+            return;
+        }
+        pipelineWarmed = true;
+        try {
+            RenderSystem.getCompiledPipelineNullable(PIPELINE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isNativeVulkan() {
+        var device = RenderSystem.getDevice();
+        if (device != cachedCopyDevice) {
+            cachedCopyDevice = device;
+            cachedNativeVulkan = !VULKAN_MOD
+                    && device != null
+                    && "Vulkan".equals(device.getDeviceInfo().backendName());
+        }
+        return cachedNativeVulkan;
+    }
+
+    /**
+     * Native Vulkan executes {@code copyTextureToTexture} as a direct {@code vkCmdCopyImage},
+     * avoiding a second fullscreen fragment pass. On OpenGL, Blaze3D's implementation calls
+     * {@code clearGlErrors()} and reattaches read/draw FBOs, which is slower than Pass 1.
+     */
+    private static boolean canCopyToMain(RenderTarget main) {
+        if (!isNativeVulkan()) return false;
+        GpuTexture dst = main.getColorTexture();
+        return dst != null && !dst.isClosed()
+                && texA != null && !texA.isClosed()
+                && dst.getFormat() == texA.getFormat()
+                && dst.getWidth(0) == texW && dst.getHeight(0) == texH
+                && (dst.usage() & GpuTexture.USAGE_COPY_DST) != 0;
+    }
 
     public static void applyIfNeeded() {
         if (failed) return;
@@ -121,7 +169,12 @@ public final class WorldPostEffectRenderer {
                 if (sat == 1f && cameraBlur.u == 0 && cameraBlur.v == 0) return;
                 // Pass 0 writes into viewA; bind main as dummy HistoryTexture (blend=0) to avoid Vulkan read/write hazard on viewA.
                 runPass(0, main.getColorTextureView(), main.getColorTextureView(), viewA, 0.0f, 1.0f);
-                runPass(1, viewA, viewA, main.getColorTextureView(), 0.0f, sat);
+                if (sat == 1f && canCopyToMain(main)) {
+                    RenderSystem.getDevice().createCommandEncoder()
+                            .copyTextureToTexture(texA, main.getColorTexture(), 0, 0, 0, 0, 0, texW, texH);
+                } else {
+                    runPass(1, viewA, viewA, main.getColorTextureView(), 0.0f, sat);
+                }
                 return;
             }
 
@@ -150,7 +203,7 @@ public final class WorldPostEffectRenderer {
             triangle = device.createBuffer(() -> "Aurora world post triangle",
                     GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, vertices);
         }
-        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING;
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC;
         if (texA == null || texW != width || texH != height || texA.isClosed()) {
             retireTextures();
             texA = device.createTexture("aurora:world_post_a", usage, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
@@ -196,7 +249,7 @@ public final class WorldPostEffectRenderer {
         GpuBuffer uniform = uniformFor(encoder, slot, blend, saturation);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (var pass = encoder.createRenderPass(
-                () -> "Aurora world post", output, Optional.empty())) {
+                PASS_LABEL, output, Optional.empty())) {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
             pass.setVertexBuffer(0, triangle.slice());
             pass.setUniform("PostParams", uniform);
@@ -223,9 +276,11 @@ public final class WorldPostEffectRenderer {
     public static void beginFrame() {
         ringIndex = (ringIndex + 1) % RING_FRAMES;
         List<AutoCloseable> slot = retiredRing[ringIndex];
-        if (slot.isEmpty()) return;
-        for (AutoCloseable r : slot) closeQuietly(r);
-        slot.clear();
+        if (!slot.isEmpty()) {
+            for (AutoCloseable r : slot) closeQuietly(r);
+            slot.clear();
+        }
+        if (!pipelineWarmed) precompileIfNeeded();
     }
 
     public static void shutdown() {
@@ -244,6 +299,9 @@ public final class WorldPostEffectRenderer {
             retiredRing[f].clear();
         }
         historyValid = false;
+        pipelineWarmed = false;
+        cachedCopyDevice = null;
+        cachedNativeVulkan = false;
         lastFrameNanos = 0L;
         lastLevel = null;
     }

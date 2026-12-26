@@ -35,6 +35,7 @@ import java.util.function.Supplier;
  */
 public final class EphemeraBridge {
     private static final String SHARE_FAST_WRITE = "ephemera:fast_write";
+    private static final String SHARE_FRAME_PACER = "ephemera:frame_pacer";
     private static final String SHARE_SETTINGS = "ephemera:settings";
 
     private static final boolean MOD_LOADED = detectLoaded();
@@ -81,6 +82,8 @@ public final class EphemeraBridge {
     private static volatile boolean lineConnected;
 
     private static volatile Map<String, Object> settingsMap;
+    private static volatile BooleanSupplier ownsInputSamplingSupplier;
+    private static volatile Runnable onExternalInputConsumedCallback;
     private static volatile Runnable deferTextCache;
 
     private static MethodHandle constantFalse(MethodType type) {
@@ -92,6 +95,7 @@ public final class EphemeraBridge {
             try {
                 ObjectShare share = FabricLoader.getInstance().getObjectShare();
                 share.whenAvailable(SHARE_FAST_WRITE, (key, value) -> onFastWriteAvailable(value));
+                share.whenAvailable(SHARE_FRAME_PACER, (key, value) -> onFramePacerAvailable(value));
                 share.whenAvailable(SHARE_SETTINGS, (key, value) -> onSettingsAvailable(value));
                 share.whenAvailable("ephemera:defer_text_cache", (key, value) -> {
                     if (value instanceof Runnable defer) deferTextCache = defer;
@@ -163,6 +167,24 @@ public final class EphemeraBridge {
                 sdfGlyphConnected, sdfBoxConnected, lineConnected);
     }
 
+    private static void onFramePacerAvailable(Object value) {
+        if (value instanceof Map<?, ?> raw) {
+            Object consumedCb = raw.get("onExternalInputConsumed");
+            if (consumedCb instanceof Runnable r) {
+                onExternalInputConsumedCallback = r;
+            }
+            Object inputOwner = raw.get("ownsInputSampling");
+            if (inputOwner instanceof BooleanSupplier bs) {
+                ownsInputSamplingSupplier = bs;
+                return;
+            }
+            Object pacerOwner = raw.get("ownsAuroraPacing");
+            if (pacerOwner instanceof BooleanSupplier bs) {
+                ownsInputSamplingSupplier = bs;
+            }
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static void onSettingsAvailable(Object value) {
         if (value instanceof Map<?, ?> raw) {
@@ -179,6 +201,37 @@ public final class EphemeraBridge {
     /** True once Ephemera has published its settings bridge into Fabric ObjectShare. */
     public static boolean hasSettings() {
         return MOD_LOADED && settingsMap != null;
+    }
+
+    /**
+     * True when Ephemera's frame pacer or buffered/resampled raw-mouse runtime owns per-frame
+     * mouse delta delivery, so Aurora's manual {@code inputSamplingDecoupled} drain stands down
+     * rather than splitting one frame's camera motion across two {@code player.turn} calls.
+     */
+    public static boolean ownsInputSampling() {
+        if (!MOD_LOADED) return false;
+        BooleanSupplier supplier = ownsInputSamplingSupplier;
+        if (supplier == null) return false;
+        try {
+            return supplier.getAsBoolean();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Notifies Ephemera that Aurora consumed this frame's accumulated cursor delta at
+     * {@code runTick} HEAD so Ephemera's mid-frame low-latency re-poll hooks do not inject a
+     * second {@code player.turn} call on slow tick frames.
+     */
+    public static void notifyInputConsumed() {
+        if (!MOD_LOADED) return;
+        Runnable cb = onExternalInputConsumedCallback;
+        if (cb == null) return;
+        try {
+            cb.run();
+        } catch (Throwable ignored) {
+        }
     }
 
     /**

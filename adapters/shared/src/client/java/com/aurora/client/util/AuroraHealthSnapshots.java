@@ -42,6 +42,7 @@ public final class AuroraHealthSnapshots {
     }
 
     private static final Map<EntityRenderState, Snapshot> MAP = new WeakHashMap<>();
+    private static volatile boolean hasEntries;
     /** Bounded per-UUID reuse cache so steady-health entities reuse their immutable Snapshot across frames. */
     private static final int BY_UUID_CAP = 512;
     private static final Map<UUID, Snapshot> BY_UUID = new HashMap<>(64);
@@ -52,7 +53,22 @@ public final class AuroraHealthSnapshots {
         if (state == null || snap == null) return;
         synchronized (MAP) {
             MAP.put(state, snap);
+            hasEntries = true;
         }
+    }
+
+    /** Clears any prior snapshot for a reused/pooled render state when health indicators are skipped. */
+    public static void clear(EntityRenderState state) {
+        if (!hasEntries || state == null) return;
+        synchronized (MAP) {
+            MAP.remove(state);
+            if (MAP.isEmpty()) hasEntries = false;
+        }
+    }
+
+    /** True while at least one render-state health snapshot is currently stored. */
+    public static boolean hasEntries() {
+        return hasEntries;
     }
 
     /** Captures health data for {@code state}, reusing the entity's immutable Snapshot when values are unchanged. */
@@ -73,6 +89,7 @@ public final class AuroraHealthSnapshots {
                 }
             }
             MAP.put(state, snap);
+            hasEntries = true;
             return snap;
         }
     }

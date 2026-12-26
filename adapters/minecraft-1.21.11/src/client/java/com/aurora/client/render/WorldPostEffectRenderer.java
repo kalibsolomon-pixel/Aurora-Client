@@ -66,7 +66,26 @@ public final class WorldPostEffectRenderer {
     private static ClientLevel lastLevel;
     private static long lastFrameNanos;
     private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
+    private static final java.util.function.Supplier<String> PASS_LABEL = () -> "Aurora world post";
     private static boolean failed;
+    private static boolean pipelineWarmed;
+
+    public static void invalidatePipeline() {
+        pipelineWarmed = false;
+    }
+
+    private static void precompileIfNeeded() {
+        if (pipelineWarmed || failed || !ShaderLoad.settled()) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
+            return;
+        }
+        pipelineWarmed = true;
+        try {
+            RenderSystem.getDevice().precompilePipeline(PIPELINE);
+        } catch (Throwable ignored) {
+        }
+    }
 
     public static void applyIfNeeded() {
         if (failed) return;
@@ -195,7 +214,7 @@ public final class WorldPostEffectRenderer {
         GpuBuffer uniform = uniformFor(encoder, slot, blend, saturation);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (var pass = encoder.createRenderPass(
-                () -> "Aurora world post", output, OptionalInt.empty())) {
+                PASS_LABEL, output, OptionalInt.empty())) {
             pass.setPipeline(PIPELINE);
             pass.setVertexBuffer(0, triangle);
             pass.setUniform("PostParams", uniform);
@@ -222,9 +241,11 @@ public final class WorldPostEffectRenderer {
     public static void beginFrame() {
         ringIndex = (ringIndex + 1) % RING_FRAMES;
         List<AutoCloseable> slot = retiredRing[ringIndex];
-        if (slot.isEmpty()) return;
-        for (AutoCloseable r : slot) closeQuietly(r);
-        slot.clear();
+        if (!slot.isEmpty()) {
+            for (AutoCloseable r : slot) closeQuietly(r);
+            slot.clear();
+        }
+        if (!pipelineWarmed) precompileIfNeeded();
     }
 
     public static void shutdown() {
@@ -243,6 +264,7 @@ public final class WorldPostEffectRenderer {
             retiredRing[f].clear();
         }
         historyValid = false;
+        pipelineWarmed = false;
         lastFrameNanos = 0L;
         lastLevel = null;
     }
