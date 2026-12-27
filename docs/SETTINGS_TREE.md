@@ -14,7 +14,7 @@ A guide to the feature list, settings pages and controls in Aurora, updated 2026
 
 ## 1. Ways to open Aurora
 
-- **Title screen → Aurora Settings** opens Aurora. Minecraft Options opens the game settings. Mods appears when Mod Menu is installed. Singleplayer, Multiplayer, Realms, credits, fullscreen and Quit stay on the title screen. Memory Library has its own shortcut even when recording is disabled. `{entry:title}`
+- **Title screen → Aurora Settings** opens Aurora. Minecraft Options opens the game settings. Mods appears when Mod Menu is installed. Singleplayer, Multiplayer, Realms, credits, fullscreen and Quit stay on the title screen. Use the menu icon at the top right to switch to vanilla menus. Select **Aurora Menus** to switch back. Both styles keep **Aurora Settings** and **Fullscreen** at the top right. `{entry:title}`
 - **Vanilla title screen → "Aurora Settings" button**: when Custom Title is off, the button is added to the vanilla menu instead. `{entry:vanillaTitle}`
 - **In game → HUD Editor (Right Shift) → "Aurora Settings" button**: there is no direct in-game key for the main screen; this is the path. `{entry:hudEditor}`
 - **Mod Menu**: support exists but is dormant until a compatible Mod Menu release. `{entry:modmenu}`
@@ -636,7 +636,7 @@ Simple config-backed setting rows here and on module detail pages show a small r
   - **Arrange Features** opens the reorder controls in Features. **Reset Feature Order** restores the original order and keeps the current category preference.
   - **Feature Categories** shows preset groups by default. Turn it off to keep a single list. Arranging a feature also selects the flat list. Switching back to categories keeps your order. `{moduleCategories}`
 - *Custom Title* `{card:custom_title}`
-  - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
+  - **Enabled**: toggle · on · The title screen button changes this same setting immediately. It also controls the world and server menus, the backdrop and how the Memory buttons look on the pause menu. `{customTitleScreen}`
   - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora picks one scene at random per Minecraft launch from Polar Ocean, Frozen Inlet, Cherry Grove, Violet Mesa, Starlit Shore, Alpine Ridge, Rose Savanna and Coral Dunes. Minecraft's panorama camera continues across the main menu, world and server lists, settings and connection screens. Backing out or disconnecting keeps the same scenery. Settings opened while playing keep the world behind them. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
 - *Game Window* (this session)
   - **Borderless Fullscreen** fills the current monitor. **Borderless Maximized** leaves the taskbar visible.

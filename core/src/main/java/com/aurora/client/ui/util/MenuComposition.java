@@ -3,7 +3,7 @@ package com.aurora.client.ui.util;
 /**
  * Pixel-snapped title-menu composition (OneClient-style redesign, owner 2026-11-12).
  *
- * <p>Three regions: an icon row at the top right (Aurora, Memory when it is on, Fullscreen, Quit);
+ * <p>Three regions: an icon row at the top right (Aurora, menu style, Fullscreen, Quit);
  * a centred column with the mark, the wordmark, three full cards and a row of
  * two half cards; and a right column with the player model above the account
  * card. When the window is too narrow or short for the right column it
@@ -13,7 +13,7 @@ package com.aurora.client.ui.util;
 public final class MenuComposition {
     public static final int CARD_COUNT = 5, FULL_CARDS = 3, CARD_WIDTH = 200, CARD_HEIGHT = 24, CARD_GAP = 6;
     public static final int LOGO_SIZE = 56, LOGO_GAP = 6, WORDMARK_HEIGHT = 20, BRAND_GAP = 14, MARGIN = 8;
-    public static final int ICON_COUNT = 3, ICON_SIZE = 20, ICON_GAP = 4;
+    public static final int ICON_COUNT = 4, ICON_SIZE = 20, ICON_GAP = 4;
     /** Space kept clear above and below the centre column for the icon row and the footer line. */
     public static final int TOP_BAND = MARGIN + ICON_SIZE + 4;
     public static final int SIDE_WIDTH = 140, SIDE_INSET = 16, SIDE_GAP = 8, MODEL_WIDTH = 80, MODEL_HEIGHT = 128;
@@ -50,11 +50,16 @@ public final class MenuComposition {
         }
     }
 
+    /** Two native buttons at top left, clear of Minecraft's 160-unit tutorial toast on the right. */
+    public static int pauseShortcutWidth(int width, int gap) {
+        return Math.clamp((width - 160 - 2 * MARGIN - gap) / 2, 20, 96);
+    }
+
     public static Layout layout(int width, int height) {
         return layout(width, height, ICON_COUNT);
     }
 
-    /** As {@link #layout(int, int)} with {@code iconCount} top-bar icons (Memory adds one while it is on). */
+    /** As {@link #layout(int, int)} with {@code iconCount} top-bar icons. */
     public static Layout layout(int width, int height, int iconCount) {
         int cardWidth = Math.min(CARD_WIDTH, Math.max(1, width - 2 * MARGIN));
         // Keep the column clear of the icon row and footer when the height allows; centring is on the screen.

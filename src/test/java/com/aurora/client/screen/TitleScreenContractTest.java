@@ -44,16 +44,40 @@ class TitleScreenContractTest {
         assertFalse(SCREEN.contains("openOrFallback"), "Mods never falls back to Aurora; Aurora has its own button");
     }
 
-    @Test void topBarIncludesLibraryEvenWithCaptureOff() {
+    @Test void menuStyleReplacesLibraryAndRoundTripsThroughTheSavedTitleSetting() {
         int aurora = SCREEN.indexOf("composition.icon(0)");
-        int memory = SCREEN.indexOf("new com.aurora.client.memory.MemoryLibraryScreen(this)");
-        int fullscreen = SCREEN.indexOf("var fullscreen = composition.icon(slot++)");
-        int quit = SCREEN.indexOf("var quit = composition.icon(slot)");
-        assertTrue(aurora >= 0 && aurora < memory && memory < fullscreen && fullscreen < quit);
-        assertFalse(SCREEN.contains("memoryEnabled"), "saved clips remain available with recording disabled");
+        int style = SCREEN.indexOf("IconCatalog.glyph(\"menu\")");
+        int fullscreen = SCREEN.indexOf("composition.icon(2)");
+        int quit = SCREEN.indexOf("composition.icon(3)");
+        assertTrue(aurora >= 0 && aurora < style && style < fullscreen && fullscreen < quit);
+        assertFalse(SCREEN.contains("MemoryLibraryScreen"));
         assertTrue(SCREEN.contains("IconButton.brand("));
-        assertTrue(SCREEN.contains("option.set(!option.get());"), "fullscreen goes through the video option, as the settings do");
+        assertTrue(SCREEN.contains("MenuShortcuts.setAuroraMenus(this.minecraft, false)"));
         assertTrue(SCREEN.contains("() -> this.minecraft.stop()"));
+
+        String vanilla = SourceTree.read("mixin/TitleScreenMixin.java");
+        assertTrue(vanilla.contains("MenuShortcuts.setAuroraMenus(minecraft, true)"));
+        assertTrue(vanilla.contains("AuroraScreen.openMenu()"));
+        assertTrue(vanilla.contains("MenuShortcuts.toggleFullscreen("));
+        assertTrue(SCREEN.contains("MenuShortcuts.toggleFullscreen("));
+        String actions = SourceTree.read("screen/MenuShortcuts.java");
+        assertTrue(actions.contains("option.set(!option.get());"));
+        assertTrue(actions.contains("FeatureHealth.blockedGates().contains(\"customTitleScreen\")"));
+        int set = actions.indexOf("customTitleScreen = enabled");
+        int save = actions.indexOf("ProfileManager.getInstance().saveEdits()");
+        assertTrue(set >= 0 && set < save && save < actions.indexOf("new TitleScreen()"));
+    }
+
+    @Test void bothPauseMenuStylesKeepMemoryAvailableWithoutCapture() {
+        String panel = SourceTree.read("memory/MemoryPanelScreen.java");
+        String shortcuts = panel.substring(panel.indexOf("public static void register()"),
+                panel.indexOf("@Override public boolean parentGlassOnly()"));
+        assertTrue(shortcuts.contains("new MemoryPanelScreen(screen, pauseTime)"));
+        assertTrue(shortcuts.contains("new MemoryLibraryScreen(screen)"));
+        assertFalse(shortcuts.contains("memoryEnabled"));
+        assertTrue(shortcuts.contains("!AuroraConfig.get().customTitleScreen"));
+        assertTrue(shortcuts.contains("MenuShortcuts.vanillaButton("));
+        assertTrue(shortcuts.contains("IconButton.glyph("));
     }
 
     @Test void accountCardOnlyShowsTheSignedInAccountAndNeverTheNetwork() {

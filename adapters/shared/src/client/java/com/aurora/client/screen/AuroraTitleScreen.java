@@ -51,7 +51,7 @@ import java.util.function.Supplier;
  * Aurora's main menu (redesigned after OneClient's, owner 2026-11-12): the
  * mark and wordmark over Singleplayer, Multiplayer and Realms, with Settings
  * (Minecraft's options) and Mods (Mod Menu) side by side; the player model and
- * account card on the right; Aurora, Fullscreen and Quit at the top right;
+ * account card on the right; Aurora, menu style, Fullscreen and Quit at the top right;
  * a shared panorama or {@link MenuAtmosphere} behind it all.
  *
  * <p>Geometry is {@link MenuComposition}'s. Nothing here talks to the network:
@@ -101,8 +101,7 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
         boolean modelsReady = this.minecraft.isGameLoadFinished()
                 && models != null && models != EntityModelSet.EMPTY && models != failedModels;
         waitingForResources = !modelsReady;
-        // Playback and managing saved clips remain available with capture disabled.
-        composition = MenuComposition.layout(this.width, this.height, 4);
+        composition = MenuComposition.layout(this.width, this.height);
         accountOpen = false;
         accountMotion.reset();
         fittedKey = Integer.MIN_VALUE;
@@ -143,18 +142,17 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
         var aurora = composition.icon(0);
         addRenderableWidget(IconButton.brand(aurora.x(), aurora.y(), aurora.width(), Component.translatable("aurora.button.aurora_settings"),
                 () -> NativeUi.setScreen(this.minecraft, AuroraScreen.openMenu())));
-        int slot = 1;
-        var library = composition.icon(slot++);
-        addRenderableWidget(IconButton.glyph(library.x(), library.y(), library.width(), Component.literal("Memory Library"),
-                () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
-                () -> NativeUi.setScreen(this.minecraft, new com.aurora.client.memory.MemoryLibraryScreen(this))));
-        var fullscreen = composition.icon(slot++);
+        var style = composition.icon(1);
+        addRenderableWidget(IconButton.glyph(style.x(), style.y(), style.width(),
+                Component.translatable("aurora.title.use_vanilla_menus"), () -> IconCatalog.glyph("menu"),
+                () -> MenuShortcuts.setAuroraMenus(this.minecraft, false)));
+        var fullscreen = composition.icon(2);
         addRenderableWidget(IconButton.glyph(fullscreen.x(), fullscreen.y(), fullscreen.width(),
                 Component.translatable("options.fullscreen"),
                 () -> com.aurora.client.screen.IconCatalog.glyph(
                         this.minecraft.options.fullscreen().get() ? "fullscreen_exit" : "fullscreen"),
-                this::toggleFullscreen));
-        var quit = composition.icon(slot);
+                () -> MenuShortcuts.toggleFullscreen(this.minecraft)));
+        var quit = composition.icon(3);
         addRenderableWidget(IconButton.glyph(quit.x(), quit.y(), quit.width(), Component.translatable("menu.quit"),
                 () -> com.aurora.client.screen.IconCatalog.glyph("power_settings_new"), () -> this.minecraft.stop()));
 
@@ -212,12 +210,6 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
         btn.icon(com.aurora.client.screen.IconCatalog.glyph(icon));
         this.addRenderableWidget(btn);
         return btn;
-    }
-
-    private void toggleFullscreen() {
-        var option = this.minecraft.options.fullscreen();
-        option.set(!option.get()); // the video settings' path: the option's callback resizes the window
-        this.minecraft.options.save();
     }
 
     /** Re-fits the text that depends on the layout and the text options. */

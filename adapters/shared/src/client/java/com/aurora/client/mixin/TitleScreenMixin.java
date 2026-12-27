@@ -1,53 +1,22 @@
 package com.aurora.client.mixin;
 
+import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.health.FeatureHealth;
 import com.aurora.client.screen.AuroraScreen;
 import com.aurora.client.screen.AuroraTitleScreen;
+import com.aurora.client.screen.MenuShortcuts;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Title screen behavior:
- * <ul>
- *   <li>Custom title enabled: redirect to {@link AuroraTitleScreen} on init.</li>
- *   <li>Custom title disabled: leave vanilla's button stack alone and add an
- *       "Aurora Settings" button overlaid on the screen Ã¢â‚¬â€ placed at a fixed
- *       safe position (lower-right corner) so it never collides with vanilla
- *       buttons or modloader-added buttons (Mods button from Fabric API,
- *       etc.).</li>
- * </ul>
- *
- * <p>The previous version of this mixin tried to inject into the middle of
- * the vanilla button stack and shift things around, which broke when other
- * mods (Fabric API's Mods button) were also present, or when window
- * dimensions placed buttons outside the assumed bounds. The current version
- * just adds a small button at a corner, which is layout-stable across
- * window sizes and play nice with other mods.
- *
- * <p>The redirect is unconditional, gated only by the config flag. There is
- * no re-entrancy / infinite-loop risk: {@link AuroraTitleScreen} never
- * navigates back to the vanilla {@link TitleScreen} (all of its buttons pass
- * {@code this} as the parent, so "back" returns to the Aurora screen), so the
- * mixin cannot fire again until a brand-new {@code TitleScreen} instance is
- * shown (game start, disconnecting from a world, etc.) — at which point we
- * <em>want</em> to redirect again.
- *
- * <p>The previous implementation used a {@code static boolean aurora$redirecting}
- * one-shot flag to guard against a (non-existent) loop. That flag was never
- * cleared by the custom screen, so it leaked across visits and caused the
- * mixin to skip the redirect on every <em>second</em> arrival at the title
- * screen — i.e. the custom screen appeared only "every other time". Removing
- * the flag fixes the alternation.
- */
+/** Use Aurora's title or keep Minecraft's menu stack, mod buttons and credits intact. */
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenMixin extends Screen {
 
@@ -60,28 +29,29 @@ public abstract class TitleScreenMixin extends Screen {
         Minecraft client = Minecraft.getInstance();
         if (client == null) return;
 
-        com.aurora.client.adapter.NativeUi.setScreen(client, new AuroraTitleScreen());
+        NativeUi.setScreen(client, new AuroraTitleScreen());
         ci.cancel();
     }
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void aurora$injectAuroraButton(CallbackInfo ci) {
-        if (AuroraConfig.get().customTitleScreen) return; // we'd have redirected
+    private void aurora$addShortcuts(CallbackInfo ci) {
+        if (AuroraConfig.get().customTitleScreen) return;
 
-        // Place the Aurora Settings button in the lower-right corner of the
-        // screen, above the typical Quit/Realms placement so it doesn't
-        // overlap. Width 100 keeps it compact.
-        int btnWidth = 100;
-        int btnHeight = 20;
-        int padding = 4;
-        int x = this.width - btnWidth - padding;
-        int y = this.height - btnHeight - padding;
-
-        Button auroraButton = Button.builder(
-                        Component.literal("Aurora Settings"),
-                        btn -> com.aurora.client.adapter.NativeUi.setScreen(Minecraft.getInstance(), AuroraScreen.openMenu()))
-                .bounds(x, y, btnWidth, btnHeight)
-                .build();
-        this.addRenderableWidget(auroraButton);
+        // The band above the logo stays free even at the smallest GUI scale.
+        int gap = 4;
+        int w = Math.min(96, (width - 4 * gap) / 3);
+        int right = width - gap - w;
+        addRenderableWidget(MenuShortcuts.vanillaButton(right - 2 * (w + gap), gap, w,
+                Component.translatable("aurora.button.aurora_settings"),
+                () -> NativeUi.setScreen(minecraft, AuroraScreen.openMenu())));
+        addRenderableWidget(MenuShortcuts.vanillaButton(right - w - gap, gap, w,
+                Component.translatable("options.fullscreen"), () -> MenuShortcuts.toggleFullscreen(minecraft)));
+        var style = MenuShortcuts.vanillaButton(right, gap, w, Component.translatable("aurora.title.aurora_menus"),
+                () -> MenuShortcuts.setAuroraMenus(minecraft, true));
+        String issue = FeatureHealth.noteFor("custom_title");
+        style.active = issue == null;
+        style.setTooltip(Tooltip.create(issue == null ? Component.translatable("aurora.title.use_aurora_menus")
+                : Component.literal(issue)));
+        addRenderableWidget(style);
     }
 }
