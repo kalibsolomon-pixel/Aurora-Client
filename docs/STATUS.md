@@ -3,6 +3,19 @@
 Updated 2026-12-27. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
+## Aurora Client 3.16.3
+
+[Aurora Client 3.16.3](releases/RELEASE_NOTES_3.16.3.md) lets each profile
+choose Aurora or vanilla menus from the title screen. The vanilla title
+screen includes Aurora Settings and Aurora Style. Both pause menus keep
+Memory capture and Memory Library. Aurora menus and Resource Packs open
+faster, and Custom Aurora Skies reuses previously rendered sections of sky.
+
+All 12 [release checks](releases/evidence/3.16.3-parity.json) passed on
+OpenGL and Vulkan across the six supported Minecraft versions. After warm-up,
+the highest mean CPU time was 0.072 ms per frame and the highest 95th
+percentile was 0.152 ms.
+
 ## Iris shader packs
 
 Aurora uses the standard line renderer for hitboxes and outlines while an Iris
