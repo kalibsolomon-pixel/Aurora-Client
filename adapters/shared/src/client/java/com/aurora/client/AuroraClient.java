@@ -93,6 +93,7 @@ public class AuroraClient implements ClientModInitializer {
             com.aurora.client.screen.BrowserTheme.closeScene();
             com.aurora.client.media.MediaPlayback.shutdown();
             com.aurora.client.memory.MemoryExport.shutdown(client);
+            com.aurora.client.memory.MemoryVideoScreen.shutdown();
             com.aurora.client.memory.MemoryObs.disconnect();
             com.aurora.client.memory.MemoryRecording.shutdown();
             com.aurora.client.memory.MemoryStorage.closeIndex();
@@ -110,6 +111,7 @@ public class AuroraClient implements ClientModInitializer {
         // feature whose mixin is not working at off. With every mixin
         // healthy the per-tick call is a single comparison.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            if (AuroraConfig.get().memoryStartObs) com.aurora.client.memory.MemoryObs.launch();
             com.aurora.client.diagnostics.HardwareMonitor.recover(client);
             com.aurora.client.health.MixinAudit.run(AuroraClient.class.getClassLoader());
             com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());

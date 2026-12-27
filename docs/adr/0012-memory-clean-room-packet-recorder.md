@@ -31,7 +31,17 @@ commands cross the socket. OBS handles video capture, encoding, audio and file s
 
 The initial status requests and subsequent events drive the controls and HUD. The HUD extrapolates
 elapsed time locally, without per-frame requests. No render hooks or frame readback are added.
-Manual key presses can target both recorders independently. See the [setup and key behavior](../MEMORY_COMPARISON.md#screen-recording-with-obs-studio).
+Manual key presses can target both recorders independently.
+
+The machine-only `memoryStartObs` switch defaults to off. It runs a known OBS executable with
+[the minimized launch flag](https://obsproject.com/kb/launch-parameters) from its installation
+directory after client startup. No executable path comes from OBS, profiles or shared settings.
+
+An explicitly opened video uses Memory’s FFmpeg installation. Local-file inputs are restricted
+to supported containers. Separate video and audio pipes allow silent playback when an audio
+device or track is unavailable. Two reusable frame buffers and one dynamic texture bound the
+preview cost. Seeking replaces the decoders. Closing the player stops them and queues the
+texture for release on the next frame. See the [setup and key behavior](../MEMORY_COMPARISON.md#screen-recording-with-obs-studio).
 
 ### A clip is the client's own packet stream
 

@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 
-
 /** Controls the local OBS program output. No passwords in widgets, narration, logs or profiles. */
 final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final int PAD = 12, BUTTON_H = 20;
@@ -61,18 +60,25 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
             rows.link("Local connection", "Cancel the connection attempt.", () -> "Cancel", MemoryObs::disconnect, () -> true);
         } else setup();
 
+        var cfg = AuroraConfig.get();
+        rows.toggle("Start OBS with Minecraft", "Launch OBS minimized next time you start Minecraft. Connect separately to control recording.",
+                () -> cfg.memoryStartObs, () -> { cfg.memoryStartObs = !cfg.memoryStartObs; AuroraConfig.save(); });
         int head = PAD + font.lineHeight + 8, foot = 10 + BUTTON_H + PAD;
         int body = Math.min(rows.fullHeight(), height - 8 - head - foot);
         h = head + body + foot;
         y = (height - h) / 2;
         rows.place(y + head, body, 0);
+        addRenderableWidget(ButtonWidget.semantic(x + PAD, y + h - PAD - BUTTON_H, 62, BUTTON_H,
+                Component.literal("Videos"), "Watch OBS recordings and Memory exports in Minecraft.",
+                () -> NativeUi.setScreen(minecraft, new MemoryVideosScreen(this))));
         addRenderableWidget(ButtonWidget.semantic(x + w - PAD - 60, y + h - PAD - BUTTON_H, 60, BUTTON_H,
                 Component.literal("Done"), "Keep the current connection.", this::onClose)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
     }
 
     private void setup() {
-        rows.heading("1. Open OBS Studio 28 or newer on this computer.");
+        rows.link("1. OBS Studio 28+", "Open a standard OBS installation in the system tray.",
+                () -> "Launch OBS", MemoryObs::launch, () -> true);
         rows.heading("2. Tools > WebSocket Server Settings > Enable.");
         rows.heading("3. Copy the password from Show Connect Info.");
         var port = new EditBox(font, 0, 0, 56, MemoryRows.ROW, Component.literal("WebSocket port"));
@@ -136,7 +142,7 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
                             target == MemoryObs.target, () -> MemoryObs.target = target));
                     return items;
                 });
-        rows.link("OBS videos", "Open the local recording folder in your file manager.",
+        rows.link("OBS folder", "Open the local recording folder in your file manager.",
                 () -> "Open folder", () -> folder(obs.directory()), () -> !obs.directory().isBlank());
         rows.link("Connection", "Return keys to Replay. OBS keeps recording until stopped.",
                 () -> "Disconnect", MemoryObs::disconnect, () -> true);
@@ -172,8 +178,8 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
         GlassSurface.window(g, x, y, w, h, radius, MaterialSurface.frameInset(radius), width, height);
         g.text(font, title, x + PAD, y + PAD, MaterialSurface.color(ThemeToken.ON_SURFACE), false);
         rows.render(g);
-        g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, status(), w - 2 * PAD - 68)),
-                x + PAD, AuroraFontRenderer.captionTextY(font, y + h - PAD - BUTTON_H, BUTTON_H),
+        g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, status(), w - 2 * PAD - 138)),
+                x + PAD + 70, AuroraFontRenderer.captionTextY(font, y + h - PAD - BUTTON_H, BUTTON_H),
                 MaterialSurface.color(ThemeToken.ON_SURFACE), false);
         int mx = menu.isOpen() ? -1 : mouseX, my = menu.isOpen() ? -1 : mouseY;
         super.extractRenderState(g, mx, my, delta);

@@ -49,7 +49,7 @@ public final class ProfileFieldSet {
     public static final Set<String> EXCLUDED = Set.of(
             "resourcepackAutoUpdate", // Network consent belongs to the installation.
             "shareAuroraLogo",
-            "activeProfile", "memoryStorageGiB",
+            "activeProfile", "memoryStorageGiB", "memoryStartObs",
             // Who may be recorded, and which device records, belong to this computer: no profile
             // may turn a microphone on. The encoder is this computer's hardware.
             "memoryMicrophone", "memoryMicrophoneDevice", "memoryMicrophoneThreshold", "memoryVoiceChat",

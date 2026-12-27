@@ -82,22 +82,22 @@ public final class MemoryFfmpegScreen extends NativeGui.ScreenBase implements Th
 
     private String introText() {
         if (MemoryFfmpegDownload.isActive()) {
-            return "Aurora is getting FFmpeg ready for video exports. You can hide this window and keep playing; "
+            return "Aurora is getting FFmpeg ready for video playback and exports. You can hide this window and keep playing; "
                     + "a message says when it is done.";
         }
         if (platform.isMacOs()) {
-            return "Video exports (MP4, WebM, GIF) need FFmpeg, a free video encoder. Install it with Homebrew in Terminal, "
-                    + "then export again; Aurora finds it on its own. PNG frames work without it.";
+            return "Video playback and exports need FFmpeg, a free video tool. Install it with Homebrew in Terminal, "
+                    + "then try again. Aurora finds it automatically. PNG frames work without it.";
         }
         if (!platform.supportsDownload()) {
-            return "Video exports (MP4, WebM, GIF) need FFmpeg, a free video encoder. Install it with your system's package "
-                    + "manager, then export again; Aurora finds it on its own. PNG frames work without it.";
+            return "Video playback and exports need FFmpeg, a free video tool. Install it with your system's package "
+                    + "manager, then try again. Aurora finds it automatically. PNG frames work without it.";
         }
         if (existingInstall != null && existingInstall.source() != MemoryFfmpegPlan.Source.MANAGED) {
             return "FFmpeg is already installed (" + existingInstall.source().label + "). You can also download "
                     + "Aurora's own copy, which stays in your game folder.";
         }
-        return "Video exports (MP4, WebM, GIF) need FFmpeg, a free video encoder. Aurora can download it for you. "
+        return "Video playback and exports need FFmpeg, a free video tool. Aurora can download it for you. "
                 + "PNG frames work without it.";
     }
 

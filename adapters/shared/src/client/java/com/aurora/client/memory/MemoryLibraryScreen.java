@@ -242,7 +242,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         MemoryProjects.ensureLoaded();
         rowTextCache.clear();
         obs = addRenderableWidget(ButtonWidget.semantic(0, 0, 44, UiDensity.HEADER_BUTTON_H, Component.literal("OBS"),
-                "Control screen recording or open the OBS videos folder.", MemoryObs::open));
+                "Control OBS, browse recordings and watch videos.", MemoryObs::open));
         storage = addRenderableWidget(ButtonWidget.semantic(0, 0, 70, UiDensity.HEADER_BUTTON_H, Component.literal("Storage"),
                 "Check disk usage or open the Memories folder.", StorageManager::settings));
         undo = addRenderableWidget(ButtonWidget.semantic(0, 0, 54, UiDensity.HEADER_BUTTON_H, Component.literal("Undo"),

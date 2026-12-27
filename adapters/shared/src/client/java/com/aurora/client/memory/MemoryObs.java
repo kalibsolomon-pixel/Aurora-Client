@@ -24,6 +24,10 @@ public final class MemoryObs {
         NativeUi.setScreen(mc, new MemoryObsScreen(NativeUi.screen(mc)));
     }
 
+    public static void launch() {
+        Thread.startVirtualThread(() -> MemoryNotices.record(ObsLauncher.launch()));
+    }
+
     static boolean online() { return client != null && client.phase() == ObsClient.Phase.READY; }
 
     public static void disconnect() {
