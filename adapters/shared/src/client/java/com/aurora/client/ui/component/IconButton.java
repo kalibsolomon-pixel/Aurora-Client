@@ -23,11 +23,12 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Supplier;
 
 /**
- * A square, icon-only action (the title screen's top bar). Vanilla keeps
- * pointer, keyboard, focus, click sound and narration; the name doubles as
- * the tooltip. The face is the raised, bevelled control of
- * {@link MaterialSurface#control} (owner, 2026-11-18); hover blends its cached
- * state templates and lifts the icon colour, focus is the ring.
+ * A circular, icon-only floating action (title screen's top bar and the pause
+ * screen's Memory shortcuts). Vanilla keeps pointer, keyboard, focus, click
+ * sound and narration; the name doubles as the tooltip. Always renders with
+ * Aurora's flat translucent capsule treatment (never the legacy 3D bevel path),
+ * matching {@code AuroraTitleScreen.AccountCard} so buttons stay consistent
+ * on vanilla screens such as {@code PauseScreen}.
  */
 public class IconButton extends NativeGui.ButtonBase {
     private static final float ICON_EM = 12f;
@@ -65,18 +66,22 @@ public class IconButton extends NativeGui.ButtonBase {
         float t = hover.update(this.active && isHovered() ? 1 : 0, System.nanoTime(), AuroraConfig.get().reducedMotion);
         float x = getX(), y = getY(), w = getWidth(), h = getHeight();
         float r = Math.min(w, h) / 2f;
-        MaterialSurface.control(g, x, y, w, h, r, false, !this.active, false, t, 0f);
+        int fill = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_PANEL), !this.active ? 0x60 : 0xa0);
+        int border = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_TEXT),
+                !this.active ? 0x24 : t > 0 ? 0x98 : 0x44);
+        MaterialSurface.cached(g, x, y, w, h, r, fill, border, 0, false);
         // The ring is for keyboard focus; a mouse click focuses too, and must not leave a ring behind.
         if (isFocused() && this.active && Minecraft.getInstance().getLastInputType().isKeyboard()) RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2, w + 4, h + 4,
-                MaterialSurface.outsetRadius(r, 2), 1, MaterialSurface.color(ThemeToken.ACCENT));
+                MaterialSurface.outsetRadius(r, 2), 1, ThemeManager.color(ThemeToken.ACCENT_MARKER));
         if (brand) {
             int size = Math.round(w) - 6;
             AuroraBrand.draw(g, Math.round(x) + 3, Math.round(y) + 3, size);
             return;
         }
         Font font = Minecraft.getInstance().font;
-        int color = AuroraAnim.lerpArgb(ThemeManager.color(ThemeToken.MATERIAL_TEXT_SECONDARY),
-                ThemeManager.color(ThemeToken.MATERIAL_TEXT), t);
+        int color = !this.active ? ThemeManager.color(ThemeToken.MATERIAL_TEXT_MUTED)
+                : AuroraAnim.lerpArgb(ThemeManager.color(ThemeToken.MATERIAL_TEXT_SECONDARY),
+                        ThemeManager.color(ThemeToken.MATERIAL_TEXT), t);
         if (font != null) MaterialIconRenderer.drawIcon(g, font, glyph.get(), x + w / 2f, y + h / 2f, ICON_EM, color);
     }
 
