@@ -629,6 +629,11 @@ public final class BlurPanelRenderer {
         Declined(String msg) { super(msg); }
     }
 
+    /** Precompiles one glass blur pipeline stage during idle warmup (0=copy, 1=blur, 2=composite). */
+    public static void warmPipeline(int index) {
+        if (!permanentlyDisabled) PortableBlurRenderer.warmPipeline(index);
+    }
+
     public static void runPendingCaptures() {
         if (!PortableBlurRenderer.hasPending()) return;
         long perfStart = GlassStats.ENABLED ? System.nanoTime() : 0L;
@@ -644,6 +649,7 @@ public final class BlurPanelRenderer {
     public static void beginFrame() {
         PortableBlurRenderer.beginFrame();
         com.aurora.client.render.WorldPostEffectRenderer.beginFrame();
+        com.aurora.client.render.AuroraSkyDome.beginFrame();
         GlassStats.flushFrame();
         if (!pendingRimRelease.isEmpty()) {
             for (int i = 0, n = pendingRimRelease.size(); i < n; i++) destroyRimMask(pendingRimRelease.get(i));
@@ -655,6 +661,7 @@ public final class BlurPanelRenderer {
     public static void shutdown() {
         PortableBlurRenderer.shutdown();
         com.aurora.client.render.WorldPostEffectRenderer.shutdown();
+        com.aurora.client.render.AuroraSkyDome.shutdown();
         releaseRimMasks();
     }
 

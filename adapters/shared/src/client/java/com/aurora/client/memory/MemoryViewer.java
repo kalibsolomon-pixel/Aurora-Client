@@ -155,8 +155,16 @@ public final class MemoryViewer {
     }
 
     private static void layer(net.minecraft.resources.Identifier element, MemoryLayer layer) {
-        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(element,
-                original -> com.aurora.client.adapter.NativeGui.hideable(original, () -> MemoryVisuals.hides(layer)));
+        final java.util.function.BooleanSupplier hidden = () -> MemoryVisuals.hides(layer);
+        final net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement[] cache =
+                new net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement[2];
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(element, original -> {
+            if (cache[0] == original && cache[1] != null) return cache[1];
+            var wrapped = com.aurora.client.adapter.NativeGui.hideable(original, hidden);
+            cache[0] = original;
+            cache[1] = wrapped;
+            return wrapped;
+        });
     }
 
     public static boolean watching() { return session != null; }

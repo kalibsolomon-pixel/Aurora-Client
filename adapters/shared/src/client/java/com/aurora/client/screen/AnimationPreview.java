@@ -47,6 +47,13 @@ final class AnimationPreview extends FeatureSetting {
 
     AnimationPreview() { super("Player preview"); }
 
+    void resetTransientState() {
+        action = Action.EAT;
+        sample = false;
+        held = ItemStack.EMPTY;
+        yaw = 212;
+    }
+
     FeatureSetting selector() {
         return new EnumSetting<>("Third-person preview", new Action[]{Action.EAT, Action.DRINK, Action.SOUP, Action.BRUSH, Action.HORN,
                 Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER, Action.SPRINT, Action.SWIM, Action.GLIDE},

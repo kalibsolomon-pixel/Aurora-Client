@@ -84,6 +84,21 @@ final class PortableBlurRenderer {
     private static long sequence;
     private static GpuBuffer triangle;
 
+    /** Precompiles one glass pipeline stage (0=copy, 1=blur, 2=composite) once after shaders settle. */
+    static void warmPipeline(int index) {
+        RenderPipeline p = switch (index) {
+            case 0 -> COPY;
+            case 1 -> BLUR;
+            case 2 -> COMPOSITE;
+            default -> null;
+        };
+        if (p == null) return;
+        try {
+            if (index == 0) ensureTriangle();
+            RenderSystem.getCompiledPipelineNullable(p, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY.subpass(0));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
     /** True when at least one glass panel queued a deferred blur capture for this frame. */
     static boolean hasPending() { return pendingCount != 0; }
 

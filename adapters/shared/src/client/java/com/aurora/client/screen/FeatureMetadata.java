@@ -152,7 +152,7 @@ public final class FeatureMetadata {
     private FeaturePreferences preferences;
 
     FeaturePreferences preferences() {
-        if (preferences == null) preferences = new FeaturePreferences(id,
+        if (preferences == null) preferences = FeaturePreferences.cached(id,
                 resetPrefixes == null || resetPrefixes.isEmpty() ? List.of(toCamelCase(id)) : resetPrefixes);
         return preferences;
     }

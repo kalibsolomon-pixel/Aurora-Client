@@ -26,9 +26,41 @@ import java.util.Map;
 
 /** Composes the inspector using the registry's actual rows, including their reset and capture owners. */
 final class InspectorPage {
+    private static final Map<FeatureMetadata, InspectorPage> FEATURE_CACHE = new IdentityHashMap<>();
+    private static final Map<SettingsPages.Page, InspectorPage> SETTINGS_CACHE = new IdentityHashMap<>();
+
+    static InspectorPage cachedForFeature(FeatureMetadata feature) {
+        if (feature == null) return null;
+        return FEATURE_CACHE.computeIfAbsent(feature, InspectorPage::new);
+    }
+
+    static InspectorPage cachedForSettings(SettingsPages.Page page) {
+        if (page == null) return null;
+        return SETTINGS_CACHE.computeIfAbsent(page, InspectorPage::new);
+    }
+
+    /** Drops cached page compositions when the feature/settings catalog is rebuilt. */
+    static void clearCaches() {
+        FEATURE_CACHE.clear();
+        SETTINGS_CACHE.clear();
+    }
+
+    /** Resets transient preview selections when leaving a world so state never leaks across sessions. */
+    static void resetAllTransientState() {
+        for (InspectorPage page : FEATURE_CACHE.values()) page.resetTransientState();
+        for (InspectorPage page : SETTINGS_CACHE.values()) page.resetTransientState();
+    }
+
+    void resetTransientState() {
+        if (preview != null) preview.resetTransientState();
+        if (animationPreview != null) animationPreview.resetTransientState();
+    }
+
     private final List<FeatureSetting> rows = new ArrayList<>();
+    final List<FeatureSetting> floatingEditors;
     private final Map<FeatureSetting, Integer> columns = new IdentityHashMap<>();
     private final InspectorPreview preview;
+    private final AnimationPreview animationPreview;
     final FeatureMetadata meta;
     final boolean settings;
     // Row widgets already leave four more units on the label side than on the control side.
@@ -90,6 +122,7 @@ final class InspectorPage {
 
     InspectorPage(FeatureMetadata feature) {
         settings = false;
+        AnimationPreview animPrev = null;
         switch (feature.id) {
             case "animations" -> {
                 preview = null;
@@ -114,6 +147,7 @@ final class InspectorPage {
                         rows.add(new StatusRow("Player preview", () -> "Pose support failed to load"));
                     } else {
                         var model = new AnimationPreview();
+                        animPrev = model;
                         rows.add(model);
                         rows.add(model.selector());
                     }
@@ -204,9 +238,35 @@ final class InspectorPage {
                 }
             }
         }
+        this.animationPreview = animPrev;
+        this.floatingEditors = collectFloatingEditors(rows);
         meta = new FeatureMetadata(feature.id, feature.displayName, feature.description,
                 feature.getEnabled, feature.setEnabled, rows).subtitle(feature.subtitle).resetWith(feature::reset)
                 .noSettingsToggle(feature.noSettingsToggle || feature.id.startsWith("particle."));
+    }
+
+    private static List<FeatureSetting> collectFloatingEditors(List<FeatureSetting> allRows) {
+        List<FeatureSetting> found = null;
+        for (int i = 0, n = allRows.size(); i < n; i++) {
+            FeatureSetting row = allRows.get(i);
+            // Dynamic compound rows (such as ParticleConfigSetting) add their ColorSetting editors only
+            // after expansion, so always retain them as floating-editor candidates.
+            boolean hasFloating = row instanceof com.aurora.client.screen.setting.ParticleConfigSetting;
+            if (!hasFloating) {
+                for (FeatureSetting part : row.rowParts()) {
+                    if (part instanceof com.aurora.client.screen.setting.EnumSetting<?>
+                            || part instanceof com.aurora.client.screen.setting.ColorSetting) {
+                        hasFloating = true;
+                        break;
+                    }
+                }
+            }
+            if (hasFloating) {
+                if (found == null) found = new ArrayList<>(4);
+                found.add(row);
+            }
+        }
+        return found == null ? List.of() : List.copyOf(found);
     }
 
     /** Pair adjacent sections in reading order. An odd final section spans both columns. */
@@ -223,6 +283,7 @@ final class InspectorPage {
 
     InspectorPage(SettingsPages.Page page) {
         settings = true;
+        animationPreview = null;
         preview = page.label().equals("Appearance") ? new InspectorPreview(InspectorPreview.Mode.THEME) : null;
         if (preview != null) {
             rows.add(preview);
@@ -271,6 +332,7 @@ final class InspectorPage {
             case "Tools" -> "Manage screenshots, resource packs and profile sharing.";
             default -> "";
         };
+        this.floatingEditors = collectFloatingEditors(rows);
         meta = new FeatureMetadata("settings/" + page.label(), page.label(), summary, () -> true, v -> {}, rows);
     }
 
@@ -322,9 +384,40 @@ final class InspectorPage {
         }
     }
 
+    /**
+     * Pre-binds sections, measures compact row layouts, and materializes controls/reset actions
+     * during idle title-screen warmup so switching to this page skips first-open layout work.
+     * Caller must enter compact + unified warmup scopes so measurement keys match the live inspector.
+     */
+    void prepare(int detailBodyWidth, int previewHeight, net.minecraft.client.gui.Font font) {
+        if (font == null || detailBodyWidth <= 0) return;
+        var settings = meta.settings;
+        SectionHeaderSetting.bind(settings, meta.id);
+        expandColumns();
+        resize(detailBodyWidth, previewHeight);
+        SectionHeaderSetting.markLeading(settings);
+        int track = fullWidthSliders() ? 260 : FeatureSetting.pageTrackWidth(settings);
+        long measureKey = FeatureSetting.compactMeasurementKey() * 2 + 1L;
+        for (int i = 0, n = settings.size(); i < n; i++) {
+            FeatureSetting setting = settings.get(i);
+            if (!setting.isVisible()) continue;
+            setting.pageTrack(track);
+            setting.measureCompact(contentWidth(setting, detailBodyWidth) + 16, font, true, measureKey);
+            setting.controlsWithReset();
+        }
+    }
+
+    private int lastResizeWidth = -1, lastResizeHeight = -1;
+    private long lastResizeMetrics = Long.MIN_VALUE;
+
     void resize(int width, int height) {
         var client = net.minecraft.client.Minecraft.getInstance();
         var font = client == null ? null : client.font;
+        long metrics = font == null ? 0L : AuroraFontRenderer.metricsKey();
+        if (width == lastResizeWidth && height == lastResizeHeight && metrics == lastResizeMetrics) return;
+        lastResizeWidth = width;
+        lastResizeHeight = height;
+        lastResizeMetrics = metrics;
         int minimum = font == null ? 200 : Math.max(200, font.width("Background opacity") + 110);
         paired = SplitLayout.columnWidth(width) - INSETS >= minimum;
         if (preview != null) preview.resize(height);

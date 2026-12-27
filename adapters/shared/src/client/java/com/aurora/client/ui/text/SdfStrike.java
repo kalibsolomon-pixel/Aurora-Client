@@ -64,6 +64,8 @@ final class SdfStrike implements AutoCloseable {
     }
 
     Bitmap render(int codePoint) {
+        int inkWidth, inkHeight;
+        byte[] ink;
         synchronized (FreeTypeUtil.LIBRARY_LOCK) {
             int index = FreeType.FT_Get_Char_Index(face, codePoint);
             if (index == 0) return null;
@@ -73,28 +75,29 @@ final class SdfStrike implements AutoCloseable {
             if (slot == null) throw new IllegalStateException("SDF glyph slot unavailable");
             FreeTypeUtil.assertError(FreeType.FT_Render_Glyph(slot, FreeType.FT_RENDER_MODE_NORMAL), "Rasterizing SDF source");
             var bitmap = slot.bitmap();
-            int inkWidth = bitmap.width(), inkHeight = bitmap.rows();
+            inkWidth = bitmap.width();
+            inkHeight = bitmap.rows();
             if (inkWidth == 0 || inkHeight == 0) return null;
             if (SdfTextMath.paddedSize(Math.max(inkWidth, inkHeight), SdfTextMath.SPREAD + SdfTextMath.PADDING) > SdfAtlas.MAX_CELL) {
                 return null;
             }
-            FreeTypeUtil.assertError(FreeType.FT_Render_Glyph(slot, FreeType.FT_RENDER_MODE_SDF), "Rendering bitmap SDF");
-            int width = bitmap.width(), height = bitmap.rows(), pitch = bitmap.pitch();
-            if (width != SdfTextMath.paddedSize(inkWidth, SdfTextMath.SPREAD)
-                    || height != SdfTextMath.paddedSize(inkHeight, SdfTextMath.SPREAD) || Math.abs(pitch) < width) {
-                throw new IllegalStateException("Unexpected FreeType SDF cell dimensions or pitch");
-            }
+            int pitch = bitmap.pitch();
             int stride = Math.abs(pitch);
-            int paddedWidth = SdfTextMath.paddedSize(width, SdfTextMath.PADDING);
-            int paddedHeight = SdfTextMath.paddedSize(height, SdfTextMath.PADDING);
-            byte[] pixels = new byte[paddedWidth * paddedHeight];
-            ByteBuffer source = bitmap.buffer(stride * height);
-            for (int row = 0; row < height; row++) {
-                int sourceRow = pitch < 0 ? height - 1 - row : row;
-                source.get(sourceRow * stride, pixels, (row + SdfTextMath.PADDING) * paddedWidth + SdfTextMath.PADDING, width);
+            if (stride < inkWidth) {
+                throw new IllegalStateException("Unexpected FreeType raster pitch");
             }
-            return new Bitmap(paddedWidth, paddedHeight, pixels);
+            ink = new byte[inkWidth * inkHeight];
+            ByteBuffer source = bitmap.buffer(stride * inkHeight);
+            for (int row = 0; row < inkHeight; row++) {
+                int sourceRow = pitch < 0 ? inkHeight - 1 - row : row;
+                source.get(sourceRow * stride, ink, row * inkWidth, inkWidth);
+            }
         }
+        int paddedWidth = SdfTextMath.paddedSize(inkWidth, SdfTextMath.SPREAD + SdfTextMath.PADDING);
+        int paddedHeight = SdfTextMath.paddedSize(inkHeight, SdfTextMath.SPREAD + SdfTextMath.PADDING);
+        byte[] pixels = com.aurora.client.ui.util.SdfDistanceField.fromAlphaBitmap(
+                ink, inkWidth, inkHeight, SdfTextMath.SPREAD, SdfTextMath.PADDING);
+        return new Bitmap(paddedWidth, paddedHeight, pixels);
     }
 
     @Override public void close() { release(face, ownsMemory ? memory : null); }

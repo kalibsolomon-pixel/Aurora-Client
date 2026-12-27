@@ -57,6 +57,9 @@ public final class SdfFontSets implements AutoCloseable {
         List<GlyphProvider.Conditional> providers = providers(raster);
         if (providers == null) return null;
         FontSet sdf = new FontSet(new GlyphStitcher(textures, id));
+        if (sdf instanceof com.aurora.client.ui.util.DeferredFontSet deferred) {
+            deferred.aurora$markFastSelect();
+        }
         try {
             sdf.reload(providers, activeOptions);
             aliases.put(id, new Alias(raster, sdf));

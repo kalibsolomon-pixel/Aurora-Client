@@ -181,6 +181,11 @@ public final class WindowBevel {
             return y >= inset && y <= height - inset ? edgeDist : inset;
         }
 
+        /** Global upper bound of {@link #flatRowInset} across all rows (including shifted shadow). */
+        public double maxFlatRowInset() {
+            return Math.max(inset, Math.max(radius, edgeDist + offsetY) + offsetX) + aa;
+        }
+
         private int finishLightness(float points) {
             if (finAlphaByte == 0 || points == 0f) return finish.color;
             double next = Math.max(0.0, Math.min(1.0, finLight + points / 100d));
@@ -353,5 +358,23 @@ public final class WindowBevel {
             return (int) Math.round(combined * 255) << 24 | mix(rim, fill, rimWeight, 16) << 16
                     | mix(rim, fill, rimWeight, 8) << 8 | mix(rim, fill, rimWeight, 0);
         }
+    }
+
+    /**
+     * Horizontal 3-slice cap width in device pixels for a window bevel raster, or {@code 0}
+     * when the window is too narrow for a constant middle strip (caller falls back to full raster).
+     * Mirrors {@link Raster#maxFlatRowInset()} using {@link #ELEVATION}.
+     */
+    public static int sliceCapPixels(float w, float h, float radius, float band, double pixelSize,
+                                     int pad, int logicalW, int fullDevW) {
+        if (fullDevW <= 0 || logicalW <= 0 || pixelSize <= 0) return 0;
+        double clampedR = Math.clamp(radius, 0, Math.min(w, h) * .5);
+        double edgeDist = Math.max(band, pixelSize * .5);
+        double inset = Math.max(clampedR, edgeDist);
+        double offsetX = ELEVATION * MaterialLighting.SHADOW_X;
+        double offsetY = ELEVATION * MaterialLighting.SHADOW_Y;
+        double maxFlat = Math.max(inset, Math.max(clampedR, edgeDist + offsetY) + offsetX) + pixelSize;
+        int capPx = (int) Math.ceil((pad + maxFlat) * fullDevW / (double) logicalW) + 2;
+        return 2 * capPx + 6 < fullDevW ? capPx : 0;
     }
 }

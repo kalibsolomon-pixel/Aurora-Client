@@ -10,16 +10,27 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class GlTextureMipCacheMixin implements GlTextureMipCache {
     @Unique private int aurora$baseMip = -1;
     @Unique private int aurora$maxMip = -1;
+    @Unique private int aurora$mipGeneration;
+
+    @Unique
+    private void aurora$checkGeneration(int generation) {
+        if (this.aurora$mipGeneration != generation) {
+            this.aurora$mipGeneration = generation;
+            this.aurora$baseMip = this.aurora$maxMip = -1;
+        }
+    }
 
     @Override
-    public boolean aurora$updateBaseMip(int baseMip) {
+    public boolean aurora$updateBaseMip(int baseMip, int generation) {
+        aurora$checkGeneration(generation);
         if (this.aurora$baseMip == baseMip) return false;
         this.aurora$baseMip = baseMip;
         return true;
     }
 
     @Override
-    public boolean aurora$updateMaxMip(int maxMip) {
+    public boolean aurora$updateMaxMip(int maxMip, int generation) {
+        aurora$checkGeneration(generation);
         if (this.aurora$maxMip == maxMip) return false;
         this.aurora$maxMip = maxMip;
         return true;

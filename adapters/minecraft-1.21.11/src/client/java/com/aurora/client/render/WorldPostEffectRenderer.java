@@ -66,25 +66,48 @@ public final class WorldPostEffectRenderer {
     private static ClientLevel lastLevel;
     private static long lastFrameNanos;
     private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
+    private static final java.util.function.Supplier<String> PASS_LABEL = () -> "Aurora world post";
     private static boolean failed;
+    private static boolean pipelineWarmed;
+
+    public static void invalidatePipeline() {
+        pipelineWarmed = false;
+    }
+
+    private static void precompileIfNeeded() {
+        if (pipelineWarmed || failed || !ShaderLoad.settled()) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
+            return;
+        }
+        pipelineWarmed = true;
+        try {
+            RenderSystem.getDevice().precompilePipeline(PIPELINE);
+        } catch (Throwable t) {
+            com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] Could not precompile world effects. Will try on first use.", t);
+        }
+    }
+
+    /** Drop world references immediately. Retire GPU resources only through the frame ring. */
+    private static void clearWorld() {
+        if (lastLevel == null && texA == null && texB == null) return;
+        if (texA != null || texB != null) retireTextures();
+        historyValid = false;
+        lastFrameNanos = 0L;
+        cameraBlur.reset();
+        lastLevel = null;
+    }
 
     public static void applyIfNeeded() {
         if (failed) return;
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
-            if (texA != null || texB != null) retireTextures();
-            historyValid = false;
-            lastFrameNanos = 0L;
-            cameraBlur.reset();
+            clearWorld();
             return;
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) {
-            if (texA != null || texB != null) retireTextures();
-            historyValid = false;
-            lastFrameNanos = 0L;
-            cameraBlur.reset();
-            lastLevel = null;
+            clearWorld();
             return;
         }
         if (!ShaderLoad.settled()) return;
@@ -135,6 +158,7 @@ public final class WorldPostEffectRenderer {
             historyValid = true;
         } catch (Throwable t) {
             failed = true;
+            clearWorld();
             com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] World post-effect shader unavailable; disabling for session", t);
         }
     }
@@ -195,7 +219,7 @@ public final class WorldPostEffectRenderer {
         GpuBuffer uniform = uniformFor(encoder, slot, blend, saturation);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (var pass = encoder.createRenderPass(
-                () -> "Aurora world post", output, OptionalInt.empty())) {
+                PASS_LABEL, output, OptionalInt.empty())) {
             pass.setPipeline(PIPELINE);
             pass.setVertexBuffer(0, triangle);
             pass.setUniform("PostParams", uniform);
@@ -222,13 +246,15 @@ public final class WorldPostEffectRenderer {
     public static void beginFrame() {
         ringIndex = (ringIndex + 1) % RING_FRAMES;
         List<AutoCloseable> slot = retiredRing[ringIndex];
-        if (slot.isEmpty()) return;
-        for (AutoCloseable r : slot) closeQuietly(r);
-        slot.clear();
+        if (!slot.isEmpty()) {
+            for (AutoCloseable r : slot) closeQuietly(r);
+            slot.clear();
+        }
+        if (!pipelineWarmed) precompileIfNeeded();
     }
 
     public static void shutdown() {
-        retireTextures();
+        clearWorld();
         List<AutoCloseable> slot = retiredRing[ringIndex];
         for (int f = 0; f < RING_FRAMES; f++) {
             for (int s = 0; s < 2; s++) {
@@ -242,9 +268,7 @@ public final class WorldPostEffectRenderer {
             for (AutoCloseable r : retiredRing[f]) closeQuietly(r);
             retiredRing[f].clear();
         }
-        historyValid = false;
-        lastFrameNanos = 0L;
-        lastLevel = null;
+        pipelineWarmed = false;
     }
 
     private static void closeQuietly(AutoCloseable r) {

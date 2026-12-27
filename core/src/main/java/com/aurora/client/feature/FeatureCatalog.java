@@ -557,7 +557,8 @@ public final class FeatureCatalog {
                 .gates("perfSoundListenerThrottle").yieldsTo("ephemera");
         mixin("DebugScreenEntryCacheMixin", "the F3 entry cache", "performance")
                 .gates("perfDebugEntryCache").yieldsTo("ephemera");
-        mixin("FontDecorationMergeMixin", "merged underline and strikethrough quads", "performance").gates("perfMergeTextDecorations");
+        mixin("FontDecorationMergeMixin", "merged underline and strikethrough quads", "performance")
+                .gates("perfMergeTextDecorations").yieldsToEphemera("engine_ownership");
         // ModernFix (5.27.20) only makes unihex providers lazy; it owns no FontManager or FontSet work.
         mixin("FontManagerDeferredMixin", "preparing unused Aurora fonts on first use", "performance")
                 .gates("perfDeferAuroraFonts");
@@ -624,13 +625,13 @@ public final class FeatureCatalog {
         mixin("TextureAtlasFreeMipsMixin", "freeing uploaded sprite mipmaps", "performance")
                 .gates("perfFreeSpriteMipmaps").yieldsTo("ephemera");
         // Polytone selects custom depth nodes; Gnetum routes HUD submissions into its own layers;
-        // Ephemera owns GUI render-state layering optimizations.
+        // Only some Ephemera ports provide their own GUI layering.
         mixin("GuiRenderStateNodeMixin", "faster GUI layering", "performance")
-                .gates("perfGuiLayering").yieldsTo("polytone", "gnetum", "ephemera");
+                .gates("perfGuiLayering").yieldsTo("polytone", "gnetum").yieldsToEphemera("gui_layering");
         mixin("GuiRenderStateLayeringMixin", "faster GUI layering", "performance")
-                .gates("perfGuiLayering").yieldsTo("polytone", "gnetum", "ephemera");
+                .gates("perfGuiLayering").yieldsTo("polytone", "gnetum").yieldsToEphemera("gui_layering");
         mixin("GuiRendererElementOrderMixin", "faster GUI layering", "performance")
-                .gates("perfGuiLayering").yieldsTo("polytone", "gnetum", "ephemera");
+                .gates("perfGuiLayering").yieldsTo("polytone", "gnetum").yieldsToEphemera("gui_layering");
         mixin("FormattedBidiReorderMixin", "skipping bidirectional reordering for left-to-right text", "performance")
                 .gates("perfLeftToRightText").yieldsTo("modernui", "caxton", "ephemera");
         // VulkanMod (26.1) compiles shaders its own way; an Iris shader pack is checked at draw time.

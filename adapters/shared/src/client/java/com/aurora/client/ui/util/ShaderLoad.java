@@ -20,9 +20,14 @@ public final class ShaderLoad {
     public static void markApplied() {
         applied = true;
         NativeShapeRenderer.invalidatePipeline();
-        com.aurora.client.render.AuroraSkyPipeline.CACHE.invalidate();
+        com.aurora.client.render.AuroraSkyPipeline.invalidate();
+        com.aurora.client.render.AuroraSkyDome.invalidate();
         AuroraBrand.invalidate();
+        AsyncPreviewTextures.invalidate();
+        com.aurora.client.screen.ResourcePackManagerScreen.invalidateCaches();
+        UiWarmup.invalidate();
         com.aurora.client.hud.WorldLineRenderer.invalidateShaders();
+        com.aurora.client.render.WorldPostEffectRenderer.invalidatePipeline();
     }
 
     /**

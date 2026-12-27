@@ -1,6 +1,7 @@
 package com.aurora.client.hud;
 
 import com.aurora.client.compat.EphemeraBridge;
+import com.aurora.client.render.ShaderPackState;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.AABB;
@@ -733,9 +734,9 @@ public final class WorldLineRenderer {
         return consumers.getBuffer(type != null ? type : RenderTypes.linesTranslucent());
     }
 
-    /** False once the SDF line shader has failed this session. */
+    /** Choose vanilla geometry and buffers together while Iris owns world shaders. */
     public static boolean sdfAvailable() {
-        return SdfLineRenderTypes.linesOrNull() != null;
+        return !ShaderPackState.irisPackInUse() && SdfLineRenderTypes.linesOrNull() != null;
     }
 
     /** Depth-tested lines (occluded by geometry) — the waypoint highlight's

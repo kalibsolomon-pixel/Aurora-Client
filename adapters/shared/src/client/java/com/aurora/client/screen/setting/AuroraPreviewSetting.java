@@ -28,14 +28,15 @@ public final class AuroraPreviewSetting extends FeatureSetting {
         int row = (cfg.customSkyQuality == null ? 1 : cfg.customSkyQuality.ordinal()) * 3
                 + (cfg.customSkyPalette == null ? 0 : cfg.customSkyPalette.ordinal());
         float glow = AuroraSkyMath.clamp(cfg.customSkyBrightness);
-        if (glow < 1) g.fillGradient(x, y, x + w, y + 52, 0xFF030513, 0xFF0D263D);
-        if (glow > 0) sample(g, x, y, w, row, Math.min(1, glow));
-        if (glow > 1) sample(g, x, y, w, row + 9, glow - 1);
+        Identifier resolved = glow > 0 ? com.aurora.client.ui.util.AsyncPreviewTextures.resolveOrNull(ATLAS) : null;
+        if (glow < 1 || resolved == null) g.fillGradient(x, y, x + w, y + 52, 0xFF030513, 0xFF0D263D);
+        if (glow > 0 && resolved != null) sample(g, resolved, x, y, w, row, Math.min(1, glow));
+        if (glow > 1 && resolved != null) sample(g, resolved, x, y, w, row + 9, glow - 1);
     }
 
-    private static void sample(GuiGraphicsExtractor g, int x, int y, int w, int row, float opacity) {
+    private static void sample(GuiGraphicsExtractor g, Identifier texture, int x, int y, int w, int row, float opacity) {
         int tint = Math.round(255 * opacity) << 24 | 0xFFFFFF;
-        g.blit(NativePipelines.GUI_TEXTURED, ATLAS, x, y, 0, row * H, w, 52, W, H, W, 18 * H, tint);
+        g.blit(NativePipelines.GUI_TEXTURED, texture, x, y, 0, row * H, w, 52, W, H, W, 18 * H, tint);
     }
 
     @Override public boolean mouseClicked(double x, double y, int button, int left, int top, int width) {

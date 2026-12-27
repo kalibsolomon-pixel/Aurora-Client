@@ -31,10 +31,16 @@ public abstract class LivingEntityRendererExtractMixin {
                                        CallbackInfo ci) {
         if (entity == null || state == null) return;
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.playerHealthIndicators) return;
+        if (!cfg.playerHealthIndicators) {
+            AuroraHealthSnapshots.clear(state);
+            return;
+        }
         // No snapshot means no label (PlayerHealthLabelMixin). Players are
         // excluded unless asked for.
-        if (entity instanceof Player && !cfg.playerHealthShowPlayers) return;
+        if (entity instanceof Player && !cfg.playerHealthShowPlayers) {
+            AuroraHealthSnapshots.clear(state);
+            return;
+        }
         AuroraHealthSnapshots.capture(state,
                 entity.getHealth(),
                 entity.getMaxHealth(),

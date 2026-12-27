@@ -9,8 +9,8 @@ package com.aurora.client.render;
  */
 public interface GlTextureMipCache {
     /** Records {@code baseMip} and returns {@code true} if it differed from the last bound value. */
-    boolean aurora$updateBaseMip(int baseMip);
+    boolean aurora$updateBaseMip(int baseMip, int generation);
 
     /** Records {@code maxMip} and returns {@code true} if it differed from the last bound value. */
-    boolean aurora$updateMaxMip(int maxMip);
+    boolean aurora$updateMaxMip(int maxMip, int generation);
 }

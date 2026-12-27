@@ -31,21 +31,28 @@ public final class HeldItemTweaks {
         boolean isShield = stack != null && stack.is(Items.SHIELD);
 
         if (cfg.itemScaleEnabled && stack != null && !stack.isEmpty()) {
-            String idStr = itemKeyString(stack.getItem());
-            if (idStr != null) {
-                AuroraConfig.ItemScaleData data = cfg.itemScales.get(idStr);
-                if (data != null) {
-                    if (data.translationX != 0.0f || data.translationY != 0.0f || data.translationZ != 0.0f) {
-                        matrices.translate(data.translationX, data.translationY, data.translationZ);
+            var scales = cfg.itemScales;
+            if (scales == null || scales.isEmpty()) {
+                float defaultScale = (hand == InteractionHand.OFF_HAND)
+                        ? cfg.offHandDefaultScale : cfg.mainHandDefaultScale;
+                if (defaultScale != 1.0f) matrices.scale(defaultScale, defaultScale, defaultScale);
+            } else {
+                String idStr = itemKeyString(stack.getItem());
+                if (idStr != null) {
+                    AuroraConfig.ItemScaleData data = scales.get(idStr);
+                    if (data != null) {
+                        if (data.translationX != 0.0f || data.translationY != 0.0f || data.translationZ != 0.0f) {
+                            matrices.translate(data.translationX, data.translationY, data.translationZ);
+                        }
+                        if (data.pitch != 0.0f) pose.rotateX(data.pitch);
+                        if (data.yaw != 0.0f) pose.rotateY(data.yaw);
+                        if (data.roll != 0.0f) pose.rotateZ(data.roll);
+                        if (data.scale != 1.0f) matrices.scale(data.scale, data.scale, data.scale);
+                    } else if (!scales.containsKey(idStr)) {
+                        float defaultScale = (hand == InteractionHand.OFF_HAND)
+                                ? cfg.offHandDefaultScale : cfg.mainHandDefaultScale;
+                        if (defaultScale != 1.0f) matrices.scale(defaultScale, defaultScale, defaultScale);
                     }
-                    if (data.pitch != 0.0f) pose.rotateX(data.pitch);
-                    if (data.yaw != 0.0f) pose.rotateY(data.yaw);
-                    if (data.roll != 0.0f) pose.rotateZ(data.roll);
-                    if (data.scale != 1.0f) matrices.scale(data.scale, data.scale, data.scale);
-                } else if (!cfg.itemScales.containsKey(idStr)) {
-                    float defaultScale = (hand == InteractionHand.OFF_HAND)
-                            ? cfg.offHandDefaultScale : cfg.mainHandDefaultScale;
-                    if (defaultScale != 1.0f) matrices.scale(defaultScale, defaultScale, defaultScale);
                 }
             }
         }

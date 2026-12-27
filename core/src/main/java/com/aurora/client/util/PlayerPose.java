@@ -11,7 +11,9 @@ public final class PlayerPose {
 
     /** Blend along the short arc, including across the wrap in a swimming stroke. */
     public static float blend(float start, float target, float weight) {
-        return start + (float) Math.IEEEremainder(target - start, 2 * Math.PI) * weight;
+        double diff = target - start;
+        if (diff > -Math.PI && diff < Math.PI) return start + (float) diff * weight;
+        return start + (float) Math.IEEEremainder(diff, 2 * Math.PI) * weight;
     }
 
     public static float consumePitch(float ticks, float look, boolean drink) {

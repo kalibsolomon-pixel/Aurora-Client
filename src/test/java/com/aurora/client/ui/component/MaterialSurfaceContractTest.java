@@ -18,11 +18,11 @@ class MaterialSurfaceContractTest {
     private static final Path SOURCE = SourceTree.resolve(
             SourceTree.ADAPTER + "/src/client/java/com/aurora/client/ui/component/MaterialSurface.java");
 
-    @Test void retentionInvalidatesOnThemeScaleAndRadiusWithoutScreenOwnership() throws Exception {
+    @Test void retentionInvalidatesOnThemeAndRadiusWhileScaleKeysCoexist() throws Exception {
         String source=Files.readString(SOURCE);
         assertTrue(source.contains("templateGeneration!=generation"));
-        assertTrue(source.contains("templateScale!=scale"));
         assertTrue(source.contains("templateRadius!=radius"));
+        assertTrue(source.contains("scaleKey"));
         assertFalse(source.contains("templateOwner"));
         assertFalse(source.contains("cache.dispose()"),"all template disposal must be deferred");
     }
@@ -34,7 +34,8 @@ class MaterialSurfaceContractTest {
         int drain = glass.indexOf("UiLayerCache.beginFrame();", frameBegin);
         assertTrue(frameBegin >= 0 && retire > frameBegin && drain > retire);
         String material = SourceTree.read("ui/component/MaterialSurface.java");
-        assertTrue(material.contains("NativeUi.screen(mc)==null) {\n            if(TEMPLATES.size()>0) disposeTemplates();"));
+        assertTrue(material.contains("if(TEMPLATES.size()>0 && ++idleGameplayFrames>=IDLE_RETIRE_FRAMES)"));
+        assertTrue(material.contains("disposeTemplates();"));
         assertTrue(material.contains("TEMPLATES.clear();"));
         assertTrue(material.contains("cache.windowFace(raster, fill, pad, logicalW, logicalH);"));
     }
@@ -123,5 +124,58 @@ class MaterialSurfaceContractTest {
         assertTrue(source.contains("ThemeToken.BORDER"));
         assertFalse(source.contains("ContrastDerivations"));
         assertFalse(source.contains("AdaptiveOnAccentTreatment"));
+    }
+
+    @Test
+    void templatesKeepWallClockGraceAndWindowThreeSliceSnapsAtFractionalScales() {
+        String material = SourceTree.read("ui/component/MaterialSurface.java");
+        assertTrue(material.contains("IDLE_RETIRE_MIN_NS"));
+        assertTrue(material.contains("System.nanoTime() - idleGameplayStartNs >= IDLE_RETIRE_MIN_NS"));
+        assertTrue(material.contains("UiWarmup.onTemplatesRetired()"));
+        assertTrue(material.contains("WindowBevel.sliceCapPixels("));
+        assertTrue(material.contains("int sliceFaceW = Math.max(2 * cap + 4, faceH);"));
+
+        String layerCache = SourceTree.read("ui/util/UiLayerCache.java");
+        int start = layerCache.indexOf("public void blitWindowThreeSlice(");
+        assertTrue(start >= 0);
+        String body = layerCache.substring(start, layerCache.indexOf("\n    }", start));
+        assertTrue(body.contains("exactDevice && s != Math.round(s)"));
+        assertTrue(body.contains("blitThreeSlicePixels(g, Math.round(x * s), Math.round(y * s), fullDevW, leftCap, rightCap, tint)"));
+    }
+
+    @Test
+    void warmupGatesGameplayAndTracksLayoutScaleAndSidebarInputs() {
+        String warmup = SourceTree.read("ui/util/UiWarmup.java");
+        assertTrue(warmup.contains("mc.level != null && !(screen instanceof net.minecraft.client.gui.screens.PauseScreen"));
+        assertTrue(warmup.contains("|| screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen)"));
+        int scope = warmup.indexOf("AuroraFontRenderer.enterWarmupCompactScope();");
+        int metricsRead = warmup.indexOf("curMetricsKey = AuroraFontRenderer.metricsKey();", scope);
+        int exitScope = warmup.indexOf("AuroraFontRenderer.exitWarmupCompactScope();", metricsRead);
+        assertTrue(scope >= 0 && metricsRead > scope && exitScope > metricsRead,
+                "metricsKey must be read inside compact warmup scope");
+        assertTrue(warmup.contains("boolean sidebarIconSizeChanged = curWideSidebar != activeWideSidebar;"));
+        assertTrue(warmup.contains("if (guiScaleChanged || sidebarIconSizeChanged)"));
+        assertTrue(warmup.contains("AuroraScreen.detailBodyWidth(split)"));
+
+        String shaderLoad = SourceTree.read("ui/util/ShaderLoad.java");
+        assertTrue(shaderLoad.contains("ResourcePackManagerScreen.invalidateCaches()"));
+        assertTrue(shaderLoad.contains("UiWarmup.invalidate()"));
+
+        String icons = SourceTree.read("ui/util/MaterialIconRenderer.java");
+        int drawBody = icons.indexOf("private static boolean draw(");
+        int failedCheck = icons.indexOf("if (initFailed)", drawBody);
+        int cacheHit = icons.indexOf("RASTERS.get(key)", drawBody);
+        assertTrue(drawBody >= 0 && failedCheck > drawBody && cacheHit > failedCheck,
+                "failed icon atlas must bypass cached rasters before cache lookup");
+    }
+
+    @Test
+    void iconButtonAlwaysUsesFlatModernDesignEvenOnVanillaScreens() {
+        String iconBtn = SourceTree.read("ui/component/IconButton.java");
+        assertFalse(iconBtn.contains("MaterialSurface.control("),
+                "IconButton must never fall back to legacy 3D control() on vanilla PauseScreen");
+        assertTrue(iconBtn.contains("MaterialSurface.cached(g, x, y, w, h, r, fill, border, 0, false);"));
+        assertTrue(iconBtn.contains("ThemeToken.MATERIAL_PANEL"));
+        assertTrue(iconBtn.contains("ThemeToken.ACCENT_MARKER"));
     }
 }

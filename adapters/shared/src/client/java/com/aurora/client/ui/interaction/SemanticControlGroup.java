@@ -66,6 +66,8 @@ public final class SemanticControlGroup {
     /** GRID only: members per row — Up/Down step by this stride. */
     private final int columns;
     private final List<SemanticActionControl> members = new ArrayList<>();
+    private final java.util.Set<SemanticActionControl> memberSet =
+            Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SemanticControlGroup(Geometry geometry, int columns) {
         this.geometry = geometry;
@@ -94,7 +96,7 @@ public final class SemanticControlGroup {
 
     /** Adds one member (idempotent by identity); order here is roving order. */
     public void attach(SemanticActionControl control) {
-        if (control == null || containsIdentity(control)) return;
+        if (control == null || !memberSet.add(control)) return;
         members.add(control);
         control.attachGroup(this);
     }
@@ -176,12 +178,8 @@ public final class SemanticControlGroup {
         };
     }
 
-    private boolean containsIdentity(SemanticActionControl wanted) {
-        return indexOf(wanted) >= 0;
-    }
-
     private int indexOf(SemanticActionControl wanted) {
-        if (wanted == null) return -1;
+        if (wanted == null || !memberSet.contains(wanted)) return -1;
         for (int i = 0; i < members.size(); i++) {
             if (members.get(i) == wanted) return i;
         }

@@ -70,15 +70,13 @@ public final class IconAction {
     private final java.util.function.Supplier<String> glyph;
     private final java.util.function.IntSupplier restColor;
     private final java.util.function.IntSupplier hoverColor;
-    private final HoverAnim hover = HoverAnim.symmetric(HOVER_MS);
-    private final com.aurora.client.ui.util.TimedTransition materialHover = new com.aurora.client.ui.util.TimedTransition(
-            com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0);
+    private HoverAnim hover;
+    private com.aurora.client.ui.util.TimedTransition materialHover;
     private float materialHoverT;
     private SemanticActionControl control;
     private float visualEm = MaterialIconRenderer.NATURAL_EM_GUI;
     /** Pressed-recipe pulse (owner report 2026-11-17): armed on activation, spring-recovered like Button's. */
-    private final com.aurora.client.ui.util.DampedSpring materialPress = new com.aurora.client.ui.util.DampedSpring(
-            com.aurora.client.ui.util.Motion.SPRING_PRESS, 0f);
+    private com.aurora.client.ui.util.DampedSpring materialPress;
     private boolean pressPulse;
     private float materialPressT;
 
@@ -127,7 +125,7 @@ public final class IconAction {
 
     /** Current hover progress — for hosts painting their own glyph/badge pixels. */
     public float hoverT() {
-        return MaterialSurface.unified() ? materialHoverT : hover.current();
+        return MaterialSurface.unified() ? materialHoverT : (hover == null ? 0f : hover.current());
     }
 
     public boolean isFocused() {
@@ -155,13 +153,19 @@ public final class IconAction {
     public void paintFace(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
         if (!MaterialSurface.unified()) return;
         boolean reduced = com.aurora.client.config.AuroraConfig.get().reducedMotion;
-        long now = System.nanoTime();
-        if (pressPulse && !reduced) {
-            materialPress.snap(1f);
-            materialPress.update(1f, now, true);
+        if (materialPress == null && (pressPulse || materialPressT != 0f)) {
+            materialPress = new com.aurora.client.ui.util.DampedSpring(
+                    com.aurora.client.ui.util.Motion.SPRING_PRESS, 0f);
         }
-        materialPressT = Math.max(0f, Math.min(1f, materialPress.update(0f, now, reduced)));
-        pressPulse = false;
+        if (materialPress != null) {
+            long now = System.nanoTime();
+            if (pressPulse && !reduced) {
+                materialPress.snap(1f);
+                materialPress.update(1f, now, true);
+            }
+            materialPressT = Math.max(0f, Math.min(1f, materialPress.update(0f, now, reduced)));
+            pressPulse = false;
+        }
         MaterialSurface.control(g, x, y, w, h, radius, false, !action.enabled(), false,
                 hoverT(), materialPressT);
     }
@@ -205,9 +209,17 @@ public final class IconAction {
         else if (action.enabled() && control != null && control.isFocused()) {
             TooltipPresenter.offerFocused(this, action.accessibleName().getString(), x, y, w, h);
         }
-        hover.update(target);
-        if (MaterialSurface.unified()) materialHoverT = materialHover.update(
-                target ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
+        if (MaterialSurface.unified()) {
+            if (materialHover == null && (target || materialHoverT != 0f)) {
+                materialHover = new com.aurora.client.ui.util.TimedTransition(
+                        com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0);
+            }
+            materialHoverT = materialHover == null ? 0f : materialHover.update(
+                    target ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
+        } else {
+            if (hover == null && target) hover = HoverAnim.symmetric(HOVER_MS);
+            if (hover != null) hover.update(target);
+        }
         if (control != null) {
             control.setBounds(x, y, w, h);
             control.updatePointer(mouseX, mouseY);

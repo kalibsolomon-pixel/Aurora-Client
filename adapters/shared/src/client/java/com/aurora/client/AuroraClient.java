@@ -24,6 +24,7 @@ public class AuroraClient implements ClientModInitializer {
     private static HudModuleManager moduleManager;
     private static boolean lastLocalTimeEnabled;
     private static int lastLocalTimeTicks = Integer.MIN_VALUE;
+    private static boolean wasInWorld;
 
     @Override
     public void onInitializeClient() {
@@ -112,6 +113,7 @@ public class AuroraClient implements ClientModInitializer {
             com.aurora.client.health.MixinAudit.run(AuroraClient.class.getClassLoader());
             com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
             com.aurora.client.screen.FeatureRegistry.prepareMenus();
+            com.aurora.client.ui.util.UiWarmup.startAsyncPreloads();
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.START_CLIENT_TICK.register(Timed.startTick(
                 client -> com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get())));
@@ -196,6 +198,11 @@ public class AuroraClient implements ClientModInitializer {
 
             // Enchant Glint Recolor + local time cache invalidation.
             com.aurora.client.util.GlintColor.tick();
+            boolean inWorldNow = client != null && client.level != null;
+            if (wasInWorld && !inWorldNow) {
+                com.aurora.client.screen.AuroraScreen.onWorldLeave();
+            }
+            wasInWorld = inWorldNow;
             AuroraConfig cfg = AuroraConfig.get();
             if ((cfg.overlaysEnabled && cfg.localTimeEnabled) != lastLocalTimeEnabled || cfg.localTimeTicks != lastLocalTimeTicks) {
                 lastLocalTimeEnabled = cfg.overlaysEnabled && cfg.localTimeEnabled;

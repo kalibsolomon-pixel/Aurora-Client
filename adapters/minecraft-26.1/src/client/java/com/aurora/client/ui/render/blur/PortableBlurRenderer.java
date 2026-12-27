@@ -80,6 +80,21 @@ final class PortableBlurRenderer {
     private static long sequence;
     private static GpuBuffer triangle;
 
+    /** Precompiles one glass pipeline stage (0=copy, 1=blur, 2=composite) once after shaders settle. */
+    static void warmPipeline(int index) {
+        RenderPipeline p = switch (index) {
+            case 0 -> COPY;
+            case 1 -> BLUR;
+            case 2 -> COMPOSITE;
+            default -> null;
+        };
+        if (p == null) return;
+        try {
+            if (index == 0) ensureTriangle();
+            RenderSystem.getDevice().precompilePipeline(p);
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
     /** Runs the queued passes; called with the OpenGL captures, after the world is drawn. */
     static void runPending() {
         try {

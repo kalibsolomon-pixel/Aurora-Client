@@ -194,7 +194,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     /** Clear the buffer to transparent — call before a capture pass. */
     public void clear() {
         if (image != null) {
-            image.fillRect(0, 0, w, h, 0);
+            MemoryUtil.memSet(image.getPointer(), 0, (long) w * h * 4L);
         }
     }
 
@@ -316,16 +316,54 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         int[] row = scaledRow;
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
         var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, radius, Math.max(1, Math.round(scale)), top, bottom, profile, glaze);
+        boolean uniformPlateau = glaze.none();
+        int plateauStartX = uniformPlateau ? Math.max(left, x + (int) Math.ceil(Math.max(Math.min(radius, Math.min(width, height) * .5f),
+                com.aurora.client.theme.MaterialLighting.bevelWidth(Math.min(radius, Math.min(width, height) * .5f),
+                        Math.max(1, Math.round(scale)), profile, Math.min(width, height))))) : right;
+        int plateauEndX = uniformPlateau ? Math.min(right, x + (int) Math.floor(width) - (plateauStartX - x)) : left;
         for (int py = topY; py < bottomY; py++) {
             int offset = py * w + left;
             pixels.get(offset, row, 0, span);
             int localY = py - y;
             boolean changed = false;
-            for (int i = 0; i < span; i++) {
-                int raw = row[i];
-                if ((raw >>> 24) == 0) continue;
-                int shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
-                if (shaded != raw) { row[i] = shaded; changed = true; }
+            if (uniformPlateau && plateauEndX > plateauStartX) {
+                int relStart = plateauStartX - left;
+                int relEnd = plateauEndX - left;
+                for (int i = 0; i < relStart; i++) {
+                    int raw = row[i];
+                    if ((raw >>> 24) == 0) continue;
+                    int shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
+                    if (shaded != raw) { row[i] = shaded; changed = true; }
+                }
+                int lastRaw = 0, lastShaded = 0;
+                boolean hasLast = false;
+                for (int i = relStart; i < relEnd; i++) {
+                    int raw = row[i];
+                    if ((raw >>> 24) == 0) continue;
+                    int shaded;
+                    if (hasLast && raw == lastRaw) {
+                        shaded = lastShaded;
+                    } else {
+                        shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
+                        lastRaw = raw;
+                        lastShaded = shaded;
+                        hasLast = true;
+                    }
+                    if (shaded != raw) { row[i] = shaded; changed = true; }
+                }
+                for (int i = relEnd; i < span; i++) {
+                    int raw = row[i];
+                    if ((raw >>> 24) == 0) continue;
+                    int shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
+                    if (shaded != raw) { row[i] = shaded; changed = true; }
+                }
+            } else {
+                for (int i = 0; i < span; i++) {
+                    int raw = row[i];
+                    if ((raw >>> 24) == 0) continue;
+                    int shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
+                    if (shaded != raw) { row[i] = shaded; changed = true; }
+                }
             }
             if (changed) pixels.put(offset, row, 0, span);
         }
@@ -486,6 +524,87 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                     edgeBuf[column] = argbToAbgr(raster.pixel((column + .5) * stepX - pad, sampleY, fill));
                 pixels.put(start, edgeBuf, 0, w);
             }
+        }
+    }
+
+    /**
+     * Compact horizontal 3-slice raster of {@link #windowFace} for wide windows whose horizontal
+     * interior is constant per row. Stores {@code leftCapPx} left columns, 4 identical middle
+     * plateau columns (giving a 1-texel guard on both sides of the sampled 2 px middle strip),
+     * and {@code rightCapPx} right columns, sampled with the exact same {@code raster} and
+     * {@code stepX}/{@code stepY} as the full-width texture so every reconstructed pixel matches
+     * bit-for-bit while cutting rasterization, upload, and VRAM ~12x.
+     */
+    public void windowFaceThreeSlice(com.aurora.client.theme.WindowBevel.Raster raster, int fill, int pad,
+                                     int logicalW, int logicalH, int fullDevW, int leftCapPx, int rightCapPx) {
+        int midCols = 4;
+        if (image == null || w != leftCapPx + midCols + rightCapPx || fullDevW <= w) {
+            windowFace(raster, fill, pad, logicalW, logicalH);
+            return;
+        }
+        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        double stepX = (double) logicalW / fullDevW, stepY = (double) logicalH / h;
+        if (edgeRow == null || edgeRow.length < w) edgeRow = new int[w];
+        int[] rowBuf = edgeRow;
+        double midSampleX = logicalW * .5 - pad;
+        int rightOrigin = fullDevW - rightCapPx;
+
+        double straightTop = raster.straightTop();
+        double straightBottom = raster.straightBottom();
+        boolean sideReady = false;
+
+        for (int row = 0; row < h; row++) {
+            double sampleY = (row + .5) * stepY - pad;
+            int midColor = argbToAbgr(raster.pixel(midSampleX, sampleY, fill));
+            if (sampleY >= straightTop && sampleY <= straightBottom) {
+                if (!sideReady) {
+                    ensureSideScratch(leftCapPx + rightCapPx);
+                    for (int c = 0; c < leftCapPx; c++) {
+                        boolean dyn = raster.sampleSideColumn((c + .5) * stepX - pad, sampleY, fill, c,
+                                sideConst, sideInside, sideInk, sideRim, sideShadow);
+                        sideDynamic[c] = dyn;
+                        if (!dyn) sideConst[c] = argbToAbgr(sideConst[c]);
+                    }
+                    for (int c = 0; c < rightCapPx; c++) {
+                        int idx = leftCapPx + c;
+                        boolean dyn = raster.sampleSideColumn((rightOrigin + c + .5) * stepX - pad, sampleY, fill, idx,
+                                sideConst, sideInside, sideInk, sideRim, sideShadow);
+                        sideDynamic[idx] = dyn;
+                        if (!dyn) sideConst[idx] = argbToAbgr(sideConst[idx]);
+                    }
+                    sideReady = true;
+                }
+                double ramp = raster.hasRamp() ? raster.rampAt(sampleY) : 0.0;
+                for (int c = 0; c < leftCapPx; c++) {
+                    rowBuf[c] = sideDynamic[c]
+                            ? argbToAbgr(raster.sidePixel(ramp, fill, sideInside[c], sideInk[c], sideRim[c], sideShadow[c]))
+                            : sideConst[c];
+                }
+                rowBuf[leftCapPx] = midColor;
+                rowBuf[leftCapPx + 1] = midColor;
+                rowBuf[leftCapPx + 2] = midColor;
+                rowBuf[leftCapPx + 3] = midColor;
+                int dstRight = leftCapPx + midCols;
+                for (int c = 0; c < rightCapPx; c++) {
+                    int idx = leftCapPx + c;
+                    rowBuf[dstRight + c] = sideDynamic[idx]
+                            ? argbToAbgr(raster.sidePixel(ramp, fill, sideInside[idx], sideInk[idx], sideRim[idx], sideShadow[idx]))
+                            : sideConst[idx];
+                }
+            } else {
+                for (int c = 0; c < leftCapPx; c++) {
+                    rowBuf[c] = argbToAbgr(raster.pixel((c + .5) * stepX - pad, sampleY, fill));
+                }
+                rowBuf[leftCapPx] = midColor;
+                rowBuf[leftCapPx + 1] = midColor;
+                rowBuf[leftCapPx + 2] = midColor;
+                rowBuf[leftCapPx + 3] = midColor;
+                int dstRight = leftCapPx + midCols;
+                for (int c = 0; c < rightCapPx; c++) {
+                    rowBuf[dstRight + c] = argbToAbgr(raster.pixel((rightOrigin + c + .5) * stepX - pad, sampleY, fill));
+                }
+            }
+            pixels.put(row * w, rowBuf, 0, w);
         }
     }
 
@@ -723,6 +842,63 @@ public final class UiLayerCache implements RenderUtil.RectSink {
             g.pose().scale(inv, inv);
             g.pose().translate(x, y);
             blitSlice(g, 0, w, tint);
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    /**
+     * Draw a width-invariant horizontal 3-slice template at snapped device pixels.
+     * The source texture must have {@code w >= leftCap + rightCap + 4}, with the middle plateau
+     * spanning {@code [leftCap, w - rightCap)}; the center quad samples {@code [leftCap + 1, leftCap + 3)}
+     * so at least 1 guard texel separates it from both bevel caps under any filtering or transform.
+     */
+    public void blitThreeSlicePixels(GuiGraphicsExtractor g, int x, int y, int targetW, int leftCap, int rightCap, int tint) {
+        if (tex == null || h <= 0 || targetW <= 0) return;
+        float inv = 1f / MenuScaleContext.activeScale();
+        int midSpan = targetW - leftCap - rightCap;
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(inv, inv);
+            g.pose().translate(x, y);
+            if (midSpan <= 0 || w < leftCap + rightCap + 4) {
+                g.blit(NativePipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, targetW, h, w, h, w, h, tint);
+            } else {
+                g.blit(NativePipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, leftCap, h, leftCap, h, w, h, tint);
+                g.blit(NativePipelines.GUI_TEXTURED, texId, leftCap, 0, (float) (leftCap + 1), 0f, midSpan, h, 2, h, w, h, tint);
+                g.blit(NativePipelines.GUI_TEXTURED, texId, leftCap + midSpan, 0, (float) (w - rightCap), 0f, rightCap, h, rightCap, h, w, h, tint);
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    /**
+     * Draw a horizontal 3-slice window frame mapped onto logical bounds {@code (x, y, logicalW, logicalH)}.
+     * Matches {@link #blitAt}'s device-pixel snapping at fractional menu scales when not budget-downscaled,
+     * preventing dropped texel rows/columns or half-pixel drift relative to content.
+     */
+    public void blitWindowThreeSlice(GuiGraphicsExtractor g, int x, int y, int logicalW, int logicalH,
+                                     int fullDevW, int leftCap, int rightCap, int tint) {
+        if (tex == null || h <= 0 || fullDevW <= 0) return;
+        float s = MenuScaleContext.activeScale();
+        boolean exactDevice = Math.abs(fullDevW - logicalW * s) <= 1.01f && Math.abs(h - logicalH * s) <= 1.01f;
+        if (exactDevice && s != Math.round(s)) {
+            blitThreeSlicePixels(g, Math.round(x * s), Math.round(y * s), fullDevW, leftCap, rightCap, tint);
+            return;
+        }
+        int midSpan = fullDevW - leftCap - rightCap;
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale((float) logicalW / fullDevW, (float) logicalH / h);
+            if (midSpan <= 0 || w < leftCap + rightCap + 4) {
+                g.blit(NativePipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, fullDevW, h, w, h, w, h, tint);
+            } else {
+                g.blit(NativePipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, leftCap, h, leftCap, h, w, h, tint);
+                g.blit(NativePipelines.GUI_TEXTURED, texId, leftCap, 0, (float) (leftCap + 1), 0f, midSpan, h, 2, h, w, h, tint);
+                g.blit(NativePipelines.GUI_TEXTURED, texId, leftCap + midSpan, 0, (float) (w - rightCap), 0f, rightCap, h, rightCap, h, w, h, tint);
+            }
         } finally {
             g.pose().popMatrix();
         }

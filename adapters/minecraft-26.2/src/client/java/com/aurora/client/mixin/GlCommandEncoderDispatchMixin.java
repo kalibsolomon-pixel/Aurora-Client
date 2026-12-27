@@ -31,6 +31,8 @@ public abstract class GlCommandEncoderDispatchMixin {
     private static final int GL_TEXTURE_MAX_LEVEL = 33085;
 
     @Unique private Object aurora$drawBuffersPass;
+    @Unique private boolean aurora$mipsCached;
+    @Unique private int aurora$mipGeneration;
     @Unique private int aurora$drawBuffersCount = -1;
 
     @Inject(method = "createRenderPass", at = @At("HEAD"))
@@ -51,11 +53,16 @@ public abstract class GlCommandEncoderDispatchMixin {
     private void aurora$skipUnchangedMipRange(int target, int pname, int param,
                                               Operation<Void> original,
                                               @Local GlTexture texture) {
-        if (AuroraConfig.get().perfGlDispatch
-                && !ShaderPackState.irisPackInUse()
-                && texture instanceof GlTextureMipCache cache) {
-            if (pname == GL_TEXTURE_BASE_LEVEL && !cache.aurora$updateBaseMip(param)) return;
-            if (pname == GL_TEXTURE_MAX_LEVEL && !cache.aurora$updateMaxMip(param)) return;
+        if (!AuroraConfig.get().perfGlDispatch || ShaderPackState.irisPackInUse()) {
+            // Iris can mutate any texture directly. Retire every saved range on bypass.
+            if (aurora$mipsCached) {
+                aurora$mipsCached = false;
+                aurora$mipGeneration++;
+            }
+        } else if (texture instanceof GlTextureMipCache cache) {
+            aurora$mipsCached = true;
+            if (pname == GL_TEXTURE_BASE_LEVEL && !cache.aurora$updateBaseMip(param, aurora$mipGeneration)) return;
+            if (pname == GL_TEXTURE_MAX_LEVEL && !cache.aurora$updateMaxMip(param, aurora$mipGeneration)) return;
         }
         original.call(target, pname, param);
     }

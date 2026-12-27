@@ -100,18 +100,22 @@ public abstract class FeatureSetting {
 
     public static long compactMeasurementKey() {
         return ThemeManager.generation() * 65537L
-                + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 31L;
+                + com.aurora.client.ui.util.AuroraFontRenderer.metricsKey() * 31L;
     }
 
     public final void measureCompact(int width) {
-        measureCompactChildren(width);
+        Font font = Minecraft.getInstance().font;
+        boolean inspector = MaterialSurface.inspector();
+        long key = compactMeasurementKey() * 2 + (inspector ? 1 : 0);
+        measureCompact(width, font, inspector, key);
+    }
+
+    public final void measureCompact(int width, Font font, boolean inspector, long key) {
+        measureCompactChildren(width, font, inspector, key);
         if (!(this instanceof BooleanSetting || this instanceof SliderSetting || this instanceof EnumSetting<?>
                 || this instanceof KeybindSetting || this instanceof ColorSetting || this instanceof ButtonSetting
                 || this instanceof SectionHeaderSetting)) return;
-        Font font = Minecraft.getInstance().font;
-        boolean inspector = MaterialSurface.inspector();
         boolean trailing = inspector && this instanceof SliderSetting;
-        long key = compactMeasurementKey() * 2 + (inspector ? 1 : 0);
         int subH = (this instanceof BooleanSetting || this instanceof KeybindSetting || trailing) ? valueLineHeight(font) : 0;
         if (compactRow != null && compactWidth == width && compactFontKey == key && compactSubtitleH == subH) return;
         var kind = this instanceof BooleanSetting ? com.aurora.client.ui.util.SettingRowLayout.Kind.BOOLEAN
@@ -121,17 +125,17 @@ public abstract class FeatureSetting {
                 : this instanceof ColorSetting ? com.aurora.client.ui.util.SettingRowLayout.Kind.COLOR
                 : this instanceof ButtonSetting bs ? bs.compactKind()
                 : com.aurora.client.ui.util.SettingRowLayout.Kind.SECTION;
+        int innerWidth = inspector && !(this instanceof SectionHeaderSetting) ? Math.min(width, 322) : width;
         int trackW = pageTrackW > 0 ? pageTrackW
                 : this instanceof SliderSetting ss ? com.aurora.client.ui.util.SettingRowLayout.trackWidth(ss.steps())
                 : com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
-        if (trailing) trackW = com.aurora.client.ui.util.SettingRowLayout.inspectorTrackWidth(width, trackW);
+        if (trailing) trackW = com.aurora.client.ui.util.SettingRowLayout.inspectorTrackWidth(innerWidth, trackW);
         int lineHeight = AuroraFontRenderer.bodyLineHeight(font);
         int minimumHeight = inspector ? com.aurora.client.ui.util.UiDensity.INLINE_SLIDER
                 : com.aurora.client.ui.util.UiDensity.SIMPLE_ROW;
         if (trailing && subH > 0) minimumHeight = Math.max(36, lineHeight + subH + 10);
         String displayLabel = inspector && this instanceof ThemeOpacitySetting ? "Opacity" : label;
         // A shared inner edge keeps a short label and its switch in the same reading area.
-        int innerWidth = inspector && !(this instanceof SectionHeaderSetting) ? Math.min(width, 322) : width;
         compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, displayLabel, innerWidth,
                 lineHeight, font::width, trackW, minimumHeight);
         if (trailing) compactRow = compactRow.trailingSliderValue();
@@ -152,6 +156,9 @@ public abstract class FeatureSetting {
     }
     public final void clearCompactMeasurement() { compactRow = null; compactWidth = -1; compactSubtitleH = -1; clearCompactChildren(); }
     protected void measureCompactChildren(int width) {}
+    protected void measureCompactChildren(int width, Font font, boolean inspector, long key) {
+        measureCompactChildren(width);
+    }
     protected void clearCompactChildren() {}
     protected final int controlX(int x, int width, int controlWidth) {
         return compactRow == null ? x + width - controlWidth - 14 : x + compactRow.control().x();
@@ -235,8 +242,8 @@ public abstract class FeatureSetting {
     private Supplier<String> resetTooltipSupplier;
     private List<com.aurora.client.ui.interaction.SemanticActionControl> resetControls;
     private String resetFitText;
-    private int resetFitWidth = -1, resetFitStyle = -1;
-    private long resetFitGeneration = -1;
+    private int resetFitWidth = -1;
+    private long resetFitKey = Long.MIN_VALUE;
     private String resetFitted;
     private com.aurora.client.ui.util.SettingRowLayout.Reset resetLayout;
     private int resetH, resetFittedWidth;
@@ -324,10 +331,9 @@ public abstract class FeatureSetting {
                                   int color, int mouseX, int mouseY, boolean disabled) {
         ensureResetAction();
         Font font = Minecraft.getInstance().font;
-        int style = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
-        long generation = ThemeManager.generation();
-        if (!text.equals(resetFitText) || width != resetFitWidth || style != resetFitStyle || generation != resetFitGeneration) {
-            resetFitText = text; resetFitWidth = width; resetFitStyle = style; resetFitGeneration = generation;
+        long fitKey = compactMeasurementKey();
+        if (!text.equals(resetFitText) || width != resetFitWidth || fitKey != resetFitKey) {
+            resetFitText = text; resetFitWidth = width; resetFitKey = fitKey;
             resetFitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, text,
                     Math.max(0, width - com.aurora.client.ui.util.SettingRowLayout.RESET_W
                             - com.aurora.client.ui.util.SettingRowLayout.RESET_GAP), 0);

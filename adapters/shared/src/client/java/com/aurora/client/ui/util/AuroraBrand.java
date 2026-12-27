@@ -34,6 +34,13 @@ public final class AuroraBrand {
         UNAVAILABLE.clear();
     }
 
+    /** Pre-bakes the sidebar header monogram at the exact split-menu scale and 24-unit header size. */
+    public static void warmMenuMark() {
+        float scale = MenuScaleContext.splitMenuSpace().menuScale();
+        int pixels = Math.max(1, Math.round(24 * scale));
+        if (pixels < TIERS[TIERS.length - 1]) raster(pixels);
+    }
+
     public static void draw(GuiGraphicsExtractor graphics, int x, int y, int size) {
         if (size <= 0) return;
         int pixels = Math.max(1, Math.round(size * MenuScaleContext.activeScale()));

@@ -83,6 +83,15 @@ final class InspectorPreview extends FeatureSetting {
         this.choices = createChoices(false);
     }
 
+    void resetTransientState() {
+        scene = 0;
+        previousScene = 0;
+        boolean zoom = mode == Mode.ZOOM;
+        original = previousOriginal = zoom;
+        sight = Sight.NORMAL;
+        fade.snap(1, 0L);
+    }
+
     private SegmentedControl createChoices(boolean zoom) {
         return new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Ocean", "Grove", "Mesa"},
                 () -> zoom ? (original ? 0 : 1) : scene,
@@ -183,7 +192,13 @@ final class InspectorPreview extends FeatureSetting {
         var bounds = new ScreenRectangle(0, 0, pw, ph).transformMaxBounds(pose);
         if (scissor != null) bounds = scissor.intersection(bounds);
         if (bounds == null) return;
-        var setup = NativeShapeRenderer.sceneTexture(SCENES[index]);
+        var resolved = com.aurora.client.ui.util.AsyncPreviewTextures.resolveOrNull(SCENES[index]);
+        if (resolved == null) {
+            MaterialSurface.cached(g, x, y, w, height, PREVIEW_RADIUS,
+                    MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000, 0, 0, false);
+            return;
+        }
+        var setup = NativeShapeRenderer.sceneTexture(resolved);
         g.guiRenderState.addGuiElement(new Scene(pose, setup, scissor, bounds, stripData, stripCount,
                 baseU, baseV, du, dv, alpha));
     }

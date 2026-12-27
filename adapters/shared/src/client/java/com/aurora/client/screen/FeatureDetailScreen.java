@@ -57,8 +57,13 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private int LIST_W = 320;
     // Rows keep the shared frame room on the left and the scrollbar's column on the right.
     private static final int ROW_LEFT = com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
+    private static final int ROW_RIGHT = 14;
     // The split pane can use the outer frame gutter for its scroll track.
-    private int rowRight() { return 14; }
+    private int rowRight() { return ROW_RIGHT; }
+    /** Shared detail body width used by both the live screen and idle warmup. */
+    static int detailBodyWidth(com.aurora.client.ui.util.SplitLayout layout) {
+        return layout.detail().width() - ROW_LEFT - ROW_RIGHT;
+    }
     /** Settings paint from {@code SettingRowLayout}'s 8 px pad outside their row box. */
     private static final int SETTING_PAD = 8;
     private static int settingX(int listX) { return listX + ROW_LEFT - SETTING_PAD; }
@@ -85,7 +90,9 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private List<String> descriptionLines = List.of();
     private String fullHeaderDescription;
     private Component titleText, summaryText, headerLineText;
-    private int fittedTitleRoom = -1, fittedTitleStyle, titleWidth, summaryWidth;
+    private int fittedTitleRoom = -1, titleWidth, summaryWidth;
+    private long fittedTitleMetrics = Long.MIN_VALUE;
+    private Component currentTitle;
     private String headerLine;
     private boolean quarantinedHeader;
     private int quarantineBtnW;
@@ -139,6 +146,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
 
     FeatureDetailScreen(Screen parent, SplitMenu.Sidebar sidebar) {
         super(Component.literal(sidebar.content.meta.displayName));
+        this.currentTitle = Component.literal(sidebar.content.meta.displayName);
         this.parent = parent;
         this.meta = sidebar.content.meta;
         this.sidebar = sidebar;
@@ -148,6 +156,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         }
         this.windowMotion = new WindowMotion();
     }
+
+    @Override public Component getTitle() { return currentTitle; }
 
     private String openedProfile;
     private Object[] initialValues;
@@ -181,6 +191,9 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private final ScreenLayout rowsLayout = new ScreenLayout();
     private final ScreenLayout fixedLayout = new ScreenLayout();
     private int[] rowHeights;
+    private List<FeatureSetting> cachedTrackSettings;
+    private boolean cachedTrackFullWidth;
+    private int cachedTrackWidth;
     private long layoutFontKey = Long.MIN_VALUE;
     private int layoutWidth = -1, layoutTop, layoutHeight;
     private double layoutScale;
@@ -237,18 +250,32 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             rowHeights = new int[settings.size()];
             java.util.Arrays.fill(rowHeights, -1);
         }
-        int track = sidebar.content.fullWidthSliders() ? 260 : FeatureSetting.pageTrackWidth(settings);
+        boolean fullWidth = sidebar.content.fullWidthSliders();
+        int track;
+        if (cachedTrackSettings == settings && cachedTrackFullWidth == fullWidth) {
+            track = cachedTrackWidth;
+        } else {
+            track = fullWidth ? 260 : FeatureSetting.pageTrackWidth(settings);
+            cachedTrackSettings = settings;
+            cachedTrackFullWidth = fullWidth;
+            cachedTrackWidth = track;
+        }
         FeatureSetting pinned = null;
         long nowNs = System.nanoTime();
         boolean reduced = AuroraConfig.get().reducedMotion;
         boolean sectionAnimating = false;
+        boolean isCompact = compact();
+        boolean inspector = isCompact && MaterialSurface.inspector();
+        long measureKey = fontKey * 2 + (inspector ? 1 : 0);
+        int innerBaseW = settingW() - 2 * SETTING_PAD;
         for (int index = 0; index < settings.size(); index++) {
             FeatureSetting setting = settings.get(index);
             int measured = -1;
             if (setting.isVisible()) {
-                if (compact()) {
+                if (isCompact) {
                     setting.pageTrack(track);
-                    setting.measureCompact(sidebar.content.contentWidth(setting, settingW() - 2 * SETTING_PAD) + 2 * SETTING_PAD);
+                    setting.measureCompact(sidebar.content.contentWidth(setting, innerBaseW) + 2 * SETTING_PAD,
+                            this.font, inspector, measureKey);
                 }
                 boolean pin = pinned == null && setting.fixedHeaderHeight() > 0;
                 setting.pinHeader(pin);
@@ -392,9 +419,110 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
      */
     private final java.util.Map<FeatureSetting, java.util.List<SemanticActionControl>>
             registeredSettingControls = new java.util.IdentityHashMap<>();
+    private final java.util.Map<FeatureSetting, Integer> settingIndices = new java.util.IdentityHashMap<>();
     /** Guards lifecycle teardown because onClose() replaces the screen and
      *  Minecraft then calls removed() on the same instance. */
     private boolean transientStateClosed = false;
+    private int initWidth = -1, initHeight = -1, initScaleKey = Integer.MIN_VALUE;
+    private long initThemeGen = Long.MIN_VALUE, initMetricsKey = Long.MIN_VALUE;
+    private String initActiveProfile;
+    private boolean initModuleCategories;
+    private InspectorPage pendingReturnPage;
+    private boolean pendingReturnFocusSearch;
+
+    private void rebuildSettingIndices() {
+        settingIndices.clear();
+        var settings = meta.settings;
+        for (int i = 0, n = settings.size(); i < n; i++) {
+            settingIndices.put(settings.get(i), i);
+        }
+    }
+
+    private void assignSettingTabOrder(FeatureSetting setting, List<SemanticActionControl> controls) {
+        int base = 3000 + settingIndices.getOrDefault(setting, 999) * 4096;
+        for (int j = 0, m = controls.size(); j < m; j++) {
+            controls.get(j).setTabOrderGroup(base + j);
+        }
+    }
+
+    boolean isClosing() {
+        return windowMotion.isClosing();
+    }
+
+    void prepareReturn(InspectorPage next, boolean focusSearch) {
+        this.pendingReturnPage = next;
+        this.pendingReturnFocusSearch = focusSearch;
+    }
+
+    private void refreshEditBaseline(boolean pageChanged) {
+        var cfg = AuroraConfig.get();
+        if (sidebar.content.settings) {
+            openedProfile = null;
+            initialValues = null;
+        } else if (pageChanged || initialValues == null
+                || !java.util.Objects.equals(openedProfile, cfg.activeProfile)) {
+            openedProfile = cfg.activeProfile;
+            initialValues = meta.preferences().snapshot(cfg);
+        }
+    }
+
+    @Override
+    protected void repositionElements() {
+        boolean returning = transientStateClosed;
+        InspectorPage target = pendingReturnPage;
+        boolean wantFocus = pendingReturnFocusSearch;
+        pendingReturnPage = null;
+        pendingReturnFocusSearch = false;
+        if (!returning) {
+            // Live resize / GUI scale change while this screen is active: keep search text,
+            // scroll anchor, key capture, and edit baseline intact.
+            super.repositionElements();
+            return;
+        }
+        var cfg = AuroraConfig.get();
+        if (!windowMotion.isClosing()
+                && !sidebar.isArranging()
+                && width == initWidth && height == initHeight
+                && MenuScaleContext.activeScaleKey() == initScaleKey
+                && ThemeManager.generation() == initThemeGen
+                && AuroraFontRenderer.metricsKey() == initMetricsKey
+                && java.util.Objects.equals(initActiveProfile, cfg.activeProfile)
+                && initModuleCategories == cfg.moduleCategories) {
+            transientStateClosed = false;
+            if (target != null && target != sidebar.content) {
+                if (target.settings != sidebar.content.settings) {
+                    switchTab(target, wantFocus);
+                } else {
+                    switchPage(target);
+                    if (wantFocus) navigatedInPlace();
+                }
+            } else {
+                refreshEditBaseline(false);
+                layoutFontKey = Long.MIN_VALUE;
+                refreshLayout();
+                scroll.set(Math.clamp(sidebar.savedScroll(), 0, rowsLayout.maxScroll()));
+                for (FeatureSetting s : meta.settings) s.onDetailScreenOpen();
+                if (wantFocus) navigatedInPlace();
+            }
+            return;
+        }
+        boolean pageChanged = target != null && target != sidebar.content;
+        if (pageChanged) {
+            recordEdits();
+            sidebar.content = target;
+            this.meta = target.meta;
+            this.currentTitle = Component.literal(target.meta.displayName);
+            this.fittedTitleRoom = -1;
+            this.titleText = null;
+        }
+        super.repositionElements();
+        // Rebuild return path skips firstInit: refresh destination baseline, scroll, and open hooks.
+        transientStateClosed = false;
+        refreshEditBaseline(pageChanged);
+        scroll.set(Math.clamp(sidebar.savedScroll(), 0, rowsLayout.maxScroll()));
+        for (FeatureSetting s : meta.settings) s.onDetailScreenOpen();
+        if (wantFocus) navigatedInPlace();
+    }
 
     public FeatureDetailScreen(Screen parent, FeatureMetadata meta) {
         this(parent, new SplitMenu(parent).forFeature(meta));
@@ -458,6 +586,28 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         sidebar.focusInstantSearch(this);
     }
 
+    /** In-place Features ↔ Settings tab switch keeping this screen and sidebar widgets alive. */
+    void switchTab(InspectorPage next, boolean focusSearch) {
+        if (next == null || next == sidebar.content) return;
+        switchPage(next);
+        if (resetBtn != null) {
+            if (next.settings) {
+                NativeGui.visible(resetBtn, false);
+                resetBtn.active = false;
+                if (this.getFocused() == resetBtn) this.setFocused(null);
+                this.removeWidget(resetBtn);
+            } else {
+                NativeGui.visible(resetBtn, true);
+                resetBtn.active = true;
+                if (!this.children().contains(resetBtn)) this.addRenderableWidget(resetBtn);
+                placeReset();
+            }
+        }
+        sidebar.refreshListForTab(this::addWidget);
+        if (focusSearch) navigatedInPlace();
+        else if (this.getFocused() != null) this.setFocused(null);
+    }
+
     /**
      * In-place destination switch: keeps this screen, sidebar, EditBox, Done/Reset buttons,
      * and all ~50 sidebar widgets alive while swapping only the active inspector page.
@@ -486,6 +636,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         }
 
         this.meta = next.meta;
+        this.currentTitle = Component.literal(next.meta.displayName);
         sidebar.swapContent(next, this::addWidget, this::removeWidget);
         if (!next.settings) {
             openedProfile = AuroraConfig.get().activeProfile;
@@ -527,11 +678,15 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                             resetToast.flash("Turned " + meta.displayName + " back on", 1800L);
                             this.rebuildWidgets();
                         }).glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
+                this.quarantineBtn.setTabOrderGroup(2002);
                 this.addRenderableWidget(this.quarantineBtn);
             }
         }
+        rebuildSettingIndices();
         for (FeatureSetting setting : meta.settings) {
+            if (!setting.isVisible()) continue;
             var controls = setting.controlsWithReset();
+            assignSettingTabOrder(setting, controls);
             registeredSettingControls.put(setting, controls);
             for (SemanticActionControl control : controls) {
                 control.setFocused(false);
@@ -579,6 +734,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 this::onClose).glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
         // Done is the screen's primary action, accent-filled; Reset beside it is a quiet ghost
         // (owner decision 2026-11-14, superseding the 2026-10-19 neutral-Done ruling).
+        this.doneBtn.setTabOrderGroup(2001);
         this.addRenderableWidget(this.doneBtn);
 
         // Reset-to-defaults button immediately to the left of Done. Persists
@@ -590,7 +746,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // the WIDER of its two labels so "Confirm reset" never ellipsizes or
         // shifts Done ("Confirm reset" measures ~50 px at the compact 8 px
         // raster against the 28 px label room of a 48 px HEADER_BUTTON_W).
-        int resetW = Math.max(70, this.font.width("Confirm reset") + 22);
+        int resetW = compact() ? 70 : Math.max(70, this.font.width("Confirm reset") + 22);
         int resetX = this.width - DONE_W - DONE_RIGHT_MARGIN - resetW - 6;
         this.resetBtn = ButtonWidget.semantic(
                 resetX, DONE_TOP_MARGIN,
@@ -605,6 +761,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                     }
                     syncResetButton();
                 }).glassBackground(true).theming(com.aurora.client.ui.component.Button.Theming.GHOST); // secondary to Done (2026-11-14)
+        this.resetBtn.setTabOrderGroup(2000);
         this.resetBtn.destructive(resetConfirm.isArmed());
         if (sidebar.content.settings) {
             NativeGui.visible(resetBtn, false);
@@ -642,15 +799,20 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                             resetToast.flash("Turned " + meta.displayName + " back on", 1800L);
                             this.rebuildWidgets();
                         }).glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
+                this.quarantineBtn.setTabOrderGroup(2002);
                 this.addRenderableWidget(this.quarantineBtn);
             } else {
                 this.quarantineBtn = null;
             }
         }
+        com.aurora.client.ui.util.AsyncPreviewTextures.preload(com.aurora.client.ui.util.AsyncPreviewTextures.BOREALIS);
         resetBtnArmed = resetConfirm.isArmed();
         registeredSettingControls.clear();
+        rebuildSettingIndices();
         for (FeatureSetting setting : meta.settings) {
+            if (!setting.isVisible()) continue;
             var controls = setting.controlsWithReset();
+            assignSettingTabOrder(setting, controls);
             registeredSettingControls.put(setting, controls);
             for (SemanticActionControl control : controls) {
                 control.setFocused(false);
@@ -658,6 +820,14 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 this.addWidget(control);
             }
         }
+        var cfg = AuroraConfig.get();
+        initWidth = width;
+        initHeight = height;
+        initScaleKey = MenuScaleContext.activeScaleKey();
+        initThemeGen = ThemeManager.generation();
+        initMetricsKey = AuroraFontRenderer.metricsKey();
+        initActiveProfile = cfg.activeProfile;
+        initModuleCategories = cfg.moduleCategories;
 
         // Notify every setting the first time this screen instance is
         // initialized (i.e. on open) so stateful settings (e.g. a search
@@ -737,7 +907,9 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         try {
             extractMenu(ctx, mouseX, mouseY, delta);
         } finally {
-            if (start != 0) FeatureSample.record(FeatureSample.Stage.MENU, System.nanoTime() - start);
+            if (start != 0) {
+                FeatureSample.record(FeatureSample.Stage.MENU, System.nanoTime() - start);
+            }
         }
     }
 
@@ -854,54 +1026,63 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         if (fixedHeaderSetting != null)
             fixedHeaderSetting.renderFixedHeaderGlass(ctx, settingX(listX), (int) fixedLayout.at(0).top(), settingW());
         GlassSurface.enableScissor(ctx, listX + ROW_LEFT, bodyTop(), listX + LIST_W - rowRight(), bodyBottom());
-        for (FeatureSetting s : meta.settings) {
-            var box = rowsLayout.bounds(s);
-            if (box == null) {
-                var hidden = registeredSettingControls.get(s);
-                if (hidden != null) for (var control : hidden) control.setScrollFocusTarget(false);
-                continue;
-            }
-            int gy = (int) box.y(layoutScroll());
+        double curScroll = layoutScroll();
+        for (int i = 0, n = rowsLayout.size(); i < n; i++) {
+            var box = rowsLayout.at(i);
+            FeatureSetting setting = (FeatureSetting) box.key();
+            int gy = (int) box.y(curScroll);
             int gh = (int) box.height();
-            boolean rowVisible = rowsLayout.visible(box, layoutScroll());
-            var controls = s.controlsWithReset();
-            if (!controls.isEmpty()) {
-                // C-4 dynamic-set diff: mutation-time list changes (rows
-                // added/removed) register/unregister here — zero allocation
-                // on the unchanged path (identity compare against the
-                // setting's own cached list).
-                var prev = registeredSettingControls.get(s);
-                if (!sameControlList(prev, controls)) {
-                    registeredSettingControls.put(s, controls);
-                    previousControls.clear();
-                    currentControls.clear();
-                    if (prev != null) previousControls.addAll(prev);
-                    currentControls.addAll(controls);
-                    for (SemanticActionControl c : controls) {
-                        if (!previousControls.contains(c)) {
-                            c.setFocused(false);
-                            c.setAvailable(false);
-                            this.addWidget(c);
-                        }
-                    }
-                    if (prev != null) for (SemanticActionControl c : prev) {
-                        if (!currentControls.contains(c)) {
-                            if (this.getFocused() == c) this.setFocused(null);
-                            this.removeWidget(c);
-                        }
+            boolean rowVisible = rowsLayout.visible(box, curScroll);
+            var controls = setting.controlsWithReset();
+            // C-4 dynamic-set diff: reconcile every transition including transitions to/from empty lists
+            // — zero allocation on the unchanged path (identity compare against the setting's cached list).
+            var prev = registeredSettingControls.get(setting);
+            if (!sameControlList(prev, controls)) {
+                if (controls.isEmpty()) registeredSettingControls.remove(setting);
+                else {
+                    assignSettingTabOrder(setting, controls);
+                    registeredSettingControls.put(setting, controls);
+                }
+                previousControls.clear();
+                currentControls.clear();
+                if (prev != null) previousControls.addAll(prev);
+                currentControls.addAll(controls);
+                for (SemanticActionControl c : controls) {
+                    if (!previousControls.contains(c)) {
+                        c.setFocused(false);
+                        c.setAvailable(false);
+                        this.addWidget(c);
                     }
                 }
-                boolean available = s == fixedHeaderSetting || rowVisible;
+                if (prev != null) for (SemanticActionControl c : prev) {
+                    if (!currentControls.contains(c)) {
+                        if (this.getFocused() == c) this.setFocused(null);
+                        this.removeWidget(c);
+                    }
+                }
+            }
+            if (!controls.isEmpty()) {
+                boolean available = setting == fixedHeaderSetting || rowVisible;
                 for (SemanticActionControl control : controls) {
                     control.setAvailable(available);
-                    boolean pinned = s == fixedHeaderSetting && s.fixedHeaderControls().contains(control);
-                    control.setScrollFocusTarget(!pinned && s.controlVisible(control));
+                    boolean pinned = setting == fixedHeaderSetting && setting.fixedHeaderControls().contains(control);
+                    control.setScrollFocusTarget(!pinned && setting.controlVisible(control));
                     if (!available) control.setBounds((int) box.x(), gy, (int) box.width(), gh);
                 }
-                s.onInteractionAvailabilityChanged(available);
+                setting.onInteractionAvailabilityChanged(available);
             }
             if (rowVisible) {
-                s.renderGlassPass(ctx, rowX(box), settingY(s, gy), rowWidth(box));
+                setting.renderGlassPass(ctx, rowX(box), settingY(setting, gy), rowWidth(box));
+            }
+        }
+        // Clear both availability and scroll-focus eligibility for any registered setting now hidden from rowsLayout.
+        for (var entry : registeredSettingControls.entrySet()) {
+            if (rowsLayout.bounds(entry.getKey()) == null) {
+                for (var control : entry.getValue()) {
+                    control.setAvailable(false);
+                    control.setScrollFocusTarget(false);
+                    if (this.getFocused() == control) this.setFocused(null);
+                }
             }
         }
 
@@ -937,17 +1118,16 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // Rows' cached shape layer — the second blit, under the boundary (legacy path only).
         if (useRowCache) rowCache.blitAt(ctx, rowX, rowY, rowW, rowH);
 
-        sidebar.content.paintGroups(ctx, rowsLayout, layoutScroll());
+        sidebar.content.paintGroups(ctx, rowsLayout, curScroll);
         // Live overlay: text, hover feedback, animated values.
-        for (FeatureSetting s : meta.settings) {
-            var box = rowsLayout.bounds(s);
-            if (box == null) continue;
-            int y = (int) box.y(layoutScroll());
+        for (int i = 0, n = rowsLayout.size(); i < n; i++) {
+            var box = rowsLayout.at(i);
+            if (!rowsLayout.visible(box, layoutScroll())) continue;
+            FeatureSetting s = (FeatureSetting) box.key();
+            int y = (int) box.y(curScroll);
             int h = (int) box.height();
-            if (rowsLayout.visible(box, layoutScroll())) {
-                s.renderOverlay(ctx, rowX(box), settingY(s, y), rowWidth(box), effMouseX, effMouseY);
-                if (s == revealed) paintReveal(ctx, (int) box.x(), y, (int) box.width(), h);
-            }
+            s.renderOverlay(ctx, rowX(box), settingY(s, y), rowWidth(box), effMouseX, effMouseY);
+            if (s == revealed) paintReveal(ctx, (int) box.x(), y, (int) box.width(), h);
         }
 
         if (overscroll != 0f) ctx.pose().popMatrix();
@@ -978,13 +1158,15 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 drawBodyFades(ctx, rowX, rowW, bodyTop(), bodyBottom(), 1f, maxScroll, fadeSurface);
             }
         }
-        if (compact()) for (FeatureSetting setting : meta.settings) {
-            if (!setting.isVisible()) continue;
-            for (FeatureSetting part : setting.rowParts()) {
-                if (!part.isVisible()) continue;
-                if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
-                    row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
-                if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
+        if (compact() && !sidebar.content.floatingEditors.isEmpty()) {
+            for (FeatureSetting setting : sidebar.content.floatingEditors) {
+                if (!setting.isVisible()) continue;
+                for (FeatureSetting part : setting.rowParts()) {
+                    if (!part.isVisible()) continue;
+                    if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
+                        row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
+                    if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
+                }
             }
         }
         ctx.disableScissor();
@@ -996,10 +1178,10 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             int titleRight = NativeGui.visible(resetBtn) ? resetBtn.getX() : doneBtn.getX();
             float titleScale = 1.16f;
             int titleRoom = Math.max(0, titleRight - titleX - (titleSwitch ? 44 : 6));
-            int style = AuroraFontRenderer.styleKey();
-            if (titleRoom != fittedTitleRoom || fittedTitleStyle != style) {
+            long titleMetrics = AuroraFontRenderer.metricsKey();
+            if (titleRoom != fittedTitleRoom || fittedTitleMetrics != titleMetrics) {
                 fittedTitleRoom = titleRoom;
-                fittedTitleStyle = style;
+                fittedTitleMetrics = titleMetrics;
                 String breadcrumb = AuroraFontRenderer.ellipsizeRole(this.font, meta.displayName,
                         (int) (titleRoom / titleScale), AuroraFontRenderer.Role.TITLE);
                 titleText = AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE);
@@ -1065,9 +1247,10 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // Reconcile nested controls against their final painted bounds. Hidden rows
         // cannot retain keyboard availability; the pinned Add control owns its header.
         var bodyBand = FeatureSetting.hostBand();
-        for (FeatureSetting setting : meta.settings) {
+        for (var entry : registeredSettingControls.entrySet()) {
+            FeatureSetting setting = entry.getKey();
             if (!setting.isVisible()) continue;
-            var controls = registeredSettingControls.get(setting);
+            var controls = entry.getValue();
             if (controls == null) continue;
             for (SemanticActionControl control : controls) {
                 boolean header = setting == fixedHeaderSetting && setting.fixedHeaderControls().contains(control)
@@ -1317,6 +1500,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         AuroraConfig.save();
         windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
             closeTransientState();
+            InspectorPage.resetAllTransientState();
             if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
         });
     }
@@ -1364,7 +1548,10 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private static boolean sameControlList(java.util.List<SemanticActionControl> a,
                                            java.util.List<SemanticActionControl> b) {
         if (a == b) return true;
-        if (a == null || b == null || a.size() != b.size()) return false;
+        boolean aEmpty = a == null || a.isEmpty();
+        boolean bEmpty = b == null || b.isEmpty();
+        if (aEmpty && bEmpty) return true;
+        if (aEmpty || bEmpty || a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
             if (a.get(i) != b.get(i)) return false;
         }

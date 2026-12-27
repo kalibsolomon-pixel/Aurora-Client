@@ -62,6 +62,7 @@ public abstract class MinecraftClientRenderMixin {
         double dx = mouseAccess.aurora$getCursorDeltaX();
         double dy = mouseAccess.aurora$getCursorDeltaY();
         if (dx == 0.0 && dy == 0.0) return;
+        if (com.aurora.client.compat.EphemeraBridge.ownsInputSampling()) return;
 
         // Notify vanilla's inactivity framerate limiter just like MouseHandler.handleAccumulatedMovement.
         self.getFramerateLimitTracker().onInputReceived();
@@ -82,5 +83,6 @@ public abstract class MinecraftClientRenderMixin {
         // Drain consumed delta so vanilla's turnPlayer won't double-apply it.
         mouseAccess.aurora$setCursorDeltaX(0.0);
         mouseAccess.aurora$setCursorDeltaY(0.0);
+        com.aurora.client.compat.EphemeraBridge.notifyInputConsumed();
     }
 }

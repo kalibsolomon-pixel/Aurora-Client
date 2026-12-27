@@ -44,6 +44,11 @@ public final class NativeSdfText {
 
     static void invalidatePipeline() { validated = false; }
 
+    /** Precompiles the SDF text pipeline once after shaders settle so first menu open never stalls. */
+    public static void warmPipeline() {
+        if (!validated && SdfTextSupport.available()) pipelineAvailable();
+    }
+
     static FontTexture createPage(int index) {
         Identifier name = Identifier.fromNamespaceAndPath("aurora", "font/sdf_" + index);
         FontTexture page = new FontTexture(name::toString, GlyphRenderTypes.createForGrayscaleTexture(name), false);

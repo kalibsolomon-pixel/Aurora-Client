@@ -107,6 +107,7 @@ public final class MaterialIconRenderer {
         int cursorY;
         int shelfH;
         int liveCount;
+        boolean dirty;
 
         AtlasPage() {
             long seq = SEQ.incrementAndGet();
@@ -134,6 +135,9 @@ public final class MaterialIconRenderer {
     private static FT_Face face;
     /** Backing bytes for {@link #face}; FreeType reads them lazily, so this reference must outlive the face. */
     private static ByteBuffer fontBytes;
+    private static volatile ByteBuffer preloadedFontBytes;
+    private static volatile boolean preloadStarted;
+    private static volatile boolean anyDirtyPage;
     private static boolean initFailed;
     /** Access-ordered: iteration starts at the least recently drawn raster. */
     private static final java.util.LinkedHashMap<Long, Raster> RASTERS = new java.util.LinkedHashMap<>(64, 0.75f, true);
@@ -224,14 +228,14 @@ public final class MaterialIconRenderer {
                 if (PENDING_RELEASE.size() > MAX_RASTERS) releasePendingLocked();
                 pendingWork = !PENDING_RELEASE.isEmpty() || !RELEASE_WAIT_1.isEmpty() || !RELEASE_WAIT_2.isEmpty();
             }
+            if (initFailed) {
+                drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
+                return true;
+            }
             long key = key(icon.codePointAt(0), emPx, cachedGuiScale);
             r = RASTERS.get(key);
             if (r == null) {
                 if (budgeted && rasterizedThisFrame >= FRAME_BUDGET) return false;
-                if (initFailed) {
-                    drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
-                    return true;
-                }
                 if (!ensureFaceLocked()) {
                     drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
                     return true;
@@ -335,7 +339,12 @@ public final class MaterialIconRenderer {
                             if (a != 0) dst.put(dstRow + x, (a << 24) | 0x00FFFFFF);
                         }
                     }
-                    page.texture.upload();
+                    if (com.aurora.client.health.MixinHealth.failed("GuiRendererGlassMixin")) {
+                        page.texture.upload();
+                    } else {
+                        page.dirty = true;
+                        anyDirtyPage = true;
+                    }
                     page.liveCount++;
                     return new Raster(page.id, u, v, canvasW, canvasH, ATLAS_SIZE, ATLAS_SIZE, page, null);
                 }
@@ -363,20 +372,120 @@ public final class MaterialIconRenderer {
         }
     }
 
+    /** Flushes any atlas pages modified during GUI extraction once before {@code GuiRenderer.prepare()}. */
+    public static void flushPendingUploads() {
+        if (!anyDirtyPage || initFailed) {
+            anyDirtyPage = false;
+            return;
+        }
+        synchronized (LOCK) {
+            if (!anyDirtyPage || initFailed) {
+                anyDirtyPage = false;
+                return;
+            }
+            for (int i = 0, n = ATLAS_PAGES.size(); i < n; i++) {
+                AtlasPage page = ATLAS_PAGES.get(i);
+                if (page.dirty) {
+                    try {
+                        page.texture.upload();
+                        page.dirty = false;
+                    } catch (Throwable t) {
+                        initFailed = true;
+                        anyDirtyPage = false;
+                        LOG.warn("[Aurora] Material icon atlas upload failed; falling back to glyph atlas", t);
+                        return;
+                    }
+                }
+            }
+            anyDirtyPage = false;
+        }
+    }
+
+    /** Reads {@code material_symbols_rounded.ttf} off the render thread so first icon open skips I/O. */
+    public static void preloadFontAsync() {
+        if (face != null || initFailed || preloadStarted) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getResourceManager() == null) return;
+        preloadStarted = true;
+        var resources = mc.getResourceManager();
+        Thread.ofVirtual().name("Aurora-IconFont").start(() -> {
+            try {
+                if (face != null || initFailed) return;
+                var opt = resources.getResource(Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, FONT_RESOURCE));
+                if (opt.isEmpty()) return;
+                byte[] bytes;
+                try (InputStream in = opt.get().open()) {
+                    bytes = in.readAllBytes();
+                }
+                ByteBuffer buf = ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());
+                buf.put(bytes);
+                buf.flip();
+                synchronized (LOCK) {
+                    if (face == null && !initFailed) {
+                        preloadedFontBytes = buf;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    /** Pre-rasterizes one icon into the shared atlas during idle warmup (no draw submitted). */
+    public static boolean warmIcon(String icon, float emGui) {
+        return warmIcon(icon, emGui, MenuScaleContext.splitMenuSpace().menuScale());
+    }
+
+    /** Pre-rasterizes one icon at an explicit device scale during idle warmup (no draw submitted). */
+    public static boolean warmIcon(String icon, float emGui, float scale) {
+        if (icon == null || icon.isEmpty() || initFailed || scale <= 0f) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) return false;
+        int cachedGuiScale = Math.max(1, Math.round(scale));
+        int emPx = Math.max(1, Math.min(MAX_EM_PX, Math.round(emGui * scale)));
+        synchronized (LOCK) {
+            if (initFailed || !ensureFaceLocked()) return false;
+            long key = key(icon.codePointAt(0), emPx, cachedGuiScale);
+            if (RASTERS.containsKey(key)) return false;
+            Raster r = rasterizeLocked(icon.codePointAt(0), emPx, cachedGuiScale);
+            if (r == null) return false;
+            if (RASTERS.size() >= MAX_RASTERS) {
+                var eldest = RASTERS.entrySet().iterator();
+                PENDING_RELEASE.add(eldest.next().getValue());
+                eldest.remove();
+            }
+            RASTERS.put(key, r);
+            pendingWork = true;
+            return true;
+        }
+    }
+
+    /** Opens the FreeType icon face early during idle warmup so Frame 1 pays 0 ms. */
+    public static void warmFace() {
+        if (face != null || initFailed) return;
+        synchronized (LOCK) {
+            if (face == null && !initFailed) ensureFaceLocked();
+        }
+    }
+
     private static boolean ensureFaceLocked() {
         if (face != null) return true;
         try {
-            Minecraft mc = Minecraft.getInstance();
-            var resource = mc.getResourceManager()
-                    .getResource(Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, FONT_RESOURCE))
-                    .orElseThrow(() -> new IllegalStateException("material-symbols TTF not found"));
-            byte[] bytes;
-            try (InputStream in = resource.open()) {
-                bytes = in.readAllBytes();
+            ByteBuffer preloaded = preloadedFontBytes;
+            if (preloaded != null) {
+                fontBytes = preloaded;
+                preloadedFontBytes = null;
+            } else {
+                Minecraft mc = Minecraft.getInstance();
+                var resource = mc.getResourceManager()
+                        .getResource(Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, FONT_RESOURCE))
+                        .orElseThrow(() -> new IllegalStateException("material-symbols TTF not found"));
+                byte[] bytes;
+                try (InputStream in = resource.open()) {
+                    bytes = in.readAllBytes();
+                }
+                fontBytes = ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());
+                fontBytes.put(bytes);
+                fontBytes.flip();
             }
-            fontBytes = ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());
-            fontBytes.put(bytes);
-            fontBytes.flip();
 
             synchronized (FreeTypeUtil.LIBRARY_LOCK) {
                 long library = FreeTypeUtil.getLibrary();

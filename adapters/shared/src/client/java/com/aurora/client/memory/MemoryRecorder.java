@@ -262,9 +262,13 @@ public final class MemoryRecorder {
             write(MemoryRecordKind.PACKET, phase, packet, true);
         } else if (phase == ConnectionProtocol.PLAY && playing) {
             if (packet instanceof BundlePacket<?> bundle) {
+                Iterable<? extends Packet<?>> subs = bundle.subPackets();
+                // Skip unknown non-Collection iterables before emitting a bundle marker so
+                // single-use subpacket streams are never exhausted ahead of vanilla's handler.
+                if (!(subs instanceof java.util.Collection<?>)) return;
                 long t = now();
                 BUFFER.append(MemoryRecordKind.BUNDLE_BEGIN, t, EMPTY);
-                for (Packet<?> sub : bundle.subPackets()) {
+                for (Packet<?> sub : subs) {
                     if (sub instanceof ClientboundTransferPacket) {
                         MemoryRecording.onTransferInitiated();
                     } else if (!ignored(sub)) {

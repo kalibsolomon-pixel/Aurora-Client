@@ -115,7 +115,11 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
      * Use the same boxes for painting, hit tests, value editing and focus. */
     public SettingRowLayout stackIfClipped(String text, int width, int lineHeight, int subtitleHeight,
                                             boolean reset, TextMetrics measure) {
-        if (lines.stream().noneMatch(line -> line.endsWith("…"))) return this;
+        boolean clipped = false;
+        for (int i = 0, n = lines.size(); i < n; i++) {
+            if (lines.get(i).endsWith("…")) { clipped = true; break; }
+        }
+        if (!clipped) return this;
         int room = Math.max(1, width - label.x() - 8 - (reset ? RESET_W + RESET_GAP : 0));
         if (room <= label.width()) return this;
         var full = WordWrap.lines(text, room, 3, measure);
@@ -150,7 +154,7 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
         int room = RESET_W + RESET_GAP;
         if (lines.isEmpty() || measure.width(lines.getLast()) + room <= label.width()) return this;
         List<String> wrapped = WordWrap.lines(text, Math.max(1, label.width() - room), 2, measure);
-        if (!String.join(" ", wrapped).equals(String.join(" ", text.strip().split("(?U)\\s+")))) {
+        if (!String.join(" ", wrapped).equals(WordWrap.normalizeSpaces(text))) {
             wrapped = new java.util.ArrayList<>(lines);
             wrapped.add("");
         }

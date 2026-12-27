@@ -97,6 +97,12 @@ class BackgroundPerfParityTest {
         AuroraHealthSnapshots.Snapshot frozen = AuroraHealthSnapshots.get(state);
         assertNotSame(hurt, frozen);
         assertTrue(frozen.frozen);
+
+        AuroraHealthSnapshots.clear(state);
+        assertNull(AuroraHealthSnapshots.get(state), "clear must drop prior snapshot for reused pooled render states");
+        assertFalse(AuroraHealthSnapshots.hasEntries(), "clearing last snapshot must reset hasEntries fast-path latch");
+        assertDoesNotThrow(com.aurora.client.compat.EphemeraBridge::notifyInputConsumed,
+                "notifyInputConsumed must be a safe no-op when Ephemera is absent");
     }
 
     @Test

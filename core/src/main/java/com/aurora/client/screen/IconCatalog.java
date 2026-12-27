@@ -13,7 +13,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Every Material Symbols Rounded icon Aurora bundles, by name — the
@@ -39,11 +39,18 @@ public final class IconCatalog {
 
     private static volatile List<Icon> icons;
     private static volatile Map<String, Icon> byName;
+    private static final AtomicBoolean PRELOAD_STARTED = new AtomicBoolean();
     private static String lastRaw;
     private static int lastTolerance = -1;
     private static String lastQuery;
     private static SearchIndex<Icon> index;
     private static List<Icon> lastResult = List.of();
+
+    /** Starts loading the bundled codepoint table on a background thread so opening a menu pays 0 ms. */
+    public static void preloadAsync() {
+        if (byName != null || !PRELOAD_STARTED.compareAndSet(false, true)) return;
+        Thread.ofVirtual().name("Aurora-IconCatalog").start(IconCatalog::ensureLoaded);
+    }
 
     /** Every icon, in the list's (alphabetical) order. Empty if the list is missing. */
     public static List<Icon> all() {
@@ -110,25 +117,37 @@ public final class IconCatalog {
     }
 
     private static void load() {
-        List<Icon> list = new ArrayList<>();
-        Map<String, Icon> map = new HashMap<>();
+        List<Icon> list = new ArrayList<>(4600);
+        Map<String, Icon> map = new HashMap<>(8192);
         try (InputStream in = IconCatalog.class.getResourceAsStream(RESOURCE)) {
             if (in != null) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-                var pair = Pattern.compile("(\\S+)\\s+(\\S+)").matcher("");
+                BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 32768);
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    line = line.trim();
-                    if (!pair.reset(line).matches()) continue;
+                    int len = line.length();
+                    int s0 = 0;
+                    while (s0 < len && line.charAt(s0) <= ' ') s0++;
+                    if (s0 >= len) continue;
+                    int e0 = s0;
+                    while (e0 < len && line.charAt(e0) > ' ') e0++;
+                    int s1 = e0;
+                    while (s1 < len && line.charAt(s1) <= ' ') s1++;
+                    if (s1 >= len) continue;
+                    int e1 = s1;
+                    while (e1 < len && line.charAt(e1) > ' ') e1++;
+                    int tail = e1;
+                    while (tail < len && line.charAt(tail) <= ' ') tail++;
+                    if (tail < len) continue;
                     int codepoint;
                     try {
-                        codepoint = Integer.parseInt(line, pair.start(2), pair.end(2), 16);
+                        codepoint = Integer.parseInt(line, s1, e1, 16);
                     } catch (NumberFormatException e) {
                         continue;
                     }
-                    Icon icon = new Icon(pair.group(1), Character.toString(codepoint));
+                    String name = line.substring(s0, e0);
+                    Icon icon = new Icon(name, Character.toString(codepoint));
                     list.add(icon);
-                    map.put(icon.name(), icon);
+                    map.put(name, icon);
                 }
             }
         } catch (IOException ignored) {

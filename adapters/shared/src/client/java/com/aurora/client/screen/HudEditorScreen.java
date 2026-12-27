@@ -162,7 +162,10 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private boolean resetBtnArmed;
     private ButtonWidget settingsBtn;
     private ButtonWidget resetBtn;
-    private int resetStyle;
+    private long resetMetrics = Long.MIN_VALUE;
+    private int cachedResetW = -1, cachedResetScreenW = -1;
+    private long cachedResetWMetrics = Long.MIN_VALUE;
+    private final java.util.Set<String> registeredXActions = new java.util.HashSet<>();
     /** Transient bottom-center confirmation after a completed reset (the manager screens' Toast). */
     private final com.aurora.client.ui.component.Toast resetToast = new com.aurora.client.ui.component.Toast();
 
@@ -182,7 +185,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     /** The instruction pill's visibility: fades out while the cursor is over it. */
     private final com.aurora.client.ui.util.TimedTransition guideFade =
             new com.aurora.client.ui.util.TimedTransition(com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 1);
-    private int guideStyle = -1;
+    private long guideMetrics = Long.MIN_VALUE;
 
     @Override
     protected void init() {
@@ -211,9 +214,10 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                         com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, AuroraScreen.openMenu());
                     }
                 }).primary(true));
+        settingsBtn.setTabOrderGroup(100);
 
         int resetW = resetWidth();
-        resetStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        resetMetrics = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
         int resetH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
         // Bottom-right corner (2026-11-18 council pass): the top-right corner is the default
         // Potion Effects anchor, whose editor frame ran through the button.
@@ -222,14 +226,23 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                 resetLabel(resetConfirm.isArmed()),
                 "Restore positions and widget sizes in this layout. Extra scale, hidden widgets and locks stay unchanged. Press again to confirm.",
                 this::resetPressed);
+        resetBtn.setTabOrderGroup(200);
         resetBtn.destructive(resetConfirm.isArmed());
         resetBtnArmed = resetConfirm.isArmed();
         this.addRenderableWidget(resetBtn);
 
+        registeredXActions.clear();
         HudModuleManager modules = AuroraClient.modules();
         if (modules != null) {
+            int idx = 0;
             for (HudModule m : modules.all()) {
-                this.addWidget(xAction(m).interactionControl());
+                if (m.isConfigEnabled()) {
+                    registeredXActions.add(m.id());
+                    var ctrl = xAction(m).interactionControl();
+                    ctrl.setTabOrderGroup(1000 + idx);
+                    this.addWidget(ctrl);
+                }
+                idx++;
             }
         }
     }
@@ -264,9 +277,22 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
     private final Map<String, com.aurora.client.ui.component.IconAction> xActions = new HashMap<>();
 
-    /** The module's disable action — long-lived, keyed by the stable module id. */
+    /** The module's disable action — lazily constructed & registered per enabled module id. */
     private com.aurora.client.ui.component.IconAction xAction(HudModule m) {
-        return xActions.computeIfAbsent(m.id(), id ->
+        int idx = 0;
+        HudModuleManager mgr = AuroraClient.modules();
+        if (mgr != null) {
+            int i = 0;
+            for (HudModule candidate : mgr.all()) {
+                if (candidate == m) { idx = i; break; }
+                i++;
+            }
+        }
+        return xAction(m, idx);
+    }
+
+    private com.aurora.client.ui.component.IconAction xAction(HudModule m, int moduleIndex) {
+        var action = xActions.computeIfAbsent(m.id(), id ->
                 new com.aurora.client.ui.component.IconAction(
                         com.aurora.client.screen.FeatureIcons.get("_action_close"),
                         com.aurora.client.ui.interaction.SemanticAction.button(
@@ -278,6 +304,11 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                                 () -> disableViaRegistry(m)),
                         () -> 0xFFFFFFFF,
                         () -> 0xFFFFFFFF));
+        action.interactionControl().setTabOrderGroup(1000 + moduleIndex);
+        if (registeredXActions.add(m.id())) {
+            this.addWidget(action.interactionControl());
+        }
+        return action;
     }
 
     /** Reset Positions' press path: arm, or fire on the confirm press (design language §8.7). */
@@ -298,9 +329,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private void syncResetButton() {
         if (resetBtn == null) return;
         // Themed fonts may become active only inside the screen's draw pass.
-        int style = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
-        if (style != resetStyle) {
-            resetStyle = style;
+        long metrics = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
+        if (metrics != resetMetrics) {
+            resetMetrics = metrics;
             int w = resetWidth();
             resetBtn.setWidth(w);
             resetBtn.setMessage(resetLabel(resetConfirm.isArmed()));
@@ -327,11 +358,18 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     }
 
     private int resetWidth() {
+        long metrics = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
+        if (cachedResetW >= 0 && cachedResetScreenW == width && cachedResetWMetrics == metrics) {
+            return cachedResetW;
+        }
         // Reserve the painter's 20 px padding plus two pixels for rounding in either state.
         int text = Math.max(font.width("Reset Positions"), font.width("Confirm reset"));
         shortReset = width / 2 - 104 < text + 22;
         if (shortReset) text = Math.max(font.width("Reset"), font.width("Confirm"));
-        return Math.min(120, text + 22);
+        cachedResetW = Math.min(120, text + 22);
+        cachedResetScreenW = width;
+        cachedResetWMetrics = metrics;
+        return cachedResetW;
     }
 
     private void resetLayouts() {
@@ -405,8 +443,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         // Hidden while a drag is in progress so it never covers the target.
         if (!NativeGui.visible(settingsBtn) || AuroraConfig.get().hudEditorGuideHidden) return;
         int hintWidth = Math.max(1, Math.min(this.width - 32, 420));
-        if (hintWidth != guideWidth || com.aurora.client.ui.util.AuroraFontRenderer.styleKey() != guideStyle) {
-            guideWidth = hintWidth; guideStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        long curGuideMetrics = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
+        if (hintWidth != guideWidth || curGuideMetrics != guideMetrics) {
+            guideWidth = hintWidth; guideMetrics = curGuideMetrics;
             columnWidth = 0;
             for (String shortcut : SHORTCUTS) columnWidth = Math.max(columnWidth, font.width(shortcut));
             int table = columnWidth * 2 + 20;
@@ -616,7 +655,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         }
 
         HudModule hoveredModule = dragMode == DragMode.NONE ? findAt(mouseX, mouseY) : active;
+        int moduleIdx = 0;
         for (HudModule m : mgr.all()) {
+            int curIdx = moduleIdx++;
             if (!m.isConfigEnabled() && !selection.contains(m)) continue;
 
             int w = (m == active && dragMode == DragMode.MOVE) ? dragW : m.getScaledWidth();
@@ -624,7 +665,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             int x = m.screenX(this.width, w);
             int y = m.screenY(this.height, h);
 
-            com.aurora.client.ui.component.IconAction action = m.enabled && NativeGui.visible(settingsBtn) ? xAction(m) : null;
+            com.aurora.client.ui.component.IconAction action = m.enabled && NativeGui.visible(settingsBtn) ? xAction(m, curIdx) : null;
             boolean emphasized = m == hoveredModule || m == active || (action != null && action.isFocused());
             int color = selection.contains(m) ? ThemeManager.color(ThemeToken.ACCENT) : (m == active) ? outlineDrag()
                     : m.locked ? outlineLocked()
