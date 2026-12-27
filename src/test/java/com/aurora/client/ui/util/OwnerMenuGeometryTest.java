@@ -52,7 +52,9 @@ class OwnerMenuGeometryTest {
         assertEquals(menu.stack().x() + menu.stack().width(), mods.x() + mods.width());
         assertEquals(6, settings.y() - menu.card(2).y() - menu.card(2).height());
         assertThrows(IndexOutOfBoundsException.class,()->menu.card(5));
-        assertThrows(IndexOutOfBoundsException.class,()->menu.icon(3));
+        assertEquals(4, menu.iconCount());
+        assertEquals(menu.icons().x() + menu.icons().width(), menu.icon(3).x() + menu.icon(3).width());
+        assertThrows(IndexOutOfBoundsException.class,()->menu.icon(4));
     }
 
     @Test void supportedConstrainedViewportsKeepTheCompleteCompositionCenteredAndInside() {
@@ -96,6 +98,14 @@ class OwnerMenuGeometryTest {
         assertFalse(MenuComposition.layout(640, 360).compact());
     }
 
+    @Test void nativePauseShortcutsLeaveRoomForTutorialToasts() {
+        for (int width : new int[]{240, 320, 334, 375, 500, 854}) {
+            int button = MenuComposition.pauseShortcutWidth(width, 6);
+            assertTrue(button >= 20 && button <= 96);
+            assertTrue(8 + button * 2 + 6 <= width - 160 - 8);
+        }
+    }
+
     @Test void rightColumnStaysNearTheButtonsOnWideWindows() {
         // Owner 2026-11-12: on a wide monitor the model sat stranded at the window edge.
         for (int[] v : new int[][]{{859,486},{1289,729},{1920,540}}) {
@@ -121,8 +131,7 @@ class OwnerMenuGeometryTest {
 
     @Test void screenUsesTheSameGeometryForAllButtonsAndTheTexturedUntintedMark() throws Exception {
         String menu = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/AuroraTitleScreen.java"));
-        // Saved clips remain reachable with recording off.
-        assertTrue(menu.contains("MenuComposition.layout(this.width, this.height, 4)"));
+        assertTrue(menu.contains("MenuComposition.layout(this.width, this.height)"));
         assertTrue(menu.contains("var bounds = composition.card(index)"));
         assertTrue(menu.contains("bounds.width(), bounds.height(), label"));
         assertTrue(menu.contains("mark.x(), mark.y(), mark.width()"));

@@ -1813,8 +1813,11 @@ recipe, 18px section band between groups). These rules are now normative:
   buttons. The landscape shows between buttons. Singleplayer is the filled primary
   action and each secondary button has a translucent face. A right column holds the player model and the account card, centred in the
   space right of the buttons; below ~560 GUI px wide it becomes a chip in the top bar.
-  The top-right icon row is Aurora, Fullscreen and Quit. Geometry is
-  `MenuComposition`. The Gradient option uses a cached theme gradient plus
+  The top-right icon row contains Aurora Settings, menu style, Fullscreen and Quit.
+  `MenuComposition` positions all four. Switching to vanilla keeps Minecraft's own
+  stack and credits, with native Aurora Settings and Aurora Style
+  buttons above the logo. The pause menu keeps Memory capture and Memory Library
+  in both styles, using native buttons in vanilla and icons in Aurora. The Gradient option uses a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0.
   The default Aurora backdrop selects one of eight captures at random per client launch.

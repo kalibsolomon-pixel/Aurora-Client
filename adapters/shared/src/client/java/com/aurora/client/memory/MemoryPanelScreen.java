@@ -1,10 +1,13 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeFabric;
 import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.MemoryFeature;
 import com.aurora.client.screen.IconCatalog;
+import com.aurora.client.screen.MenuShortcuts;
+import com.aurora.client.ui.util.MenuComposition;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -19,6 +22,7 @@ import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -57,20 +61,28 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
     /** The pause menu keeps both routes available with capture off. Vanilla toasts occupy the top right. */
     public static void register() {
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-            if (!(screen instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
+            if (!(screen instanceof PauseScreen pause) || !pause.showsPauseMenu()) return;
             long pauseTime = MemoryRecorder.BUFFER.lastTimeMs();
-            addShortcut(screen, 8, "Memory capture", "videocam",
+            int size = AuroraConfig.get().customTitleScreen ? 20
+                    : MenuComposition.pauseShortcutWidth(width, GAP);
+            addShortcut(screen, 8, size, "Memory capture", "Capture", "videocam",
                     () -> NativeUi.setScreen(client, new MemoryPanelScreen(screen, pauseTime)));
-            addShortcut(screen, 8 + 20 + GAP, "Memory Library", "video_library",
+            addShortcut(screen, 8 + size + GAP, size, "Memory Library", "Library", "video_library",
                     () -> NativeUi.setScreen(client, new MemoryLibraryScreen(screen)));
         });
     }
 
-    private static void addShortcut(Screen screen, int x, String label, String icon, Runnable open) {
-        var button = IconButton.glyph(x, 8, 20, Component.literal(label), () -> IconCatalog.glyph(icon), open);
+    private static void addShortcut(Screen screen, int x, int width, String label, String compact,
+                                    String icon, Runnable open) {
+        var name = Component.literal(label);
+        if (!AuroraConfig.get().customTitleScreen) {
+            NativeFabric.addWidget(screen, MenuShortcuts.vanillaButton(x, 8, width, name, compact, open));
+            return;
+        }
+        var button = IconButton.glyph(x, 8, width, name, () -> IconCatalog.glyph(icon), open);
         // The vanilla pause screen does not draw Aurora's tooltip layer.
-        button.setTooltip(Tooltip.create(button.getMessage()));
-        com.aurora.client.adapter.NativeFabric.addWidget(screen, button);
+        button.setTooltip(Tooltip.create(name));
+        NativeFabric.addWidget(screen, button);
     }
 
     @Override public boolean parentGlassOnly() { return true; }
