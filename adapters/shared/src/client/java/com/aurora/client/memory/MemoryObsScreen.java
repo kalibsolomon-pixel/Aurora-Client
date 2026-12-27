@@ -31,7 +31,10 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
     private MemoryRows rows;
     private int x, y, w, h;
     private ObsClient.Phase phase;
+    private ObsClient controlsFor;
     private String problem;
+    private int savedPort;
+    private final ObsConnection connection = MemoryObs.connection;
 
     MemoryObsScreen(Screen parent) {
         super(Component.literal("Memory / OBS Studio"));
@@ -40,28 +43,31 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
 
     @Override public boolean parentGlassOnly() { return true; }
 
-    private ObsClient.Phase phase() {
-        return MemoryObs.client == null ? ObsClient.Phase.CLOSED : MemoryObs.client.phase();
-    }
-
     @Override public void tick() {
         super.tick();
-        if (phase != phase()) rebuildWidgets();
+        if (phase != connection.phase() || savedPort != connection.savedPort()
+                || (phase == ObsClient.Phase.READY && controlsFor != connection.client())) rebuildWidgets();
     }
 
     @Override protected void init() {
         menu.close();
         w = Math.min(348, width - 8);
         x = (width - w) / 2;
-        phase = phase();
+        phase = connection.phase();
+        savedPort = connection.savedPort();
         rows = new MemoryRows(font, menu, x + PAD, w - 2 * PAD + MemoryRows.SCROLLBAR, this::addRenderableWidget);
-        if (phase == ObsClient.Phase.READY) controls(MemoryObs.client);
+        controlsFor = connection.client();
+        if (phase == ObsClient.Phase.READY) controls(controlsFor);
         else if (phase == ObsClient.Phase.CONNECTING) {
             rows.link("Local connection", "Cancel the connection attempt.", () -> "Cancel", MemoryObs::disconnect, () -> true);
         } else setup();
 
+        if (savedPort != 0) {
+            rows.link("Auto-connect on port " + savedPort, "Remove the password from your system password store and stop automatic connections.",
+                    () -> "Forget", () -> { problem = null; connection.forget(); }, () -> !connection.updating());
+        }
         var cfg = AuroraConfig.get();
-        rows.toggle("Start OBS with Minecraft", "Launch OBS minimized next time you start Minecraft. Connect separately to control recording.",
+        rows.toggle("Start OBS with Minecraft", "Launch OBS minimized next time you start Minecraft. Recording stays manual.",
                 () -> cfg.memoryStartObs, () -> { cfg.memoryStartObs = !cfg.memoryStartObs; AuroraConfig.save(); });
         int head = PAD + font.lineHeight + 8, foot = 10 + BUTTON_H + PAD;
         int body = Math.min(rows.fullHeight(), height - 8 - head - foot);
@@ -77,19 +83,28 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
     }
 
     private void setup() {
-        rows.link("1. OBS Studio 28+", "Open a standard OBS installation in the system tray.",
-                () -> "Launch OBS", MemoryObs::launch, () -> true);
-        rows.heading("2. Tools > WebSocket Server Settings > Enable.");
-        rows.heading("3. Copy the password from Show Connect Info.");
+        rows.link(savedPort == 0 ? "1. OBS Studio 28+" : "OBS Studio", "Open a standard OBS installation in the system tray.",
+                () -> "Launch OBS", () -> { problem = null; MemoryObs.launch(); }, () -> true);
+        if (savedPort != 0) {
+            rows.link("Saved port " + savedPort, "Use the saved password. To change it, choose Forget first.",
+                    () -> "Reconnect", () -> { problem = null; connection.reconnect(); }, () -> !connection.updating());
+        } else {
+            rows.heading("2. Tools > WebSocket Server Settings > Enable.");
+            rows.heading("3. Copy the password from Show Connect Info.");
+        }
         var port = new EditBox(font, 0, 0, 56, MemoryRows.ROW, Component.literal("WebSocket port"));
         port.setMaxLength(5);
         port.setValue(MemoryObs.port);
         port.setResponder(text -> MemoryObs.port = text);
         rows.fields("WebSocket port", "", port);
-        rows.link("Connect", "Use the clipboard password once. Aurora never saves it.",
-                () -> "Paste password", () -> connect(minecraft.keyboardHandler.getClipboard()), () -> true);
+        if (savedPort == 0) {
+            rows.link("Auto-connect", "Save the clipboard password in your system password store after OBS accepts it. Connect when Minecraft starts.",
+                    () -> "Paste & remember", () -> connect(minecraft.keyboardHandler.getClipboard(), true), () -> !connection.updating());
+        }
+        rows.link("Connect once", "Use the clipboard password for this session only.",
+                () -> "Paste password", () -> connect(minecraft.keyboardHandler.getClipboard(), false), () -> !connection.updating());
         rows.link("Without password", "Only for OBS servers already running without a password. Authentication is recommended.",
-                () -> "Connect", () -> connect(""), () -> true);
+                () -> "Connect", () -> connect("", false), () -> !connection.updating());
         rows.heading("Check the scene and audio in OBS before recording.");
         if (MemoryObs.target != MemoryObs.Target.REPLAY) {
             rows.link("Memory keys", "Stop trying OBS and use the replay controls again.",
@@ -97,17 +112,17 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
         }
     }
 
-    private void connect(String password) {
+    private void connect(String password, boolean remember) {
         int port;
         try { port = Integer.parseInt(MemoryObs.port); }
         catch (NumberFormatException error) { port = 0; }
         if (port < 1 || port > 65535) { problem = "Use port 1 to 65535"; return; }
-        if (password.length() > 1024 || password.contains("\n") || password.contains("\r")) {
+        if ((remember && password.isEmpty()) || password.length() > 1024 || password.contains("\n") || password.contains("\r")) {
             problem = "Copy only the OBS password";
             return;
         }
         problem = null;
-        MemoryObs.client = ObsClient.connect(port, password, MemoryNotices::record);
+        connection.paste(port, password, remember);
         rebuildWidgets();
     }
 
@@ -144,7 +159,7 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
                 });
         rows.link("OBS folder", "Open the local recording folder in your file manager.",
                 () -> "Open folder", () -> folder(obs.directory()), () -> !obs.directory().isBlank());
-        rows.link("Connection", "Return keys to Replay. OBS keeps recording until stopped.",
+        rows.link("Connection", "Disconnect for this session and return keys to Replay. OBS keeps recording until stopped.",
                 () -> "Disconnect", MemoryObs::disconnect, () -> true);
     }
 
@@ -162,10 +177,10 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
 
     private String status() {
         if (problem != null) return problem;
-        var obs = MemoryObs.client;
-        if (obs == null) return "Local connection only";
+        if (!MemoryObs.online()) return connection.status();
+        var obs = connection.client();
         var rec = obs.recording();
-        if (!MemoryObs.online() || !rec.active()) return obs.status();
+        if (!rec.active()) return connection.status();
         if (obs.stopping()) return "Finishing recording...";
         return (rec.paused() ? "Paused " : "Recording ") + MemoryNotices.elapsed(rec.elapsedMs());
     }

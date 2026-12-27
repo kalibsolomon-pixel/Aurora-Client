@@ -1,11 +1,12 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.MemoryFeature;
 import com.aurora.client.util.AuroraKeybinds;
 import net.minecraft.client.Minecraft;
 
-/** Local, session-only control. Server preferences and profiles cannot start OBS. */
+/** Local control. The key target always starts on Replay. */
 public final class MemoryObs {
     enum Target {
         REPLAY("Replay"), VIDEO("OBS video"), BOTH("Both");
@@ -14,7 +15,11 @@ public final class MemoryObs {
     }
 
     static Target target = Target.REPLAY;
-    static ObsClient client;
+    static final ObsConnection connection = new ObsConnection(new ObsCredentials(),
+            task -> Minecraft.getInstance().execute(task), port -> {
+                AuroraConfig.get().memoryObsAutoPort = port;
+                AuroraConfig.save();
+            });
     static String port = "4455";
 
     private MemoryObs() {}
@@ -24,15 +29,24 @@ public final class MemoryObs {
         NativeUi.setScreen(mc, new MemoryObsScreen(NativeUi.screen(mc)));
     }
 
+    public static void startup() {
+        var cfg = AuroraConfig.get();
+        if (cfg.memoryObsAutoPort > 0 && cfg.memoryObsAutoPort <= 65535) {
+            port = Integer.toString(cfg.memoryObsAutoPort);
+            connection.startup(cfg.memoryObsAutoPort);
+        }
+        if (cfg.memoryStartObs) launch();
+    }
+
     public static void launch() {
+        connection.reconnect();
         Thread.startVirtualThread(() -> MemoryNotices.record(ObsLauncher.launch()));
     }
 
-    static boolean online() { return client != null && client.phase() == ObsClient.Phase.READY; }
+    static boolean online() { return connection.phase() == ObsClient.Phase.READY; }
 
     public static void disconnect() {
-        if (client != null) client.disconnect();
-        client = null;
+        connection.disconnect();
         target = Target.REPLAY;
     }
 
@@ -46,6 +60,7 @@ public final class MemoryObs {
     }
 
     private static void dispatch(Minecraft mc, boolean replayEnabled, boolean clip, boolean record, boolean pause) {
+        var client = connection.client();
         boolean replay = target != Target.VIDEO && replayEnabled;
         boolean video = target != Target.REPLAY && online();
         if (!video && target != Target.REPLAY) MemoryNotices.record("OBS offline. Reconnect in Memory.");

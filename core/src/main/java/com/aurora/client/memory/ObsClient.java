@@ -25,6 +25,9 @@ import java.util.stream.StreamSupport;
  * The listener owns protocol state. The HUD reads a volatile snapshot without polling OBS.
  */
 public final class ObsClient implements WebSocket.Listener {
+    enum Handshake { AUTHENTICATED, NO_PASSWORD, REJECTED, FAILED }
+    final CompletableFuture<Handshake> handshake = new CompletableFuture<>();
+    final CompletableFuture<Void> closed = new CompletableFuture<>();
     public enum Phase { CONNECTING, READY, CLOSED }
     public record Recording(boolean active, boolean paused, long duration, long since) {
         public long elapsedMs() {
@@ -42,7 +45,7 @@ public final class ObsClient implements WebSocket.Listener {
     private WebSocket socket;
     private int sequence;
     private String password;
-    private boolean identified, haveRecording, haveBuffer;
+    private boolean challenged, identified, haveRecording, haveBuffer;
     private volatile Phase phase = Phase.CONNECTING;
     private volatile String status = "Connecting to OBS...";
     private volatile Recording recording = new Recording(false, false, 0, 0);
@@ -133,6 +136,8 @@ public final class ObsClient implements WebSocket.Listener {
         phase = Phase.CLOSED;
         password = null;
         pending.clear();
+        handshake.complete(Handshake.FAILED);
+        closed.complete(null);
         if (socket != null) socket.abort();
         if (wasReady && (recording.active() || buffering || !reason.equals("Disconnected"))) notice.accept(OFFLINE);
     }
@@ -146,6 +151,7 @@ public final class ObsClient implements WebSocket.Listener {
     }
 
     @Override public synchronized CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
+        if (code == 4009) handshake.complete(Handshake.REJECTED);
         close(code == 4009 ? "OBS rejected the password" : OFFLINE);
         return null;
     }
@@ -179,6 +185,7 @@ public final class ObsClient implements WebSocket.Listener {
             hello.addProperty("rpcVersion", 1);
             hello.addProperty("eventSubscriptions", OUTPUTS | SCENES | INPUTS | CONFIG);
             if (data.has("authentication")) {
+                challenged = true;
                 var auth = data.getAsJsonObject("authentication");
                 String secret = digest(password + auth.get("salt").getAsString());
                 hello.addProperty("authentication", digest(secret + auth.get("challenge").getAsString()));
@@ -297,6 +304,7 @@ public final class ObsClient implements WebSocket.Listener {
         if (haveRecording && haveBuffer && phase == Phase.CONNECTING) {
             status = "Connected";
             phase = Phase.READY;
+            handshake.complete(challenged ? Handshake.AUTHENTICATED : Handshake.NO_PASSWORD);
         }
     }
 

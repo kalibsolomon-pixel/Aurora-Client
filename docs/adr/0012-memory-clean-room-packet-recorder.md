@@ -23,11 +23,18 @@ packet handlers.
 
 ### Optional OBS controls (2026-12-27)
 
-Screen recording runs in a separate OBS Studio process. After an explicit connection, the JDK
+Screen recording runs in a separate OBS Studio process. The JDK
 WebSocket client speaks [obs-websocket 5](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md)
-to IPv4 loopback only, bypassing proxies. It authenticates with the OBS challenge and drops the
-password. No password, key target or connection is stored in config or profiles. Only status and
-commands cross the socket. OBS handles video capture, encoding, audio and file storage.
+to IPv4 loopback only, bypassing proxies. It answers the OBS challenge and discards the session
+password. OBS handles video capture, encoding, audio and file storage.
+
+**Paste & remember** opts in to storing a credential in the system password store, scoped by game
+directory and port. It requires an authenticated handshake and initial output status. Vault I/O runs
+off the client thread. No password goes in config, profiles or command arguments. Only the local
+`memoryObsAutoPort` is persisted by Aurora (zero disables automatic connections). Startup and
+unexpected disconnects have bounded retries. Rejection, cancellation and shutdown stop retries.
+**Forget** disables automatic connections even if deletion fails and reports any vault error.
+The key target starts on Replay every session. Connecting never starts an output.
 
 The initial status requests and subsequent events drive the controls and HUD. The HUD extrapolates
 elapsed time locally, without per-frame requests. No render hooks or frame readback are added.

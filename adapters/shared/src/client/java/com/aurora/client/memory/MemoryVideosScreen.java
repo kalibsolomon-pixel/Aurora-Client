@@ -36,7 +36,7 @@ final class MemoryVideosScreen extends NativeGui.ScreenBase implements ThemedScr
     }
 
     private static String obsDirectory() {
-        return MemoryObs.client == null ? "" : MemoryObs.client.directory();
+        return MemoryObs.connection.client() == null ? "" : MemoryObs.connection.client().directory();
     }
 
     @Override public boolean parentGlassOnly() { return true; }

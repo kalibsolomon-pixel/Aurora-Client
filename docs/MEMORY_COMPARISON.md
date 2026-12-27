@@ -7,7 +7,7 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 Memory can control OBS Studio on the same computer. OBS records its program scene and audio mix, including any visible menus or overlays. Check the scene, microphone and desktop audio before you record. A hardware encoder can reduce CPU use.
 
 1. Open OBS Studio 28 or newer, or choose **Launch OBS** in Memory. In **Tools > WebSocket Server Settings**, enable the server, keep authentication on and copy the password from **Show Connect Info**.
-2. In Aurora, open **Memory > OBS Studio** from settings, the camera button in the capture panel, or **OBS** in the Memory Library. Match the port (normally 4455) and choose **Paste password**. Aurora uses it once and leaves the clipboard unchanged. Replace the clipboard contents before pasting in chat.
+2. In Aurora, open **Memory > OBS Studio** from settings, the camera button in the capture panel, or **OBS** in the Memory Library. Match the port (normally 4455). Choose **Paste & remember** for automatic connections or **Paste password** to connect once. Aurora leaves the clipboard unchanged. Replace the clipboard contents before pasting in chat.
 3. To save recent video, enable **Replay Buffer** in OBS **Settings > Output**, set its duration, then start the buffer in Memory. The OBS buffer and Memory’s RAM buffer have independent lengths and start times.
 4. Choose which outputs the **Save Clip**, **Record** and **Pause Recording** keys control for this session. Bind them in Memory settings. Avoid assigning the same shortcuts in OBS.
 
@@ -23,9 +23,13 @@ The OBS panel always controls OBS directly. The regular capture panel, markers, 
 
 Stop recording and the buffer explicitly when finished. Closing Minecraft, leaving a world or disconnecting the controls leaves OBS running. Disconnect returns the keys to Replay. If the connection drops, reconnect or reset the key target in the OBS panel.
 
-### Automatic startup
+### Automatic startup and connection
 
-Turn on **Memory > OBS Studio > Start OBS with Minecraft** to launch OBS minimized on future starts. It is off by default and stays on this computer when you switch or share profiles. Memory checks for an existing OBS process first. Starting OBS leaves authentication, recording and the Replay Buffer to you. Standard installations in Windows Program Files, macOS Applications and common Linux system paths are supported. For a custom or portable installation, open OBS manually.
+**Paste & remember** saves the password after OBS accepts it. Memory then connects on Minecraft startup, waits briefly for OBS to open and retries if the connection drops. **Reconnect** uses the saved password if you open OBS later. **Disconnect** stops retries for this session. **Forget** disables auto-connect and removes the saved password without interrupting a live recording. If you change the OBS password or port, choose **Forget**, disconnect if needed and pair again.
+
+Memory uses Windows Credential Manager, macOS Keychain or the Linux Secret Service through `/usr/bin/secret-tool`. The saved login belongs to this game directory and port. Only the port goes in Aurora’s local settings. Profiles carry neither the port nor the password. If your password store is unavailable, you can still connect once.
+
+Turn on **Memory > OBS Studio > Start OBS with Minecraft** to launch OBS minimized on future starts. It is off by default and stays on this computer when you switch or share profiles. Memory checks for an existing OBS process first. Enable both options to launch and connect together. Recording and the Replay Buffer still require a separate action. Standard installations in Windows Program Files, macOS Applications and common Linux system paths are supported. For a custom or portable installation, open OBS manually.
 
 ### Watch a video in Minecraft
 

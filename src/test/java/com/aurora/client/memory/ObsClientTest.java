@@ -48,8 +48,10 @@ class ObsClientTest {
                 {"outputActive":true,"outputPaused":true,"outputDuration":4270}
                 """);
         assertEquals(ObsClient.Phase.CONNECTING, obs.phase());
+        assertFalse(obs.handshake.isDone());
         reply("GetReplayBufferStatus", null);
         assertEquals(ObsClient.Phase.READY, obs.phase());
+        assertEquals(ObsClient.Handshake.AUTHENTICATED, obs.handshake.getNow(null));
         assertEquals(4270, obs.recording().elapsedMs());
         assertTrue(obs.recording().paused());
         int before = socket.writes.size();
@@ -111,6 +113,17 @@ class ObsClientTest {
         assertEquals(Boolean.TRUE, obs.muted());
     }
 
+    @Test void openServerCannotValidateAClipboardPassword() {
+        obs.onOpen(socket);
+        receive(0, "{}");
+        receive(2, "{}");
+        reply("GetRecordStatus", """
+                {"outputActive":false,"outputPaused":false,"outputDuration":0}
+                """);
+        reply("GetReplayBufferStatus", null);
+        assertEquals(ObsClient.Handshake.NO_PASSWORD, obs.handshake.getNow(null));
+    }
+
     @Test void authenticationFailureDoesNotExposeServerTextOrSendCommands() {
         obs.onOpen(socket);
         receive(0, "{}");
@@ -119,6 +132,7 @@ class ObsClientTest {
         obs.record(true);
         assertEquals(1, socket.writes.size());
         assertEquals(ObsClient.Phase.CLOSED, obs.phase());
+        assertEquals(ObsClient.Handshake.REJECTED, obs.handshake.getNow(null));
         assertFalse(obs.status().contains("sensitive"));
         assertThrows(IllegalArgumentException.class, () -> ObsClient.connect(65536, "", notices::add));
     }

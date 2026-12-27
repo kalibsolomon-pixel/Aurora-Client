@@ -34,7 +34,7 @@ public final class MemoryRecordingHud {
         boolean showRecording = AuroraConfig.get().memoryRecordingIndicator && MemoryRecording.active();
         boolean microphone = MemoryMicrophone.open() || MemoryMicrophone.problem() != null;
         if (AuroraConfig.get().memoryRecordingIndicator && MemoryObs.online()) {
-            var video = MemoryObs.client.recording();
+            var video = MemoryObs.connection.client().recording();
             if (video.active()) video(g, video, showRecording || microphone);
         }
         if (!showRecording && !microphone) return;
@@ -123,9 +123,9 @@ public final class MemoryRecordingHud {
         var mc = Minecraft.getInstance();
         long style = AuroraFontRenderer.metricsKey();
         if (second != videoSecond || videoPaused != video.paused()
-                || videoStopping != MemoryObs.client.stopping() || videoStyle != style) {
+                || videoStopping != MemoryObs.connection.client().stopping() || videoStyle != style) {
             videoStyle = style;
-            videoStopping = MemoryObs.client.stopping();
+            videoStopping = MemoryObs.connection.client().stopping();
             videoSecond = second;
             videoPaused = video.paused();
             videoLabel = videoStopping ? "OBS saving..." : (videoPaused ? "OBS paused " : "OBS REC ")
