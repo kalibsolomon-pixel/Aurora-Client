@@ -39,18 +39,16 @@ public abstract class TitleScreenMixin extends Screen {
 
         // The band above the logo stays free even at the smallest GUI scale.
         int gap = 4;
-        int w = Math.min(96, (width - 4 * gap) / 3);
+        int w = Math.min(96, (width - 3 * gap) / 2);
         int right = width - gap - w;
-        addRenderableWidget(MenuShortcuts.vanillaButton(right - 2 * (w + gap), gap, w,
+        addRenderableWidget(MenuShortcuts.vanillaButton(right - w - gap, gap, w,
                 Component.translatable("aurora.button.aurora_settings"),
                 () -> NativeUi.setScreen(minecraft, AuroraScreen.openMenu())));
-        addRenderableWidget(MenuShortcuts.vanillaButton(right - w - gap, gap, w,
-                Component.translatable("options.fullscreen"), () -> MenuShortcuts.toggleFullscreen(minecraft)));
-        var style = MenuShortcuts.vanillaButton(right, gap, w, Component.translatable("aurora.title.aurora_menus"),
+        var style = MenuShortcuts.vanillaButton(right, gap, w, Component.translatable("aurora.title.aurora_style"),
                 () -> MenuShortcuts.setAuroraMenus(minecraft, true));
         String issue = FeatureHealth.noteFor("custom_title");
         style.active = issue == null;
-        style.setTooltip(Tooltip.create(issue == null ? Component.translatable("aurora.title.use_aurora_menus")
+        style.setTooltip(Tooltip.create(issue == null ? Component.translatable("aurora.title.use_aurora_style")
                 : Component.literal(issue)));
         addRenderableWidget(style);
     }

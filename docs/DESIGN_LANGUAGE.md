@@ -1815,7 +1815,7 @@ recipe, 18px section band between groups). These rules are now normative:
   space right of the buttons; below ~560 GUI px wide it becomes a chip in the top bar.
   The top-right icon row contains Aurora Settings, menu style, Fullscreen and Quit.
   `MenuComposition` positions all four. Switching to vanilla keeps Minecraft's own
-  stack and credits, with native Aurora Settings, Fullscreen and Aurora Menus
+  stack and credits, with native Aurora Settings and Aurora Style
   buttons above the logo. The pause menu keeps Memory capture and Memory Library
   in both styles, using native buttons in vanilla and icons in Aurora. The Gradient option uses a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the

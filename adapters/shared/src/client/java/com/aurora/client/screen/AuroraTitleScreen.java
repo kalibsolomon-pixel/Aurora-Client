@@ -151,7 +151,7 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
                 Component.translatable("options.fullscreen"),
                 () -> com.aurora.client.screen.IconCatalog.glyph(
                         this.minecraft.options.fullscreen().get() ? "fullscreen_exit" : "fullscreen"),
-                () -> MenuShortcuts.toggleFullscreen(this.minecraft)));
+                this::toggleFullscreen));
         var quit = composition.icon(3);
         addRenderableWidget(IconButton.glyph(quit.x(), quit.y(), quit.width(), Component.translatable("menu.quit"),
                 () -> com.aurora.client.screen.IconCatalog.glyph("power_settings_new"), () -> this.minecraft.stop()));
@@ -210,6 +210,12 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
         btn.icon(com.aurora.client.screen.IconCatalog.glyph(icon));
         this.addRenderableWidget(btn);
         return btn;
+    }
+
+    private void toggleFullscreen() {
+        var option = this.minecraft.options.fullscreen();
+        option.set(!option.get()); // the video settings' path: the option's callback resizes the window
+        this.minecraft.options.save();
     }
 
     /** Re-fits the text that depends on the layout and the text options. */

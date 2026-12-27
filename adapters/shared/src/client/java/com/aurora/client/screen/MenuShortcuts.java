@@ -23,12 +23,6 @@ public final class MenuShortcuts {
         NativeUi.setScreen(client, new TitleScreen());
     }
 
-    public static void toggleFullscreen(Minecraft client) {
-        var option = client.options.fullscreen();
-        option.set(!option.get());
-        client.options.save();
-    }
-
     /** Fit once during init. Keep the full action available on hover and keyboard focus. */
     public static Button vanillaButton(int x, int y, int width, Component label, Runnable action) {
         return vanillaButton(x, y, width, label, label.getString(), action);

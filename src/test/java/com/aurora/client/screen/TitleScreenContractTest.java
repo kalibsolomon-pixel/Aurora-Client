@@ -58,10 +58,11 @@ class TitleScreenContractTest {
         String vanilla = SourceTree.read("mixin/TitleScreenMixin.java");
         assertTrue(vanilla.contains("MenuShortcuts.setAuroraMenus(minecraft, true)"));
         assertTrue(vanilla.contains("AuroraScreen.openMenu()"));
-        assertTrue(vanilla.contains("MenuShortcuts.toggleFullscreen("));
-        assertTrue(SCREEN.contains("MenuShortcuts.toggleFullscreen("));
+        assertTrue(vanilla.contains("aurora.title.aurora_style"));
+        assertFalse(vanilla.contains("fullscreen"));
+        assertTrue(SCREEN.contains("this::toggleFullscreen"));
         String actions = SourceTree.read("screen/MenuShortcuts.java");
-        assertTrue(actions.contains("option.set(!option.get());"));
+        assertTrue(SCREEN.contains("option.set(!option.get());"));
         assertTrue(actions.contains("FeatureHealth.blockedGates().contains(\"customTitleScreen\")"));
         int set = actions.indexOf("customTitleScreen = enabled");
         int save = actions.indexOf("ProfileManager.getInstance().saveEdits()");

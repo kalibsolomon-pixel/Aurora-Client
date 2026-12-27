@@ -14,7 +14,7 @@ A guide to the feature list, settings pages and controls in Aurora, updated 2026
 
 ## 1. Ways to open Aurora
 
-- **Title screen → Aurora Settings** opens Aurora. Minecraft Options opens the game settings. Mods appears when Mod Menu is installed. Singleplayer, Multiplayer, Realms, credits, fullscreen and Quit stay on the title screen. Use the menu icon at the top right to switch to vanilla menus. Select **Aurora Menus** to switch back. Both styles keep **Aurora Settings** and **Fullscreen** at the top right. `{entry:title}`
+- **Title screen → Aurora Settings** opens Aurora. Minecraft Options opens the game settings. Mods appears when Mod Menu is installed. Singleplayer, Multiplayer, Realms, credits and Quit stay on the title screen. Use the menu icon next to **Fullscreen** to switch to vanilla menus. Select **Aurora Style** next to **Aurora Settings** to switch back. `{entry:title}`
 - **Vanilla title screen → "Aurora Settings" button**: when Custom Title is off, the button is added to the vanilla menu instead. `{entry:vanillaTitle}`
 - **In game → HUD Editor (Right Shift) → "Aurora Settings" button**: there is no direct in-game key for the main screen; this is the path. `{entry:hudEditor}`
 - **Mod Menu**: support exists but is dormant until a compatible Mod Menu release. `{entry:modmenu}`
