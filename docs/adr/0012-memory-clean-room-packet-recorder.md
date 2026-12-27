@@ -21,6 +21,40 @@ Flashback's licence forbids redistribution. So neither project's code is used, a
 read while this is built. Memory is written from what the game itself does: its connection, codecs and
 packet handlers.
 
+### Optional OBS controls (2026-12-27)
+
+Screen recording runs in a separate OBS Studio process. The JDK
+WebSocket client speaks [obs-websocket 5](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md)
+to IPv4 loopback only, bypassing proxies. It answers the OBS challenge and discards the session
+password. OBS handles video capture, encoding, audio and file storage.
+
+**Paste & remember** opts in to storing a credential in the system password store, scoped by game
+directory and port. It requires an authenticated handshake and initial output status. Vault I/O runs
+off the client thread. No password goes in config, profiles or command arguments. Only the local
+`memoryObsAutoPort` is persisted by Aurora (zero disables automatic connections). Startup and
+unexpected disconnects have bounded retries. Rejection, cancellation and shutdown stop retries.
+**Forget** disables automatic connections even if deletion fails and reports any vault error.
+The key target starts on Replay every session. Full recording always requires an explicit action.
+
+The machine-only `memoryObsStartReplayBuffer` switch defaults to off. When enabled, it starts
+the OBS Replay Buffer once per accepted connection after both initial status requests settle
+and OBS reports an idle buffer. A newer buffer event or manual command takes precedence.
+A failed status query gives a setup hint. There is no polling or restart loop after a manual stop.
+
+The initial status requests and subsequent events drive the controls and HUD. The HUD extrapolates
+elapsed time locally, without per-frame requests. No render hooks or frame readback are added.
+Manual key presses can target both recorders independently.
+
+The machine-only `memoryStartObs` switch defaults to off. It runs a known OBS executable with
+[the minimized launch flag](https://obsproject.com/kb/launch-parameters) from its installation
+directory after client startup. No executable path comes from OBS, profiles or shared settings.
+
+An explicitly opened video uses Memory’s FFmpeg installation. Local-file inputs are restricted
+to supported containers. Separate video and audio pipes allow silent playback when an audio
+device or track is unavailable. Two reusable frame buffers and one dynamic texture bound the
+preview cost. Seeking replaces the decoders. Closing the player stops them and queues the
+texture for release on the next frame. See the [setup and key behavior](../MEMORY_COMPARISON.md#screen-recording-with-obs-studio).
+
 ### A clip is the client's own packet stream
 
 A clip holds clientbound packets, written by the connection's own codec. These are exactly what the

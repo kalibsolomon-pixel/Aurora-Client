@@ -1935,6 +1935,8 @@ public final class FeatureRegistry {
                                             new com.aurora.client.memory.MemoryLibraryScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
                                 })
                                 .description("Watch, edit and export saved clips, browse projects or restore deleted clips even with capture off."),
+                        ButtonSetting.semantic("OBS Studio", "Connect", com.aurora.client.memory.MemoryObs::open)
+                                .description("Control screen recording and video clips in local OBS Studio. Choose Replay, OBS video or Both for your keys."),
                         ButtonSetting.semantic("Latest Clip", "Watch", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
                                     com.aurora.client.memory.MemoryViewer.watchLatest(mc, com.aurora.client.adapter.NativeUi.screen(mc));

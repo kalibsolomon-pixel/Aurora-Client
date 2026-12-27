@@ -33,6 +33,10 @@ public final class MemoryRecordingHud {
     public static void renderHud(net.minecraft.client.gui.GuiGraphicsExtractor g) {
         boolean showRecording = AuroraConfig.get().memoryRecordingIndicator && MemoryRecording.active();
         boolean microphone = MemoryMicrophone.open() || MemoryMicrophone.problem() != null;
+        if (AuroraConfig.get().memoryRecordingIndicator && MemoryObs.online()) {
+            var video = MemoryObs.connection.client().recording();
+            if (video.active()) video(g, video, showRecording || microphone);
+        }
         if (!showRecording && !microphone) return;
         Minecraft mc = Minecraft.getInstance();
         if (!showRecording) {
@@ -106,6 +110,33 @@ public final class MemoryRecordingHud {
         } finally {
             AuroraFontRenderer.setDrawingHud(wasDrawingHud);
         }
+    }
+
+    private static String videoLabel;
+    private static long videoSecond = -1;
+    private static boolean videoPaused, videoStopping;
+    private static long videoStyle;
+    private static int videoWidth;
+
+    private static void video(net.minecraft.client.gui.GuiGraphicsExtractor g, ObsClient.Recording video, boolean stacked) {
+        long second = video.elapsedMs() / 1000;
+        var mc = Minecraft.getInstance();
+        long style = AuroraFontRenderer.metricsKey();
+        if (second != videoSecond || videoPaused != video.paused()
+                || videoStopping != MemoryObs.connection.client().stopping() || videoStyle != style) {
+            videoStyle = style;
+            videoStopping = MemoryObs.connection.client().stopping();
+            videoSecond = second;
+            videoPaused = video.paused();
+            videoLabel = videoStopping ? "OBS saving..." : (videoPaused ? "OBS paused " : "OBS REC ")
+                    + MemoryNotices.elapsed(second * 1000);
+            videoWidth = mc.font.width(videoLabel) + PAD * 2;
+        }
+        int w = videoWidth;
+        int x = mc.getWindow().getGuiScaledWidth() - w - PAD;
+        int y = stacked ? 30 : PAD;
+        RenderUtil.drawRoundedRectAA(g, x, y, w, 9 + 2 * PAD, AuroraTheme.RADIUS_SMALL, 0xB0000000);
+        g.text(mc.font, videoLabel, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
     }
 
     /** Bright while speech is loud enough to be recorded, struck through when the microphone can't be opened. */
