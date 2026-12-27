@@ -69,6 +69,62 @@ class ObsClientTest {
         assertEquals("Video clip saved in OBS", notices.getLast());
     }
 
+    private void bufferStatus(String status) {
+        identify();
+        reply("GetReplayBufferStatus", status);
+        reply("GetRecordStatus", """
+                {"outputActive":false,"outputPaused":false,"outputDuration":0}
+                """);
+        assertEquals(ObsClient.Phase.READY, obs.phase());
+    }
+
+    @Test void autoStartOnlyRequestsTheIdleBufferOnceAndRespectsStop() {
+        bufferStatus("{\"outputActive\":false}");
+        int before = socket.writes.size();
+        obs.startBufferIfIdle();
+        obs.startBufferIfIdle();
+        assertEquals(before + 1, socket.writes.size());
+        assertEquals("StartReplayBuffer", socket.writes.getLast().getAsJsonObject("d").get("requestType").getAsString());
+        assertFalse(obs.buffering());
+        receive(5, """
+                {"eventType":"ReplayBufferStateChanged","eventData":{"outputActive":true}}
+                """);
+        assertTrue(obs.buffering());
+        obs.buffer(false);
+        receive(5, """
+                {"eventType":"ReplayBufferStateChanged","eventData":{"outputActive":false}}
+                """);
+        obs.startBufferIfIdle();
+        assertFalse(obs.buffering());
+        assertEquals(before + 2, socket.writes.size());
+    }
+
+    @Test void activeBufferIsLeftAlone() {
+        bufferStatus("{\"outputActive\":true}");
+        int before = socket.writes.size();
+        obs.startBufferIfIdle();
+        assertEquals(before, socket.writes.size());
+        assertTrue(notices.isEmpty());
+    }
+
+    @Test void unavailableBufferGivesSetupHintWithoutStartingAnything() {
+        bufferStatus(null);
+        int before = socket.writes.size();
+        obs.startBufferIfIdle();
+        assertEquals(before, socket.writes.size());
+        assertTrue(notices.getLast().contains("OBS Settings"));
+    }
+
+    @Test void bufferEventSupersedesInitialStatusBeforeAutoStart() {
+        bufferStatus("{\"outputActive\":false}");
+        int before = socket.writes.size();
+        receive(5, """
+                {"eventType":"ReplayBufferStateChanged","eventData":{"outputActive":false}}
+                """);
+        obs.startBufferIfIdle();
+        assertEquals(before, socket.writes.size());
+    }
+
     @Test void lateStatusCannotResurrectStoppedRecording() {
         identify();
         reply("GetReplayBufferStatus", "{\"outputActive\":false}");

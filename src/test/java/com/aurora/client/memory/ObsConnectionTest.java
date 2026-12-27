@@ -39,7 +39,7 @@ class ObsConnectionTest {
     }
 
     private ObsConnection create(Executor worker) {
-        return new ObsConnection(vault, Runnable::run, worker, savedPorts::add, notices::add, (port, password) -> {
+        return new ObsConnection(vault, Runnable::run, worker, savedPorts::add, () -> false, notices::add, (port, password) -> {
             assertEquals(18479, port);
             assertEquals("fixture", password);
             var session = new ObsClient(password, notices::add);
@@ -49,6 +49,8 @@ class ObsConnectionTest {
     }
 
     @Test void optInIsLocalAndInvalidPortsNeverOpenTheVault() {
+        assertFalse(new AuroraConfig().memoryObsStartReplayBuffer);
+        assertFalse(ProfileFieldSet.isProfileScoped("memoryObsStartReplayBuffer"));
         assertEquals(0, new AuroraConfig().memoryObsAutoPort);
         assertFalse(ProfileFieldSet.isProfileScoped("memoryObsAutoPort"));
         for (int port : List.of(-1, 0, 65536)) connection.startup(port);

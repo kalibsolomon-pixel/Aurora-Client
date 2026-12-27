@@ -4,6 +4,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
@@ -19,6 +20,7 @@ public final class ObsConnection {
     private final Vault vault;
     private final Executor main, worker;
     private final IntConsumer persist;
+    private final BooleanSupplier autoBuffer;
     private final Consumer<String> notice;
     private final BiFunction<Integer, String, ObsClient> connect;
     private int generation, savedPort;
@@ -26,17 +28,18 @@ public final class ObsConnection {
     private ObsClient client;
     private String problem;
 
-    public ObsConnection(Vault vault, Executor main, IntConsumer persist) {
-        this(vault, main, Thread::startVirtualThread, persist, MemoryNotices::record,
+    public ObsConnection(Vault vault, Executor main, IntConsumer persist, BooleanSupplier autoBuffer) {
+        this(vault, main, Thread::startVirtualThread, persist, autoBuffer, MemoryNotices::record,
                 (port, password) -> ObsClient.connect(port, password, MemoryNotices::record));
     }
 
-    ObsConnection(Vault vault, Executor main, Executor worker, IntConsumer persist, Consumer<String> notice,
-                  BiFunction<Integer, String, ObsClient> connect) {
+    ObsConnection(Vault vault, Executor main, Executor worker, IntConsumer persist, BooleanSupplier autoBuffer,
+                  Consumer<String> notice, BiFunction<Integer, String, ObsClient> connect) {
         this.vault = vault;
         this.main = main;
         this.worker = worker;
         this.persist = persist;
+        this.autoBuffer = autoBuffer;
         this.notice = notice;
         this.connect = connect;
     }
@@ -90,8 +93,10 @@ public final class ObsConnection {
                 return;
             }
             waiting = false;
-            if (result == ObsClient.Handshake.AUTHENTICATED) watch(attempt, client);
-            else if (result == ObsClient.Handshake.NO_PASSWORD) {
+            if (result == ObsClient.Handshake.AUTHENTICATED) {
+                if (autoBuffer.getAsBoolean()) client.startBufferIfIdle();
+                watch(attempt, client);
+            } else if (result == ObsClient.Handshake.NO_PASSWORD) {
                 disconnect();
                 problem = "Enable OBS authentication";
             } else if (result == ObsClient.Handshake.REJECTED) {
@@ -106,11 +111,14 @@ public final class ObsConnection {
         int attempt = ++generation;
         problem = null;
         client = connect.apply(port, password);
-        if (!remember || savedPort != 0 || password.isEmpty()) return;
+        String toSave = remember && savedPort == 0 && !password.isEmpty() ? password : null;
         client.handshake.thenAcceptAsync(result -> {
             if (attempt != generation) return;
+            if ((result == ObsClient.Handshake.AUTHENTICATED || result == ObsClient.Handshake.NO_PASSWORD)
+                    && autoBuffer.getAsBoolean()) client.startBufferIfIdle();
+            if (toSave == null) return;
             if (result == ObsClient.Handshake.AUTHENTICATED) {
-                update(port, password);
+                update(port, toSave);
             } else if (result == ObsClient.Handshake.NO_PASSWORD) {
                 notice.accept("OBS did not request a password. Nothing saved.");
             }

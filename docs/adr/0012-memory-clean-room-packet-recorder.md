@@ -34,7 +34,12 @@ off the client thread. No password goes in config, profiles or command arguments
 `memoryObsAutoPort` is persisted by Aurora (zero disables automatic connections). Startup and
 unexpected disconnects have bounded retries. Rejection, cancellation and shutdown stop retries.
 **Forget** disables automatic connections even if deletion fails and reports any vault error.
-The key target starts on Replay every session. Connecting never starts an output.
+The key target starts on Replay every session. Full recording always requires an explicit action.
+
+The machine-only `memoryObsStartReplayBuffer` switch defaults to off. When enabled, it starts
+the OBS Replay Buffer once per accepted connection after both initial status requests settle
+and OBS reports an idle buffer. A newer buffer event or manual command takes precedence.
+A failed status query gives a setup hint. There is no polling or restart loop after a manual stop.
 
 The initial status requests and subsequent events drive the controls and HUD. The HUD extrapolates
 elapsed time locally, without per-frame requests. No render hooks or frame readback are added.

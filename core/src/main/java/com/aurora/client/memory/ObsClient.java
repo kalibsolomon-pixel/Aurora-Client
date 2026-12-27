@@ -45,7 +45,9 @@ public final class ObsClient implements WebSocket.Listener {
     private WebSocket socket;
     private int sequence;
     private String password;
-    private boolean challenged, identified, haveRecording, haveBuffer;
+    private boolean challenged, identified, haveRecording;
+    private enum InitialBuffer { WAITING, IDLE, UNAVAILABLE, SETTLED }
+    private InitialBuffer initialBuffer = InitialBuffer.WAITING;
     private volatile Phase phase = Phase.CONNECTING;
     private volatile String status = "Connecting to OBS...";
     private volatile Recording recording = new Recording(false, false, 0, 0);
@@ -91,7 +93,18 @@ public final class ObsClient implements WebSocket.Listener {
         else command(start ? "StartRecord" : "StopRecord", null);
     }
     public synchronized void pause(boolean pause) { command(pause ? "PauseRecord" : "ResumeRecord", null); }
-    public synchronized void buffer(boolean start) { command(start ? "StartReplayBuffer" : "StopReplayBuffer", null); }
+    // A manual command or an OBS event can beat the client-thread handshake callback.
+    synchronized void startBufferIfIdle() {
+        if (phase != Phase.READY) return;
+        if (initialBuffer == InitialBuffer.IDLE) buffer(true);
+        else if (initialBuffer == InitialBuffer.UNAVAILABLE)
+            notice.accept("Check Replay Buffer in OBS Settings > Output");
+    }
+
+    public synchronized void buffer(boolean start) {
+        if (phase == Phase.READY) initialBuffer = InitialBuffer.SETTLED;
+        command(start ? "StartReplayBuffer" : "StopReplayBuffer", null);
+    }
     public synchronized void save() {
         if (phase == Phase.READY && !buffering) notice.accept("Start the OBS Replay Buffer before saving video");
         else command("SaveReplayBuffer", null);
@@ -230,7 +243,7 @@ public final class ObsClient implements WebSocket.Listener {
                 case "ReplayBufferStateChanged" -> {
                     pending.values().removeIf("GetReplayBufferStatus"::equals);
                     buffering = details.get("outputActive").getAsBoolean();
-                    haveBuffer = true;
+                    initialBuffer = InitialBuffer.SETTLED;
                     checkReady();
                 }
                 case "ReplayBufferSaved" -> notice.accept("Video clip saved in OBS");
@@ -261,7 +274,7 @@ public final class ObsClient implements WebSocket.Listener {
             if (type.equals("GetRecordStatus")) close("OBS recording status unavailable");
             else if (type.equals("GetReplayBufferStatus")) {
                 buffering = false;
-                haveBuffer = true;
+                initialBuffer = InitialBuffer.UNAVAILABLE;
                 checkReady();
             } else if (!type.startsWith("Get")) notice.accept(switch (type) {
                 case "StartReplayBuffer" -> "Enable Replay Buffer in OBS Settings > Output";
@@ -281,7 +294,7 @@ public final class ObsClient implements WebSocket.Listener {
             }
             case "GetReplayBufferStatus" -> {
                 buffering = reply.get("outputActive").getAsBoolean();
-                haveBuffer = true;
+                initialBuffer = buffering ? InitialBuffer.SETTLED : InitialBuffer.IDLE;
             }
             case "GetRecordDirectory" -> directory = string(reply, "recordDirectory");
             case "GetSceneList" -> {
@@ -301,7 +314,7 @@ public final class ObsClient implements WebSocket.Listener {
     }
 
     private void checkReady() {
-        if (haveRecording && haveBuffer && phase == Phase.CONNECTING) {
+        if (haveRecording && initialBuffer != InitialBuffer.WAITING && phase == Phase.CONNECTING) {
             status = "Connected";
             phase = Phase.READY;
             handshake.complete(challenged ? Handshake.AUTHENTICATED : Handshake.NO_PASSWORD);

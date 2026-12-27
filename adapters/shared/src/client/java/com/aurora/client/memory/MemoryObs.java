@@ -19,7 +19,7 @@ public final class MemoryObs {
             task -> Minecraft.getInstance().execute(task), port -> {
                 AuroraConfig.get().memoryObsAutoPort = port;
                 AuroraConfig.save();
-            });
+            }, () -> AuroraConfig.get().memoryObsStartReplayBuffer);
     static String port = "4455";
 
     private MemoryObs() {}

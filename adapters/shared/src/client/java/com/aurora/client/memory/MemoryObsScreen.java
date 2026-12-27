@@ -69,6 +69,12 @@ final class MemoryObsScreen extends NativeGui.ScreenBase implements ThemedScreen
         var cfg = AuroraConfig.get();
         rows.toggle("Start OBS with Minecraft", "Launch OBS minimized next time you start Minecraft. Recording stays manual.",
                 () -> cfg.memoryStartObs, () -> { cfg.memoryStartObs = !cfg.memoryStartObs; AuroraConfig.save(); });
+        rows.toggle("Start Replay Buffer on connect",
+                "On each new connection, start buffering the live scene and audio. Enable Replay Buffer in OBS Settings > Output first.",
+                () -> cfg.memoryObsStartReplayBuffer, () -> {
+                    cfg.memoryObsStartReplayBuffer = !cfg.memoryObsStartReplayBuffer;
+                    AuroraConfig.save();
+                });
         int head = PAD + font.lineHeight + 8, foot = 10 + BUTTON_H + PAD;
         int body = Math.min(rows.fullHeight(), height - 8 - head - foot);
         h = head + body + foot;

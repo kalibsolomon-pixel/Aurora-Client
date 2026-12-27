@@ -1669,8 +1669,9 @@ public class AuroraConfig implements Cloneable {
 
     // ---- Memory (ADR 0012) ----
     public int memoryStorageGiB = 0;
-    /** Local opt-ins. Neither starts a recording. The credential stays in the OS vault. */
+    /** Machine-only OBS settings. The credential stays in the OS vault. */
     public boolean memoryStartObs = false;
+    public boolean memoryObsStartReplayBuffer = false;
     public int memoryObsAutoPort = 0;
     /** Keeps the last few minutes of play in memory so they can be saved as a clip. */
     public boolean memoryEnabled = false;
