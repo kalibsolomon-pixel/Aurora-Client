@@ -115,14 +115,13 @@ final class InspectorPreview extends FeatureSetting {
     @Override public int baseHeight() {
         if (hudPreview != null) return InspectorHudPreview.preferredHeight(preferredHeight, hudPreview.kind());
         if (mode != Mode.CROSSHAIR) return preferredHeight;
-        // Keep the selector under the pointer when the editor opens or closes.
-        return sightHeight(Math.min(110, preferredHeight), AuroraConfig.get().crosshairIndicatorEnabled);
+        return sightHeight(Math.min(110, preferredHeight));
     }
     @Override public int height() { return baseHeight(); }
 
     // Leave a clear strip between the bottom arm and the scene controls.
-    static int sightHeight(int preferred, boolean dual) {
-        return Math.max(dual ? 100 : 92, preferred);
+    static int sightHeight(int preferred) {
+        return Math.max(92, preferred);
     }
 
     static int sightExtent(int height) {
@@ -264,7 +263,7 @@ final class InspectorPreview extends FeatureSetting {
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             }
         } else if (mode == Mode.CROSSHAIR) {
-            drawCross(g, cfg, sight == Sight.TARGET, cx, y + (height - 30) / 2, sightExtent(height));
+            drawCross(g, cfg, sight == Sight.REACH, cx, y + (height - 30) / 2, sightExtent(height));
         } else if (mode == Mode.THEME) {
             boolean detailed = height >= 82;
             int half = detailed ? 21 : 15;
@@ -299,6 +298,8 @@ final class InspectorPreview extends FeatureSetting {
             shownOriginal = original;
             previewLabel = mode == Mode.ZOOM ? (original ? "Zoom area" : label) + "  " + shownZoom + "×" : label;
         }
+        if (mode == Mode.CROSSHAIR) previewLabel = sight == Sight.NORMAL ? "Normal crosshair"
+                : cfg.crosshairIndicatorEnabled ? "Reach Indicator" : "Reach Indicator (off)";
         int bw = mode == Mode.ZOOM ? 116 : compactSight ? 136 : w < 400 ? 156 : 174;
         int bx = left + w - bw - 7, by = y + height - 27;
         int labelWidth = font.width(previewLabel) + 30;
@@ -312,14 +313,18 @@ final class InspectorPreview extends FeatureSetting {
         choices.renderOverlay(g, bx, by, bw, 20, mx, my);
     }
 
-    private enum Sight { NORMAL, TARGET }
+    /** The two crosshairs. The chosen one is drawn in the scene and edited in the rows below it. */
+    enum Sight { NORMAL, REACH }
     private Sight sight = Sight.NORMAL;
 
+    Sight sight() { return sight; }
+    void sight(Sight value) { sight = value; }
+
     FeatureSetting sightSelector() {
-        return new com.aurora.client.screen.setting.SegmentedSetting<>("Preview", Sight.class,
+        return new com.aurora.client.screen.setting.SegmentedSetting<>("Edit", Sight.class,
                 () -> sight, value -> sight = value,
-                value -> value == Sight.NORMAL ? "Normal" : "Target in reach")
-                .description("Try either shape without changing gameplay. Enable Reach Indicator to see the second one in play.");
+                value -> value == Sight.NORMAL ? "Normal crosshair" : "Reach Indicator").besideLabel()
+                .description("Choose which crosshair to preview and edit. The Reach Indicator replaces the normal one when a target is in reach.");
     }
 
     private static final net.minecraft.resources.Identifier ATTACK_BACKGROUND =

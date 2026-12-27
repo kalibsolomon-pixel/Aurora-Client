@@ -716,15 +716,19 @@ public final class FeatureRegistry {
                 List.of("armorAlert", "toolDurability", "effectExpiry"));
 
         addWithSettings("crosshair",
-                "Choose a preset or draw your own crosshair. Turn on Reach Indicator to show a second shape when a target is in reach.",
+                "Choose a preset or draw your own crosshair. Turn on Reach Indicator to switch to a second crosshair when a target is in reach.",
                 () -> cfg.crosshairEnabled, v -> cfg.crosshairEnabled = v,
+                // Each crosshair owns a section with the same rows in the same order; the inspector
+                // shows one of the two beside the settings they share.
                 List.of(
-                        new SectionHeaderSetting("Crosshair"),
                         new CrosshairPreviewSetting(),
+                        new SectionHeaderSetting("Normal crosshair"),
                         new SegmentedSetting<>("Style", AuroraConfig.CrosshairStyle.class,
                                 () -> cfg.crosshairStyle, v -> { cfg.crosshairStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.crosshairStyle).shapeIcons()
                                 .description("Choose Cross, Dot, Circle or Square. Custom opens a pixel canvas below."),
+                        new ColorSetting("Color", () -> cfg.crosshairColor, v -> cfg.crosshairColor = v).resetDefault(() -> defaults.crosshairColor)
+                                .description("Tint and opacity of the custom crosshair."),
                         SliderSetting.ofInt(CrosshairSettings.SIZE, cfg, defaults).editableValue()
                                 .description("Adjust the arm length of a cross, the size of a dot or outline, or the scale of your custom canvas."),
                         new PairSetting(
@@ -734,12 +738,6 @@ public final class FeatureRegistry {
                                 SliderSetting.ofInt(CrosshairSettings.GAP, cfg, defaults).editableValue()
                                         .description("Center opening for dots and crosses; breaks the sides of circles and squares.")
                                         .visibleWhen(() -> cfg.crosshairStyle != AuroraConfig.CrosshairStyle.CUSTOM)),
-                        new PairSetting(
-                                new ColorSetting("Color", () -> cfg.crosshairColor, v -> cfg.crosshairColor = v).resetDefault(() -> defaults.crosshairColor)
-                                        .description("Tint and opacity of the custom crosshair."),
-                                new BooleanSetting("Vanilla Blending",
-                                        () -> cfg.crosshairVanillaBlend, v -> cfg.crosshairVanillaBlend = v).resetDefault("crosshairVanillaBlend", () -> defaults.crosshairVanillaBlend)
-                                        .description("Invert the colors behind both crosshairs. White gives the strongest effect. Black has no effect.")),
                         new PixelCanvasSetting("Normal pattern",
                                 () -> cfg.crosshairCustomPixels, v -> cfg.crosshairCustomPixels = v,
                                 () -> cfg.crosshairCustomWidth, v -> cfg.crosshairCustomWidth = v,
@@ -747,46 +745,51 @@ public final class FeatureRegistry {
                                 .description("Choose Paint or Erase, then drag. Right drag always erases. Enter any width × height up to "
                                         + PixelCanvasSetting.MAX_DIM + " and press Apply — growing the grid first measures the real render cost on your machine. Default restores the vanilla 15×15 crosshair shape.")
                                 .visibleWhen(() -> cfg.crosshairStyle == AuroraConfig.CrosshairStyle.CUSTOM),
-                        new SectionHeaderSetting("Target in reach"),
-                        new PairSetting(
-                                new BooleanSetting("Reach Indicator",
-                                        () -> cfg.crosshairIndicatorEnabled, v -> cfg.crosshairIndicatorEnabled = v).resetDefault("crosshairIndicatorEnabled", () -> defaults.crosshairIndicatorEnabled)
-                                        .description("Swaps the crosshair for a second shape while an attackable entity is within reach. Its color, style and size appear while it is on."),
-                                new ColorSetting("Indicator Color",
-                                        () -> cfg.crosshairIndicatorColor, v -> cfg.crosshairIndicatorColor = v).resetDefault(() -> defaults.crosshairIndicatorColor)
-                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
-                                        .description("Crosshair tint used when a target is within melee reach.")),
-                        new SegmentedSetting<>("Indicator Style", AuroraConfig.CrosshairStyle.class,
+                        new SectionHeaderSetting("Reach Indicator"),
+                        new BooleanSetting("Reach Indicator",
+                                () -> cfg.crosshairIndicatorEnabled, v -> cfg.crosshairIndicatorEnabled = v).resetDefault("crosshairIndicatorEnabled", () -> defaults.crosshairIndicatorEnabled)
+                                .valueLine(() -> "Replaces your crosshair when a target is in reach")
+                                .description("Swaps the crosshair for a second one while an attackable entity is within reach. Turn it on to edit its style, color and size."),
+                        new SegmentedSetting<>("Style", AuroraConfig.CrosshairStyle.class,
                                 () -> cfg.crosshairIndicatorStyle, v -> { cfg.crosshairIndicatorStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.crosshairIndicatorStyle).shapeIcons()
-                                .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
+                                .disabled(() -> !cfg.crosshairIndicatorEnabled)
                                 .description("Crosshair shape used while a target is within melee reach."),
-                        SliderSetting.ofInt(CrosshairSettings.INDICATOR_SIZE, cfg, defaults)
-                                .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
+                        new ColorSetting("Color",
+                                () -> cfg.crosshairIndicatorColor, v -> cfg.crosshairIndicatorColor = v).resetDefault(() -> defaults.crosshairIndicatorColor)
+                                .disabled(() -> !cfg.crosshairIndicatorEnabled)
+                                .description("Crosshair tint used when a target is within melee reach."),
+                        SliderSetting.ofInt(CrosshairSettings.INDICATOR_SIZE, cfg, defaults).editableValue()
+                                .disabled(() -> !cfg.crosshairIndicatorEnabled)
                                 .description("Size of the reach-indicator crosshair."),
                         new PairSetting(
-                                SliderSetting.ofInt(CrosshairSettings.INDICATOR_THICKNESS, cfg, defaults)
-                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
+                                SliderSetting.ofInt(CrosshairSettings.INDICATOR_THICKNESS, cfg, defaults).editableValue()
+                                        .visibleWhen(() -> cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
+                                        .disabled(() -> !cfg.crosshairIndicatorEnabled)
                                         .description("Line thickness of the reach-indicator crosshair."),
-                                SliderSetting.ofInt(CrosshairSettings.INDICATOR_GAP, cfg, defaults)
-                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
+                                SliderSetting.ofInt(CrosshairSettings.INDICATOR_GAP, cfg, defaults).editableValue()
+                                        .visibleWhen(() -> cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
+                                        .disabled(() -> !cfg.crosshairIndicatorEnabled)
                                         .description("Opens the center of dots and crosses or breaks the sides of circles and squares.")),
-                        new PixelCanvasSetting("Target in reach pattern",
+                        new PixelCanvasSetting("Reach Indicator pattern",
                                 () -> cfg.crosshairIndicatorCustomPixels, v -> cfg.crosshairIndicatorCustomPixels = v,
                                 () -> cfg.crosshairIndicatorCustomWidth, v -> cfg.crosshairIndicatorCustomWidth = v,
                                 () -> cfg.crosshairIndicatorCustomHeight, v -> cfg.crosshairIndicatorCustomHeight = v)
                                 .description("Drawn when aiming at a targetable entity. Choose Paint or Erase. Right drag always erases.")
                                 .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle == AuroraConfig.CrosshairStyle.CUSTOM),
-                        new SectionHeaderSetting("Attack cooldown"),
-                        new PairSetting(
-                                new BooleanSetting("Show cooldown",
-                                        () -> cfg.crosshairAttackIndicatorEnabled, v -> cfg.crosshairAttackIndicatorEnabled = v).resetDefault("crosshairAttackIndicatorEnabled", () -> defaults.crosshairAttackIndicatorEnabled)
-                                        .description("Vanilla's attack cooldown beneath the crosshair, plus a ready marker when aiming at a living target."),
-                                SliderSetting.ofInt("Cooldown size", () -> cfg.crosshairAttackIndicatorSize,
-                                        v -> cfg.crosshairAttackIndicatorSize = v, 25, 300, 25).resetDefault(() -> defaults.crosshairAttackIndicatorSize)
-                                        .valueFormatter(v -> v.intValue() + "%")
-                                        .description("Scales the attack indicator independently. 100% is vanilla size. It stays in its vanilla position unless the crosshair overlaps it, then moves below the crosshair with vanilla spacing.")
-                                        .visibleWhen(() -> cfg.crosshairAttackIndicatorEnabled))
+                        new SectionHeaderSetting("Both crosshairs"),
+                        new BooleanSetting("Vanilla Blending",
+                                () -> cfg.crosshairVanillaBlend, v -> cfg.crosshairVanillaBlend = v).resetDefault("crosshairVanillaBlend", () -> defaults.crosshairVanillaBlend)
+                                .valueLine(() -> "Inverts the colors behind")
+                                .description("Invert the colors behind both crosshairs. White gives the strongest effect. Black has no effect."),
+                        new BooleanSetting("Attack Cooldown",
+                                () -> cfg.crosshairAttackIndicatorEnabled, v -> cfg.crosshairAttackIndicatorEnabled = v).resetDefault("crosshairAttackIndicatorEnabled", () -> defaults.crosshairAttackIndicatorEnabled)
+                                .description("Vanilla's attack cooldown beneath the crosshair, plus a ready marker when aiming at a living target."),
+                        SliderSetting.ofInt("Cooldown Size", () -> cfg.crosshairAttackIndicatorSize,
+                                v -> cfg.crosshairAttackIndicatorSize = v, 25, 300, 25).resetDefault(() -> defaults.crosshairAttackIndicatorSize)
+                                .valueFormatter(v -> v.intValue() + "%")
+                                .description("Scales the attack indicator independently. 100% is vanilla size. It stays in its vanilla position unless the crosshair overlaps it, then moves below the crosshair with vanilla spacing.")
+                                .visibleWhen(() -> cfg.crosshairAttackIndicatorEnabled)
                 ));
         addWithSettings("hitbox",
                 "Draws entity hitboxes with your own color, line width, and optional eye-level and look-direction lines — a cleaner, always-on replacement for vanilla's F3+B boxes. Seeing exact hitboxes helps you understand reach and where an entity can actually be hit.",

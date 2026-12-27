@@ -230,8 +230,8 @@ class InspectorPageTest {
 
     @Test void centeredSightClearsTheSceneSwitcherAtEveryHeight() {
         for (int h = 62; h <= 136; h++) {
-            assertTrue(InspectorPreview.sightHeight(h, true) >= 100);
-            int height = InspectorPreview.sightHeight(h, false);
+            int height = InspectorPreview.sightHeight(h);
+            assertTrue(height >= 92);
             int radius = (InspectorPreview.sightExtent(height) + 1) / 2;
             assertTrue(height / 2 + radius <= height - 27 - 8);
         }
@@ -283,12 +283,50 @@ class InspectorPageTest {
         }
     }
 
+    @Test void crosshairPageEditsOneCrosshairAtATimeAndSearchOpensTheRightOne() {
+        var normalStyle = new BooleanSetting("Style", () -> false, value -> {});
+        var normalSize = SliderSetting.ofInt("Size", () -> 2, value -> {}, 1, 20);
+        var toggle = new BooleanSetting("Reach Indicator", () -> true, value -> {});
+        var reachSize = SliderSetting.ofInt("Size", () -> 2, value -> {}, 1, 20);
+        var gapVisible = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var reachPair = new com.aurora.client.screen.setting.PairSetting(
+                SliderSetting.ofInt("Thickness", () -> 1, value -> {}, 1, 6).visibleWhen(gapVisible::get),
+                SliderSetting.ofInt("Gap", () -> 1, value -> {}, 0, 6).visibleWhen(gapVisible::get));
+        var blend = new BooleanSetting("Vanilla Blending", () -> false, value -> {});
+        var feature = new FeatureMetadata("crosshair", "Crosshair", "", () -> true, value -> {}, List.of(
+                new SectionHeaderSetting("Normal crosshair"), normalStyle, normalSize,
+                new SectionHeaderSetting("Reach Indicator"), toggle, reachSize, reachPair,
+                new SectionHeaderSetting("Both crosshairs"), blend));
+        // A rebuilt page takes over the same rows without keeping the old page's choice.
+        new InspectorPage(feature).prepareReveal(reachSize);
+        var page = new InspectorPage(feature);
+        SectionHeaderSetting.bind(page.meta.settings, "inspector-crosshair-test");
+        page.expandColumns();
+
+        assertTrue(normalStyle.isVisible() && normalSize.isVisible() && blend.isVisible());
+        assertFalse(toggle.isVisible() || reachSize.isVisible() || reachPair.isVisible());
+        page.prepareReveal(blend);
+        assertTrue(normalSize.isVisible(), "a shared setting keeps the chosen crosshair");
+
+        page.prepareReveal(reachSize);
+        assertTrue(toggle.isVisible() && reachSize.isVisible() && reachPair.isVisible() && blend.isVisible());
+        assertFalse(normalStyle.isVisible() || normalSize.isVisible());
+        gapVisible.set(false);
+        assertFalse(reachPair.isVisible(), "a row's own condition still applies");
+        assertEquals(List.of("Reach Indicator", "Both crosshairs"), page.meta.settings.stream()
+                .filter(row -> row instanceof SectionHeaderSetting && row.isVisible()).map(row -> row.label).toList());
+
+        page.resetTransientState();
+        assertTrue(normalSize.isVisible() && !reachSize.isVisible());
+    }
+
     @Test void columnsReuseSettingsAndTheNextGroupClearsBothColumns() {
         var size = SliderSetting.ofInt("Size", () -> 2, value -> {}, 1, 20);
         var blend = new BooleanSetting("Vanilla Blending", () -> false, value -> {});
-        var indicators = new SectionHeaderSetting("Indicators");
+        var following = new SectionHeaderSetting("Normal pattern");
         var page = new InspectorPage(new FeatureMetadata("crosshair", "Crosshair", "",
-                () -> true, value -> {}, List.of(size, blend, indicators)));
+                () -> true, value -> {}, List.of(new SectionHeaderSetting("Normal crosshair"), size,
+                new SectionHeaderSetting("Both crosshairs"), blend)));
         SectionHeaderSetting.bind(page.meta.settings, "inspector-test");
         page.expandColumns();
         assertTrue(size.isVisible() && blend.isVisible());
@@ -301,6 +339,7 @@ class InspectorPageTest {
             for (var row : page.meta.settings) {
                 page.place(layout, row, "test/" + i++, 0, width, row == size ? 56 : 22, 4);
             }
+            page.place(layout, following, "test/following", 0, width, 22, 4);
             var preview = layout.bounds(page.meta.settings.getFirst());
             assertEquals(0, preview.x());
             assertEquals(width, preview.width());
@@ -314,7 +353,7 @@ class InspectorPageTest {
                 assertEquals(left.x(), right.x());
                 assertTrue(right.top() > left.top() + left.height());
             }
-            assertTrue(layout.bounds(indicators).top() > Math.max(left.top() + left.height(), right.top() + right.height()));
+            assertTrue(layout.bounds(following).top() > Math.max(left.top() + left.height(), right.top() + right.height()));
         }
     }
 }

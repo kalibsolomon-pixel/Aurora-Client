@@ -118,14 +118,18 @@ keep their colors. Fresh installs use pale green (`#B5E3BE`) on a grey-blue wind
   page extra preview height on tall screens and keep the 1.5x outline clear
   of the controls on small screens.
   Center the crosshair in the scene. Leave eight units above the scene
-  controls, even on short screens, and reserve extra height for two sights.
+  controls, even on short screens. Name the crosshair on show in the scene's caption.
   Reduced Motion skips the crossfade. Appearance shows
   a sample panel with an icon and switch, dropping its caption in short windows.
 - Give all five crosshair shapes the full row. Move the label above the choices
   in narrow windows. Distribute spare width evenly around the measured labels
-  and show the icons as a set when all five fit. In paired cards, use the
-  space beside Gap to explain Vanilla Blending. Give Custom Canvas its own
-  collapsible card below Style. Keep Style in place while switching
+  and show the icons as a set when all five fit. One chooser under the scene
+  picks the crosshair to preview and edit: Normal crosshair or Reach Indicator.
+  Both show the same rows, in the same order and with the same names, in the
+  left card. Settings that affect both stay in the right card, Both crosshairs.
+  While the Reach Indicator is off its rows stay in place, disabled. A search
+  result opens the crosshair that owns the setting. Give the canvas its own
+  collapsible card below those two. Keep Style in place while switching
   shapes. Give the default grid 8-unit cells. Scale the cells down to keep the grid
   beside the controls on narrow screens. Put drawing hints under the actions
   or alongside small grids. Resize feedback takes the place of inline hints

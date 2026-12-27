@@ -34,6 +34,15 @@ public abstract class FeatureSetting {
         visibility = condition;
         return this;
     }
+    private java.util.function.BooleanSupplier hostCondition = () -> true;
+    /**
+     * The page's own condition for showing this row (a tab), beside the row's {@link #visibleWhen}.
+     * Each page that composes the row replaces the last page's condition.
+     */
+    public final void hostShows(java.util.function.BooleanSupplier condition) {
+        hostCondition = condition;
+        for (FeatureSetting part : rowParts()) if (part != this) part.hostShows(condition);
+    }
     /** The collapsible caption this row belongs to (null when ungrouped). */
     private SectionHeaderSetting section;
     final void section(SectionHeaderSetting header) {
@@ -43,7 +52,7 @@ public abstract class FeatureSetting {
     /** The collapsible section owning this row, or {@code null} when ungrouped. */
     public final SectionHeaderSetting section() { return section; }
     /** A conditional section header must stay available even when the player folds its row. */
-    final boolean meetsVisibilityCondition() { return visibility.getAsBoolean(); }
+    final boolean meetsVisibilityCondition() { return hostCondition.getAsBoolean() && visibility.getAsBoolean(); }
     /** Visible when its own condition holds and its section (if any) is expanded. */
     public final boolean isVisible() { return meetsVisibilityCondition() && (section == null || section.expanded()); }
 
