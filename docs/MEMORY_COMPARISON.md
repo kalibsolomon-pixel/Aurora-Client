@@ -2,6 +2,27 @@
 
 How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) lines up with the three tools the owner asked it to match (2026-12-10). The other columns come from each tool's public documentation and feature pages only; Memory is a clean-room engine with no code from any of them. "✓" means the tool has it, "–" means it does not, "partial" is explained in the notes. Written against the PR stack #153–#168 (2026-12-10) and updated for the new editor, export window and voices (2026-12-23).
 
+## Screen recording with OBS Studio
+
+Memory can control OBS Studio on the same computer. OBS records its program scene and audio mix, including any visible menus or overlays. Check the scene, microphone and desktop audio before you record. A hardware encoder can reduce CPU use.
+
+1. Open OBS Studio 28 or newer. In **Tools > WebSocket Server Settings**, enable the server, keep authentication on and copy the password from **Show Connect Info**.
+2. In Aurora, open **Memory > OBS Studio** from settings, the camera button in the capture panel, or **OBS** in the Memory Library. Match the port (normally 4455) and choose **Paste password**. Aurora uses it once and leaves the clipboard unchanged. Replace the clipboard contents before pasting in chat.
+3. To save recent video, enable **Replay Buffer** in OBS **Settings > Output**, set its duration, then start the buffer in Memory. The OBS buffer and Memory’s RAM buffer have independent lengths and start times.
+4. Choose which outputs the **Save Clip**, **Record** and **Pause Recording** keys control for this session. Bind them in Memory settings. Avoid assigning the same shortcuts in OBS.
+
+| Key target | Effect |
+| --- | --- |
+| Replay (default) | Controls editable Memory replays. |
+| OBS video | Controls OBS even with Memory replay capture off. Turn Memory off if you only want video. |
+| Both | Requests both outputs with one press. Enable Memory before joining for editable replays. If only one recorder is active, Record stops it. |
+
+The OBS panel always controls OBS directly. The regular capture panel, markers, Record When Joining and automatic fight clips remain replay-only. OBS can take time to finalize a file. In particular, starting recording with a running Replay Buffer can delay the first video frame until the next encoder keyframe. For short recordings, start recording before the buffer or use a short keyframe interval in OBS. A one-second interval worked in a 30 fps x264 test.
+
+**Memory Library > OBS > Open folder** opens the local recording directory while connected. OBS owns the files and storage settings. Videos do not have free-camera playback or count toward Memory’s storage budget. The recording indicator shows OBS and replay times independently. Switching the live scene or muting the primary Mic/Aux input also affects an active stream. Streamer Mode hides the scene selector.
+
+Stop recording and the buffer explicitly when finished. Closing Minecraft, leaving a world or disconnecting the controls leaves OBS running. Disconnect returns the keys to Replay. If the connection drops, reconnect or reset the key target in the OBS panel.
+
 ## Recording
 
 | | Lunar Rewind | Replay Mod | Flashback | Memory |

@@ -99,10 +99,13 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         int bh = UiDensity.HEADER_BUTTON_H;
         int top = y + UiDensity.headerTop(bh);
         int done = left + inner - UiDensity.HEADER_BUTTON_W;
-        int libraryW = Math.min(inner - UiDensity.HEADER_BUTTON_W - 110, font.width("Memory Library") + 20);
+        int libraryW = Math.min(inner - UiDensity.HEADER_BUTTON_W - 138, font.width("Memory Library") + 20);
         addRenderableWidget(ButtonWidget.semantic(done - GAP - libraryW, top, libraryW, bh,
                 Component.literal("Memory Library"), "Browse clips, recordings, projects and trash.",
                 () -> NativeUi.setScreen(minecraft, new MemoryLibraryScreen(this))));
+        addRenderableWidget(ButtonWidget.semantic(done - 3 * GAP - libraryW - 48, top, 24, bh,
+                Component.literal("OBS Studio"), "Screen recording and video clips in OBS Studio.", MemoryObs::open)
+                .iconOnly(IconCatalog.glyph("videocam")));
         microphone = addRenderableWidget(ButtonWidget.semantic(done - 2 * GAP - libraryW - 24, top, 24, bh,
                 Component.literal("Voice & Privacy"), "Microphone and Simple Voice Chat settings.",
                 () -> NativeUi.setScreen(minecraft, new MemoryVoiceScreen(this)))
@@ -210,7 +213,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
                     + MemoryLibrary.formatSize(preview.bytes()) + " of " + cfg.memoryBufferMb + " MB RAM";
         choices[FROM_MARKER].tooltip(Component.literal(marked > 0 ? "This save only · From the latest marker."
                 : "Add a marker and play on first. No footage follows a buffered marker yet."));
-        recording = "Full recording" + MemoryText.SEPARATOR + MemoryStatus.recording();
+        recording = "Replay recording" + MemoryText.SEPARATOR + MemoryStatus.recording();
         voice = MemoryStatus.voice();
         clip.tooltip(clip.active ? null : Component.literal(detail));
         microphone.icon(IconCatalog.glyph(MemoryMicrophone.open() ? "mic" : "mic_off"));

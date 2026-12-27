@@ -7,6 +7,7 @@ import com.aurora.client.memory.MemoryBuffer;
 import com.aurora.client.memory.MemoryCapture;
 import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryNotices;
+import com.aurora.client.memory.MemoryObs;
 import com.aurora.client.memory.MemoryRecorder;
 import com.aurora.client.memory.MemoryRecording;
 import com.aurora.client.memory.MemoryViewer;
@@ -52,6 +53,7 @@ public class MemoryFeature implements Feature {
                 trimCountdown = 0;
             }
             wasEnabled = false;
+            MemoryObs.keys(client, false);
             return;
         }
         wasEnabled = true;
@@ -67,9 +69,7 @@ public class MemoryFeature implements Feature {
         }
         MemoryCapture.tick(client);
 
-        if (AuroraKeybinds.consumePress("key.aurora.memory_clip")) save(client, lengthMs);
-        if (AuroraKeybinds.consumePress("key.aurora.memory_record")) MemoryRecording.toggle(client);
-        if (AuroraKeybinds.consumePress("key.aurora.memory_pause")) MemoryRecording.togglePause();
+        MemoryObs.keys(client, true);
         if (AuroraKeybinds.consumePress("key.aurora.memory_marker")) addMarker();
     }
 

@@ -136,7 +136,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private String scanProblem;
     private String problemLabel;
     private final MemoryMenu menu = new MemoryMenu();
-    private ButtonWidget retry, storage, undo;
+    private ButtonWidget retry, storage, obs, undo;
     private Path undoFile, conflict;
     private long nextFightHint;
     private String fightHint;
@@ -241,6 +241,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         menu.close();
         MemoryProjects.ensureLoaded();
         rowTextCache.clear();
+        obs = addRenderableWidget(ButtonWidget.semantic(0, 0, 44, UiDensity.HEADER_BUTTON_H, Component.literal("OBS"),
+                "Control screen recording or open the OBS videos folder.", MemoryObs::open));
         storage = addRenderableWidget(ButtonWidget.semantic(0, 0, 70, UiDensity.HEADER_BUTTON_H, Component.literal("Storage"),
                 "Check disk usage or open the Memories folder.", StorageManager::settings));
         undo = addRenderableWidget(ButtonWidget.semantic(0, 0, 54, UiDensity.HEADER_BUTTON_H, Component.literal("Undo"),
@@ -304,9 +306,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         for (var f : FILTERS) widest = Math.max(widest, font.width(f.label()));
         storage.setX(left + totalW - storage.getWidth());
         storage.setY(y + TOOLS_ROW);
+        obs.setX(storage.getX() - GAP - obs.getWidth());
+        obs.setY(y + TOOLS_ROW);
         undo.setX(left + totalW - undo.getWidth());
         undo.setY(y);
-        filterW = Math.min(totalW - storage.getWidth() - GAP, (widest + 2 * TextAlignment.FACE_PAD + 4) * FILTERS.length + 6);
+        filterW = Math.min(totalW - storage.getWidth() - obs.getWidth() - 2 * GAP, (widest + 2 * TextAlignment.FACE_PAD + 4) * FILTERS.length + 6);
         filterControl.layout(left, y + TOOLS_ROW, filterW, UiDensity.HEADER_BUTTON_H);
     }
 
@@ -508,6 +512,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     protected void paintHeaderGlassPass(GuiGraphicsExtractor ctx) {
         layoutHeaderIfNeeded();
         boolean tools = toolsShown();
+        NativeGui.visible(obs, tools);
+        if (tools) obs.renderGlassPass(ctx);
         NativeGui.visible(storage, tools);
         if (tools) storage.renderGlassPass(ctx);
         NativeGui.visible(undo, undoFile != null);
@@ -1059,8 +1065,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             filterControl.renderOverlay(ctx, listX, fy, filterW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
             String summary = resultSummary(rows);
             int sw = AuroraFontRenderer.captionWidth(font, summary);
-            if (sw + TOOLS_GAP <= listWidth() - filterW - storage.getWidth() - GAP) {
-                ctx.text(font, AuroraFontRenderer.caption(summary), storage.getX() - GAP - sw,
+            if (sw + TOOLS_GAP <= obs.getX() - listX - filterW - GAP) {
+                ctx.text(font, AuroraFontRenderer.caption(summary), obs.getX() - GAP - sw,
                         AuroraFontRenderer.captionY(font, fy + 6, -1), ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             }
             sortControl.renderShapes(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);

@@ -21,6 +21,18 @@ Flashback's licence forbids redistribution. So neither project's code is used, a
 read while this is built. Memory is written from what the game itself does: its connection, codecs and
 packet handlers.
 
+### Optional OBS controls (2026-12-27)
+
+Screen recording runs in a separate OBS Studio process. After an explicit connection, the JDK
+WebSocket client speaks [obs-websocket 5](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md)
+to IPv4 loopback only, bypassing proxies. It authenticates with the OBS challenge and drops the
+password. No password, key target or connection is stored in config or profiles. Only status and
+commands cross the socket. OBS handles video capture, encoding, audio and file storage.
+
+The initial status requests and subsequent events drive the controls and HUD. The HUD extrapolates
+elapsed time locally, without per-frame requests. No render hooks or frame readback are added.
+Manual key presses can target both recorders independently. See the [setup and key behavior](../MEMORY_COMPARISON.md#screen-recording-with-obs-studio).
+
 ### A clip is the client's own packet stream
 
 A clip holds clientbound packets, written by the connection's own codec. These are exactly what the
