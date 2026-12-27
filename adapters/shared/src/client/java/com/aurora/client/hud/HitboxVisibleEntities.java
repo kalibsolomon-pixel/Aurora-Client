@@ -19,6 +19,7 @@ import java.util.Arrays;
 public final class HitboxVisibleEntities {
     private static Entity[] entities = new Entity[64];
     private static int count;
+    private static int previousCount;
     private static boolean extracting;
     private static boolean hasSnapshot;
 
@@ -30,7 +31,8 @@ public final class HitboxVisibleEntities {
             if (count > 0 || hasSnapshot || extracting) clear();
             return;
         }
-        if (count > 0) Arrays.fill(entities, 0, count, null);
+        // record overwrites the live prefix. Keep the high water mark across interrupted frames.
+        previousCount = Math.max(previousCount, count);
         count = 0;
         extracting = true;
         hasSnapshot = false;
@@ -46,6 +48,8 @@ public final class HitboxVisibleEntities {
 
     public static void endFrame() {
         if (extracting) {
+            if (count < previousCount) Arrays.fill(entities, count, previousCount, null);
+            previousCount = 0;
             extracting = false;
             hasSnapshot = true;
         }
@@ -64,7 +68,8 @@ public final class HitboxVisibleEntities {
     }
 
     public static void clear() {
-        if (count > 0) Arrays.fill(entities, 0, count, null);
+        Arrays.fill(entities, 0, Math.max(previousCount, count), null);
+        previousCount = 0;
         count = 0;
         extracting = false;
         hasSnapshot = false;

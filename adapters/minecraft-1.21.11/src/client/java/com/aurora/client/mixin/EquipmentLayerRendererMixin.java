@@ -1,6 +1,7 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.render.ShaderPackState;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -51,7 +52,7 @@ public abstract class EquipmentLayerRendererMixin {
     @WrapOperation(method = INNER, at = @At(value = "INVOKE", target = ARMOR_CUTOUT_NO_CULL), require = 0)
     private RenderType aurora$swapArmorRenderType(Identifier texture, Operation<RenderType> original) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.hitColorEnabled && cfg.hitColorTintArmor) {
+        if (cfg.hitColorEnabled && cfg.hitColorTintArmor && !ShaderPackState.irisPackInUse()) {
             return RenderTypes.entityCutoutNoCullZOffset(texture);
         }
         return original.call(texture);
@@ -72,7 +73,7 @@ public abstract class EquipmentLayerRendererMixin {
     private int aurora$applyHurtOverlay(int original,
                                         @Local(argsOnly = true) Object renderState) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!(cfg.hitColorEnabled && cfg.hitColorTintArmor)) return original;
+        if (!(cfg.hitColorEnabled && cfg.hitColorTintArmor && !ShaderPackState.irisPackInUse())) return original;
         if (!(renderState instanceof LivingEntityRenderState living)) return original;
         return OverlayTexture.pack(OverlayTexture.u(0.0F),
                                    OverlayTexture.v(living.hasRedOverlay));
@@ -83,7 +84,7 @@ public abstract class EquipmentLayerRendererMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/Sheets;armorTrimsSheet(Z)Lnet/minecraft/client/renderer/rendertype/RenderType;"))
     private RenderType aurora$swapTrimRenderType(boolean decal, Operation<RenderType> original) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!(cfg.hitColorEnabled && cfg.hitColorTintArmor && cfg.hitColorTintArmorTrims))
+        if (!(cfg.hitColorEnabled && cfg.hitColorTintArmor && !ShaderPackState.irisPackInUse() && cfg.hitColorTintArmorTrims))
             return original.call(decal);
         return decal ? HitColorTrimRenderTypes.decal() : RenderTypes.entityCutoutNoCullZOffset(Sheets.ARMOR_TRIMS_SHEET);
     }
@@ -94,7 +95,7 @@ public abstract class EquipmentLayerRendererMixin {
             index = 5)
     private int aurora$applyTrimHurtOverlay(int original, @Local(argsOnly = true) Object renderState) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!(cfg.hitColorEnabled && cfg.hitColorTintArmor && cfg.hitColorTintArmorTrims)) return original;
+        if (!(cfg.hitColorEnabled && cfg.hitColorTintArmor && !ShaderPackState.irisPackInUse() && cfg.hitColorTintArmorTrims)) return original;
         if (!(renderState instanceof LivingEntityRenderState living)) return original;
         return OverlayTexture.pack(OverlayTexture.u(0.0F), OverlayTexture.v(living.hasRedOverlay));
     }

@@ -25,10 +25,14 @@ public final class CameraBlur {
 
     public void reset() {
         valid = false;
+        clearVelocity();
+        u = v = 0;
+    }
+
+    private void clearVelocity() {
         velocitySeeded = false;
         velYaw = velPitch = 0;
         idleSeconds = 0;
-        u = v = 0;
     }
 
     public void update(float nextYaw, float nextPitch, float fov, double dt, int width, int height, double strength) {
@@ -43,23 +47,19 @@ public final class CameraBlur {
         valid = Float.isFinite(yaw) && Float.isFinite(pitch);
         if (!ready || !valid || !(dt > 0 && dt < .1) || !(fov > 1 && fov < 179)
                 || width <= 0 || height <= 0 || dx * dx + dy * dy > 900) {
-            velocitySeeded = false;
-            velYaw = velPitch = 0;
-            idleSeconds = 0;
+            clearVelocity();
             return;
         }
         double clampedStrength = PackTweaksMath.clampMotionBlur(strength);
         if (clampedStrength <= 0.001) {
-            velocitySeeded = false;
-            velYaw = velPitch = 0;
-            idleSeconds = 0;
+            clearVelocity();
             return;
         }
         if (dx == 0f && dy == 0f) {
+            if (!velocitySeeded) return;
             idleSeconds += dt;
             if (idleSeconds >= IDLE_CLEAR_SECONDS) {
-                velocitySeeded = false;
-                velYaw = velPitch = 0;
+                clearVelocity();
                 return;
             }
         } else {

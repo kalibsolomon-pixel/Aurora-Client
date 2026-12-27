@@ -46,7 +46,7 @@ public abstract class GuiItemAtlasGlintMixin {
         if (!aurora$glints.firstThisFrame(key)) return false;
         AuroraConfig cfg = AuroraConfig.get();
         double strength = Minecraft.getInstance().options.glintStrength().get();
-        aurora$glints.inputs(strength, (cfg.glintColorEnabled ? 1 : 0) | (cfg.glintColorAlternative ? 2 : 0));
+        aurora$glints.inputs(strength, (cfg.glintColorEnabled ? 1 : 0) | (com.aurora.client.util.GlintColor.useMask(cfg) ? 2 : 0));
         aurora$invisible = strength == 0.0;
         return aurora$glints.stale(key, aurora$glintKey());
     }

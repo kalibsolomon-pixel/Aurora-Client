@@ -6,6 +6,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class CameraBlurTest {
     private final CameraBlur blur = new CameraBlur();
 
+    @Test void switchingWorldsOrDisablingEffectsClearsBothVelocityAxes() {
+        for (boolean switchWorld : new boolean[]{true, false}) {
+            blur.reset();
+            blur.update(0, 0, 70, .001, 1920, 1080, .3);
+            blur.update(2, 1, 70, .001, 1920, 1080, .3);
+            assertTrue(blur.u > 0 && blur.v < 0);
+            if (switchWorld) blur.reset();
+            else blur.update(4, 2, 70, .001, 1920, 1080, 0);
+            assertEquals(0f, blur.u);
+            assertEquals(0f, blur.v);
+            for (int i = 0; i < 3; i++) {
+                blur.update(4, 2, 70, .001, 1920, 1080, .3);
+                assertEquals(0f, blur.u);
+                assertEquals(0f, blur.v);
+            }
+        }
+    }
+
     @Test void noBlurAtRestAcrossCutsOrAfterReset() {
         for (float yaw : new float[]{5, 5, 90}) {
             blur.update(yaw, 0, 70, 1./60, 1920, 1080, .8);

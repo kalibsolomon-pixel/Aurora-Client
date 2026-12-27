@@ -89,7 +89,8 @@ public final class WorldPostEffectRenderer {
         pipelineWarmed = true;
         try {
             RenderSystem.getCompiledPipelineNullable(PIPELINE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY.subpass(0));
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] Could not precompile world effects. Will try on first use.", t);
         }
     }
 
@@ -119,23 +120,26 @@ public final class WorldPostEffectRenderer {
                 && (dst.usage() & GpuTexture.USAGE_COPY_DST) != 0;
     }
 
+    /** Drop world references immediately. Retire GPU resources only through the frame ring. */
+    private static void clearWorld() {
+        if (lastLevel == null && texA == null && texB == null) return;
+        if (texA != null || texB != null) retireTextures();
+        historyValid = false;
+        lastFrameNanos = 0L;
+        cameraBlur.reset();
+        lastLevel = null;
+    }
+
     public static void applyIfNeeded() {
         if (failed) return;
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
-            if (texA != null || texB != null) retireTextures();
-            historyValid = false;
-            lastFrameNanos = 0L;
-            cameraBlur.reset();
+            clearWorld();
             return;
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) {
-            if (texA != null || texB != null) retireTextures();
-            historyValid = false;
-            lastFrameNanos = 0L;
-            cameraBlur.reset();
-            lastLevel = null;
+            clearWorld();
             return;
         }
         if (!ShaderLoad.settled()) return;
@@ -189,6 +193,7 @@ public final class WorldPostEffectRenderer {
             historyValid = true;
         } catch (Throwable t) {
             failed = true;
+            clearWorld();
             com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] World post-effect shader unavailable; disabling for session", t);
         }
     }
@@ -284,7 +289,7 @@ public final class WorldPostEffectRenderer {
     }
 
     public static void shutdown() {
-        retireTextures();
+        clearWorld();
         List<AutoCloseable> slot = retiredRing[ringIndex];
         for (int f = 0; f < RING_FRAMES; f++) {
             for (int s = 0; s < 2; s++) {
@@ -298,12 +303,9 @@ public final class WorldPostEffectRenderer {
             for (AutoCloseable r : retiredRing[f]) closeQuietly(r);
             retiredRing[f].clear();
         }
-        historyValid = false;
         pipelineWarmed = false;
         cachedCopyDevice = null;
         cachedNativeVulkan = false;
-        lastFrameNanos = 0L;
-        lastLevel = null;
     }
 
     private static void closeQuietly(AutoCloseable r) {

@@ -1,6 +1,7 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.util.GlintColor;
 import com.aurora.client.util.GlintRenderTypes;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -15,22 +16,22 @@ public abstract class GlintRenderTypesMixin {
     @Inject(method = "glint", at = @At("HEAD"), cancellable = true)
     private static void aurora$item(CallbackInfoReturnable<RenderType> cir) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.glintColorEnabled && cfg.glintColorAlternative) cir.setReturnValue(GlintRenderTypes.item());
+        if (GlintColor.useMask(cfg)) cir.setReturnValue(GlintRenderTypes.item());
     }
     @Inject(method = "glintTranslucent", at = @At("HEAD"), cancellable = true)
     private static void aurora$translucent(CallbackInfoReturnable<RenderType> cir) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.glintColorEnabled && cfg.glintColorAlternative) cir.setReturnValue(GlintRenderTypes.translucent());
+        if (GlintColor.useMask(cfg)) cir.setReturnValue(GlintRenderTypes.translucent());
     }
     @Inject(method = "entityGlint", at = @At("HEAD"), cancellable = true)
     private static void aurora$entity(CallbackInfoReturnable<RenderType> cir) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.glintColorEnabled && cfg.glintColorAlternative) cir.setReturnValue(GlintRenderTypes.entity());
+        if (GlintColor.useMask(cfg)) cir.setReturnValue(GlintRenderTypes.entity());
     }
     @Inject(method = "armorEntityGlint", at = @At("HEAD"), cancellable = true)
     private static void aurora$armor(CallbackInfoReturnable<RenderType> cir) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.glintColorEnabled && cfg.glintColorAlternative && cfg.glintColorTintArmor)
+        if (GlintColor.useMask(cfg) && cfg.glintColorTintArmor)
             cir.setReturnValue(GlintRenderTypes.armor());
     }
 }

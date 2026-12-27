@@ -124,6 +124,12 @@ class MixinStandDownTest {
     @Test void guiAndTextOptimizationsYieldIndependently() {
         var text = FeatureCatalog.mixin("FormattedBidiReorderMixin");
         var layers = List.of("GuiRenderStateNodeMixin", "GuiRenderStateLayeringMixin", "GuiRendererElementOrderMixin");
+        for (String layer : layers) {
+            var binding = FeatureCatalog.mixin(layer);
+            assertNull(binding.standDownReason("ephemera"::equals, "engine_ownership"::equals), layer);
+            assertEquals("handled by ephemera",
+                    binding.standDownReason("ephemera"::equals, "gui_layering"::equals), layer);
+        }
         for (String owner : List.of("polytone", "gnetum")) {
             var loaded = Set.of(owner);
             assertNull(text.standDownReason(loaded::contains));
@@ -148,7 +154,6 @@ class MixinStandDownTest {
                 "GlTextureMipCacheMixin", "GlCommandEncoderDispatchMixin",
                 "FrameBufferCacheMixin", "VertexArrayCacheSeparateMixin",
                 "SpriteContentsMipsAccessor", "TextureAtlasFreeMipsMixin",
-                "GuiRenderStateNodeMixin", "GuiRenderStateLayeringMixin", "GuiRendererElementOrderMixin",
                 "FormattedBidiReorderMixin",
                 "MipmapGeneratorFastMixin",
                 "UnihexProviderCacheMixin", "ModelLoadCacheMixin",

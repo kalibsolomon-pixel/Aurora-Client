@@ -7,8 +7,7 @@ import java.lang.invoke.MethodType;
 /**
  * Whether an Iris shader pack is drawing the world. A pack replaces the world's shaders with
  * its own, so world-shader work such as Gradient Dithering stands down while one is active.
- * Read through Iris's public API by reflection; without Iris, or if the API cannot be found,
- * no pack is in use.
+ * When Iris is installed but its API fails, leave the world pipelines to Iris.
  */
 public final class ShaderPackState {
     private ShaderPackState() {}
@@ -32,7 +31,7 @@ public final class ShaderPackState {
                     .bindTo(instance);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             com.aurora.client.AuroraClient.LOGGER.warn("Iris is installed but its shader pack state cannot be read; "
-                    + "Gradient Dithering stays off while Iris is loaded", e);
+                    + "custom world pipelines stay off while Iris is loaded", e);
             return MethodHandles.constant(boolean.class, true);
         }
     }
@@ -41,14 +40,18 @@ public final class ShaderPackState {
     public static boolean irisPackInUse() {
         if (PACK_IN_USE == null) return false;
         if (frameCached) return framePackInUse;
-        boolean value;
-        try {
-            value = (boolean) PACK_IN_USE.invokeExact();
-        } catch (Throwable t) {
-            value = true;
-        }
-        framePackInUse = value;
+        framePackInUse = readLive();
         frameCached = true;
-        return value;
+        return framePackInUse;
+    }
+
+    /** Texture uploads and end-of-tick reloads may precede the render-frame boundary. */
+    public static boolean readLive() {
+        if (PACK_IN_USE == null) return false;
+        try {
+            return (boolean) PACK_IN_USE.invokeExact();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 }

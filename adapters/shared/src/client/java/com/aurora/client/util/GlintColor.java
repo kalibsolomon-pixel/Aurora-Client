@@ -2,6 +2,7 @@ package com.aurora.client.util;
 
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.render.ShaderPackState;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureContents;
@@ -46,6 +47,11 @@ public final class GlintColor {
     private static int lastIntensity = -1;
     private static int lastAlternative = -1;
 
+    /** A black alpha mask drawn with vanilla additive blending would erase the glint. */
+    public static boolean useMask(AuroraConfig cfg) {
+        return cfg.glintColorEnabled && cfg.glintColorAlternative && !ShaderPackState.irisPackInUse();
+    }
+
     private GlintColor() {
     }
 
@@ -65,6 +71,8 @@ public final class GlintColor {
         } else if (!id.equals(GLINT_ITEM)) {
             return; // not a glint texture — never touch anything else
         }
+        // Preserve the original pack texture when Iris supplies the glint pipeline.
+        if (cfg.glintColorAlternative && ShaderPackState.readLive()) return;
         tint(id, contents, cfg.glintColor, cfg.glintColorIntensity, cfg.glintColorAlternative);
     }
 
@@ -109,7 +117,7 @@ public final class GlintColor {
         int color = cfg.glintColor;
         int intensity = cfg.glintColorIntensity;
         int alternative = cfg.glintColorAlternative ? 1 : 0;
-        int enabled = cfg.glintColorEnabled ? 1 : 0;
+        int enabled = cfg.glintColorEnabled && !(cfg.glintColorAlternative && ShaderPackState.readLive()) ? 1 : 0;
         int tintArmor = cfg.glintColorTintArmor ? 1 : 0;
 
         if (!initialized) {

@@ -61,7 +61,7 @@ public abstract class GuiItemAtlasGlintMixin {
         AuroraConfig cfg = AuroraConfig.get();
         double strength = Minecraft.getInstance().options.glintStrength().get();
         // Glint Color picks the glint render type (GlintRenderTypesMixin) without a texture reload.
-        aurora$glints.inputs(strength, (cfg.glintColorEnabled ? 1 : 0) | (cfg.glintColorAlternative ? 2 : 0));
+        aurora$glints.inputs(strength, (cfg.glintColorEnabled ? 1 : 0) | (com.aurora.client.util.GlintColor.useMask(cfg) ? 2 : 0));
         aurora$invisible = strength == 0.0;
         Matrix4fc before = aurora$glintKey();
         if (slot.state() != DynamicAtlasAllocator.SlotState.READY) {

@@ -18,7 +18,7 @@ public final class GlintRenderTypes {
 
     public static PreparedRenderType alternative(PreparedRenderType original) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!(cfg.glintColorEnabled && cfg.glintColorAlternative)) return original;
+        if (!GlintColor.useMask(cfg)) return original;
         if (!cfg.glintColorTintArmor && original.name().contains("armor")) return original;
         RenderPipeline pipeline = masked(original.pipeline());
         OitPipelineSet oit = original.oitPipelineSet();
