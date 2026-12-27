@@ -25,5 +25,6 @@ public abstract class GuiRendererGlassMixin {
         com.aurora.client.render.WorldPostEffectRenderer.applyIfNeeded();
         BlurPanelRenderer.runPendingCaptures();
         com.aurora.client.memory.MemoryThumbnails.runPendingCaptures();
+        com.aurora.client.ui.util.MaterialIconRenderer.flushPendingUploads();
     }
 }

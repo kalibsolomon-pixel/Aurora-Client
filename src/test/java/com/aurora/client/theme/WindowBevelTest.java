@@ -132,4 +132,82 @@ class WindowBevelTest {
             assertFalse(fields.get("theme").getAsJsonObject().has("windowBevel"), member);
         }
     }
+
+    @Test void sliceCapPixelsRejectsNarrowWindowsAndReconstructsWideWindowsBitForBit() {
+        assertEquals(0, WindowBevel.sliceCapPixels(200, 120, 10, 4, 0.5, 7, 214, 0));
+        assertEquals(0, WindowBevel.sliceCapPixels(200, 120, 10, 4, 0.5, 7, 0, 428));
+        assertEquals(0, WindowBevel.sliceCapPixels(200, 120, 10, 4, 0, 7, 214, 428));
+        assertEquals(0, WindowBevel.sliceCapPixels(24, 24, 10, 4, 0.5, 7, 38, 76), "narrow window falls back to full raster");
+
+        int fill = 0x90181a24;
+        var finish = WindowBevel.finish(fill, OUTLINE, 9);
+        int pad = WindowBevel.SHADOW_PAD;
+        int[][] sizes = {{160, 120}, {480, 300}};
+        float[] radii = {0f, 10f};
+        double[] scales = {1.25, 1.5, 1.75, 2.0, 2.75, 3.0};
+        for (int[] size : sizes) {
+            float w = size[0], h = size[1];
+            int logicalW = Math.round(w) + 2 * pad, logicalH = Math.round(h) + 2 * pad;
+            for (float radius : radii) {
+                float inset = WindowBevel.frameInset(radius);
+                for (double scale : scales) {
+                    int fullDevW = Math.max(1, (int) Math.round(logicalW * scale));
+                    int fullDevH = Math.max(1, (int) Math.round(logicalH * scale));
+                    double pixelSize = Math.max((double) logicalW / fullDevW, (double) logicalH / fullDevH);
+                    float band = (float) WindowBevel.rasterBandWidth(Math.min(w, h), radius, inset, pixelSize);
+                    int capPx = WindowBevel.sliceCapPixels(w, h, radius, band, pixelSize, pad, logicalW, fullDevW);
+                    assertTrue(capPx > 0 && 2 * capPx + 6 < fullDevW,
+                            "expected valid 3-slice cap for " + w + "x" + h + " r=" + radius + " s=" + scale);
+
+                    var raster = new WindowBevel.Raster(w, h, radius, band, pixelSize, finish);
+                    double stepX = (double) logicalW / fullDevW, stepY = (double) logicalH / fullDevH;
+                    double midSampleX = logicalW * .5 - pad;
+                    int rightOrigin = fullDevW - capPx;
+                    int[] sideConst = new int[2 * capPx];
+                    double[] sideInside = new double[2 * capPx], sideInk = new double[2 * capPx], sideRim = new double[2 * capPx];
+                    float[] sideShadow = new float[2 * capPx];
+                    boolean[] sideDyn = new boolean[2 * capPx];
+                    boolean sideReady = false;
+                    double straightTop = raster.straightTop(), straightBottom = raster.straightBottom();
+
+                    for (int row = 0; row < fullDevH; row++) {
+                        double sampleY = (row + .5) * stepY - pad;
+                        int expectedMid = raster.pixel(midSampleX, sampleY, fill);
+                        // Sample interior span (every column on small window, strided + boundary cols on wide window)
+                        int step = fullDevW > 400 ? 7 : 1;
+                        for (int col = capPx; col < rightOrigin; col += step) {
+                            assertEquals(expectedMid, raster.pixel((col + .5) * stepX - pad, sampleY, fill),
+                                    "middle mismatch at row=" + row + " col=" + col + " s=" + scale);
+                        }
+                        assertEquals(expectedMid, raster.pixel((rightOrigin - 1 + .5) * stepX - pad, sampleY, fill));
+                        if (sampleY >= straightTop && sampleY <= straightBottom) {
+                            if (!sideReady) {
+                                for (int c = 0; c < capPx; c++) {
+                                    sideDyn[c] = raster.sampleSideColumn((c + .5) * stepX - pad, sampleY, fill, c,
+                                            sideConst, sideInside, sideInk, sideRim, sideShadow);
+                                    sideDyn[capPx + c] = raster.sampleSideColumn((rightOrigin + c + .5) * stepX - pad, sampleY, fill,
+                                            capPx + c, sideConst, sideInside, sideInk, sideRim, sideShadow);
+                                }
+                                sideReady = true;
+                            }
+                            double ramp = raster.hasRamp() ? raster.rampAt(sampleY) : 0.0;
+                            for (int c = 0; c < capPx; c++) {
+                                int leftPx = sideDyn[c]
+                                        ? raster.sidePixel(ramp, fill, sideInside[c], sideInk[c], sideRim[c], sideShadow[c])
+                                        : sideConst[c];
+                                assertEquals(raster.pixel((c + .5) * stepX - pad, sampleY, fill), leftPx,
+                                        "left cap mismatch row=" + row + " c=" + c);
+                                int idx = capPx + c;
+                                int rightPx = sideDyn[idx]
+                                        ? raster.sidePixel(ramp, fill, sideInside[idx], sideInk[idx], sideRim[idx], sideShadow[idx])
+                                        : sideConst[idx];
+                                assertEquals(raster.pixel((rightOrigin + c + .5) * stepX - pad, sampleY, fill), rightPx,
+                                        "right cap mismatch row=" + row + " c=" + c);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -524,7 +524,9 @@ public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implemen
         try {
             extractMenu(ctx, mouseX, mouseY, delta);
         } finally {
-            if (start != 0) FeatureSample.record(FeatureSample.Stage.MENU, System.nanoTime() - start);
+            if (start != 0) {
+                FeatureSample.record(FeatureSample.Stage.MENU, System.nanoTime() - start);
+            }
         }
     }
 

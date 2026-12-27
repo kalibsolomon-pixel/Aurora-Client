@@ -35,6 +35,11 @@ public final class NativeShapeRenderer {
         shaderReady = false;
         shaderUnavailable = false;
     }
+
+    /** Precompiles the UI shape pipeline once after shaders settle so first menu open never stalls. */
+    public static void warmPipeline() {
+        if (ENABLED && !shaderReady && !shaderUnavailable) pipelineAvailable();
+    }
     private static boolean pipelineAvailable() {
         if (shaderReady) return true;
         // A failed compile can be retried on every lookup by the backend.

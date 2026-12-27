@@ -174,6 +174,7 @@ public final class GlassSurface {
     public static void beginFrame() {
         MaterialSurface.beginFrame();
         com.aurora.client.ui.util.UiLayerCache.beginFrame();
+        com.aurora.client.ui.util.AsyncPreviewTextures.beginFrame();
         var screen = com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance());
         TooltipPresenter.beginFrame(screen);
         com.aurora.client.ui.util.MaterialIconRenderer.beginFrame();
@@ -182,6 +183,7 @@ public final class GlassSurface {
         com.aurora.client.ui.util.AuroraFontRenderer.beginTextFrame();
         com.aurora.client.ui.util.MenuScaleContext.beginFrame();
         com.aurora.client.ui.text.SdfTextSupport.beginFrame();
+        com.aurora.client.ui.util.UiWarmup.tick();
         if (!pendingRims.isEmpty()) {
             report("glass pass opened (beginGlassPass) but overlayDim never painted — "
                     + pendingRims.size() + " deferred rim finish(es) were painted nowhere");

@@ -92,6 +92,17 @@ public final class MenuScaleContext {
         return resolved;
     }
 
+    /** Resolves the Menu size space used by split inspector screens (FeatureDetailScreen, ProfileManagerScreen). */
+    public static MenuScale.Space splitMenuSpace() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) return FALLBACK_SPACE;
+        Window w = mc.getWindow();
+        int fbW = Math.max(1, w.getWidth()), fbH = Math.max(1, w.getHeight());
+        int guiScale = Math.max(1, w.getGuiScale());
+        if (!mixinsHealthy()) return MenuScale.identity(fbW, fbH, guiScale);
+        return SplitLayout.fit(resolveCurrent(), fbW, fbH, isBitmapText());
+    }
+
     /** Resolves the space for {@code screen}: Menu size if it opts in, otherwise identity GUI space. */
     public static MenuScale.Space spaceFor(Screen screen) {
         Minecraft mc = Minecraft.getInstance();

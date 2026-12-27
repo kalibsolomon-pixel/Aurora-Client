@@ -73,10 +73,12 @@ public class SectionHeaderSetting extends FeatureSetting {
     // Prepare a few recognizable control names at bind time, never by walking children during paint.
     private void rememberExamples(FeatureSetting row) {
         for (var part : row.rowParts()) {
-            String name = part.label;
-            if (examples.size() == 3 || name == null || name.isBlank() || name.equals(label)
-                    || name.equals("Enabled") || examples.contains(name)) continue;
-            examples.add(name.endsWith("\u2026") ? name.substring(0, name.length() - 1) : name);
+            String raw = part.label;
+            if (examples.size() == 3 || raw == null || raw.isBlank() || raw.equals(label)
+                    || raw.equals("Enabled")) continue;
+            String name = raw.endsWith("\u2026") ? raw.substring(0, raw.length() - 1) : raw;
+            if (name.isBlank() || examples.contains(name)) continue;
+            examples.add(name);
         }
     }
 
@@ -136,13 +138,17 @@ public class SectionHeaderSetting extends FeatureSetting {
         int index = 0;
         for (FeatureSetting s : settings) {
             if (s instanceof SectionHeaderSetting h) {
-                h.key = ownerId + "/" + h.label;
+                String nextKey = ownerId + "/" + h.label;
+                boolean sameKey = nextKey.equals(h.key) && !h.examples.isEmpty();
+                h.key = nextKey;
                 h.defaulted = !COLLAPSED.containsKey(h.key);
                 h.collapsed = COLLAPSED.getOrDefault(h.key, sections >= COLLAPSE_FROM && index > 0);
                 h.expandAnim.snap(h.collapsed ? 0 : 1, System.nanoTime());
                 h.section(null);
-                h.examples.clear();
-                h.previewWidth = -1;
+                if (!sameKey) {
+                    h.examples.clear();
+                    h.previewWidth = -1;
+                }
                 current = h;
                 index++;
             } else {

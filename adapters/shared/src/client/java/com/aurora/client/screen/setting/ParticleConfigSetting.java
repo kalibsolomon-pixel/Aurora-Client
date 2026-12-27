@@ -89,6 +89,11 @@ public class ParticleConfigSetting extends SearchListSetting<ParticleRowSetting>
         if (expanded != null) for (var part : expanded.editors()) part.measureCompact(width);
     }
 
+    @Override protected void measureCompactChildren(int width, net.minecraft.client.gui.Font font, boolean inspector, long key) {
+        contentWidth = width;
+        if (expanded != null) for (var part : expanded.editors()) part.measureCompact(width, font, inspector, key);
+    }
+
     @Override public void onDetailScreenClose() {
         if (expanded != null) toggle(expanded);
         chooseFilter(0);

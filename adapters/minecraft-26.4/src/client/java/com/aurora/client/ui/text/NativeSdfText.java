@@ -45,6 +45,11 @@ public final class NativeSdfText {
 
     static void invalidatePipeline() { validated = false; }
 
+    /** Precompiles the SDF text pipeline once after shaders settle so first menu open never stalls. */
+    public static void warmPipeline() {
+        if (!validated && SdfTextSupport.available()) pipelineAvailable();
+    }
+
     private static final class Page extends FontTexture {
         final GpuTextureView view;
 

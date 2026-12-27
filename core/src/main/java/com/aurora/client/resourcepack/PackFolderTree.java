@@ -212,7 +212,7 @@ public final class PackFolderTree {
                 out.add(entry);
                 scanFolders(entry, depth + 1, maxDepth, visited, out);
             }
-        } catch (IOException ignored) {
+        } catch (IOException | java.nio.file.DirectoryIteratorException ignored) {
             // Unreadable directory — skip gracefully.
         }
     }
@@ -226,6 +226,99 @@ public final class PackFolderTree {
             if (!rel.isEmpty()) paths.add(rel);
         }
         return paths;
+    }
+
+    /** Single-pass disk snapshot capturing organizing folders and per-pack file fingerprints. */
+    public record DiskScan(Set<String> organizingFolders, Map<String, String> packFingerprints) {}
+
+    /**
+     * Walks {@code root} once using the same ignored-directory and canonical symlink-cycle guards
+     * as {@link #discoverOrganizingFolders}, collecting both organizing folders and stable file
+     * fingerprints ({@code "file/<relPath>"} -> size + mtime) for unpacked packs and {@code .zip}
+     * archives (case-insensitive). When {@code includeNestedPacks} is false, packs inside
+     * organizing subfolders are omitted from {@code packFingerprints} to match Minecraft's
+     * repository discovery scope.
+     */
+    public static DiskScan scanDisk(Path root, boolean includeNestedPacks) {
+        if (root == null || !Files.isDirectory(root)) {
+            return new DiskScan(Set.of(), Map.of());
+        }
+        Set<String> folders = new LinkedHashSet<>();
+        Map<String, String> fingerprints = new HashMap<>();
+        Set<Path> visited = new HashSet<>();
+        try {
+            visited.add(root.toRealPath());
+        } catch (IOException ignored) {
+            visited.add(root.toAbsolutePath().normalize());
+        }
+        scanDiskRecursive(root, root, 1, includeNestedPacks, visited, folders, fingerprints);
+        return new DiskScan(Collections.unmodifiableSet(folders), Collections.unmodifiableMap(fingerprints));
+    }
+
+    private static void scanDiskRecursive(Path root, Path dir, int depth, boolean includeNestedPacks,
+                                          Set<Path> visited, Set<String> folders, Map<String, String> fingerprints) {
+        if (depth > MAX_DEPTH + 1) return;
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
+            for (Path entry : stream) {
+                Path fileName = entry.getFileName();
+                if (fileName == null) continue;
+                String name = fileName.toString();
+                if (Files.isDirectory(entry)) {
+                    if (isIgnoredInternalDir(name)) continue;
+                    if (isPackDirectory(entry)) {
+                        if (depth == 1 || includeNestedPacks) {
+                            String rel = relativePackPath(root, entry);
+                            fingerprints.put(FILE_PREFIX + rel, packDirFingerprint(entry));
+                        }
+                        continue;
+                    }
+                    if (depth > MAX_DEPTH) continue;
+                    Path canonical;
+                    try {
+                        canonical = entry.toRealPath();
+                    } catch (IOException ignored) {
+                        continue;
+                    }
+                    if (!visited.add(canonical)) continue;
+                    String relFolder = normalizeFolder(relativePackPath(root, entry));
+                    if (!relFolder.isEmpty()) folders.add(relFolder);
+                    scanDiskRecursive(root, entry, depth + 1, includeNestedPacks, visited, folders, fingerprints);
+                } else if (name.length() > 4 && name.regionMatches(true, name.length() - 4, ".zip", 0, 4)) {
+                    if (depth == 1 || includeNestedPacks) {
+                        String rel = relativePackPath(root, entry);
+                        fingerprints.put(FILE_PREFIX + rel, fileFingerprint(entry));
+                    }
+                }
+            }
+        } catch (IOException | java.nio.file.DirectoryIteratorException ignored) {
+            // Unreadable directory — skip gracefully.
+        }
+    }
+
+    private static String fileFingerprint(Path file) {
+        try {
+            var attrs = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+            return "f:" + attrs.size() + ":" + attrs.lastModifiedTime().toMillis();
+        } catch (IOException ignored) {
+            return "f:?";
+        }
+    }
+
+    private static String packDirFingerprint(Path dir) {
+        try {
+            long dirMod = Files.getLastModifiedTime(dir).toMillis();
+            Path meta = dir.resolve("pack.mcmeta");
+            var metaAttrs = Files.readAttributes(meta, java.nio.file.attribute.BasicFileAttributes.class);
+            Path icon = dir.resolve("pack.png");
+            String iconFp = "";
+            if (Files.isRegularFile(icon)) {
+                var iconAttrs = Files.readAttributes(icon, java.nio.file.attribute.BasicFileAttributes.class);
+                iconFp = ":" + iconAttrs.size() + ":" + iconAttrs.lastModifiedTime().toMillis();
+            }
+            return "d:" + dirMod + ":" + metaAttrs.size() + ":" + metaAttrs.lastModifiedTime().toMillis() + iconFp;
+        } catch (IOException ignored) {
+            return "d:?";
+        }
     }
 
     /**

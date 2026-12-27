@@ -2,15 +2,48 @@ package com.aurora.client.ui.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import com.aurora.client.port.TextMetrics;
 
 /** Measured wrapping at whitespace only. A word is never divided between lines. */
 public final class WordWrap {
+    private static final Pattern WHITESPACE = Pattern.compile("(?U)\\s+");
+
     private WordWrap() {}
+
+    /** True when {@code s} has no leading/trailing whitespace, no control/non-ASCII spaces, and no double spaces. */
+    static boolean isNormalizedSingleSpaced(String s) {
+        int len = s.length();
+        if (len == 0) return false;
+        boolean prevSpace = true; // rejects leading space too
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == ' ') {
+                if (prevSpace) return false;
+                prevSpace = true;
+            } else if (c < 0x20 || (c > 0x7E && (Character.isWhitespace(c) || Character.isSpaceChar(c)))) {
+                return false;
+            } else {
+                prevSpace = false;
+            }
+        }
+        return !prevSpace; // rejects trailing space
+    }
+
+    /** Normalized whitespace-collapsed string, avoiding regex compilation on normal UI labels. */
+    static String normalizeSpaces(String text) {
+        if (isNormalizedSingleSpaced(text)) return text;
+        String stripped = text.strip();
+        if (stripped.isEmpty()) return "";
+        return String.join(" ", WHITESPACE.split(stripped));
+    }
 
     public static List<String> lines(String text, int maxWidth, int maxLines, TextMetrics measure) {
         if (text == null || text.isBlank() || maxWidth <= 0 || maxLines <= 0) return List.of();
-        String[] words = text.strip().split("(?U)\\s+");
+        if (isNormalizedSingleSpaced(text) && measure.width(text) <= maxWidth) {
+            return List.of(text);
+        }
+        String[] words = WHITESPACE.split(text.strip());
         List<String> result = new ArrayList<>(maxLines);
         String line = "";
         for (int i = 0; i < words.length; i++) {

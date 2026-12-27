@@ -100,6 +100,68 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
     private static final String[] SEARCH_HINTS = {
             "Search resource packs across all folders", "Search all folders", "Search"};
 
+    private static final Component COMP_SELECT_PACK = Component.literal("Select resource pack");
+    private static final Component COMP_MOVE_UP_DESC = Component.literal("Moves this selected resource pack higher in load priority.");
+    private static final Component COMP_MOVE_DOWN_DESC = Component.literal("Moves this selected resource pack lower in load priority.");
+    private static final Component COMP_REMOVE_DESC = Component.literal("Removes this resource pack from the selected list.");
+    private static final Component COMP_OPEN_FOLDER_DESC = Component.literal("Opens this resource pack folder.");
+    private static final Component COMP_NAV_FOLDER_DESC = Component.literal("Navigates to this resource pack folder.");
+    private static final Component COMP_CURRENT_FOLDER = Component.literal("Current folder");
+    private static final Component COMP_UP_FOLDER_TITLE = Component.literal("Parent folder");
+    private static final Component COMP_UP_FOLDER_DESC = Component.literal("Moves up one resource pack folder.");
+    private static final Component COMP_UP_FOLDER_STATE = Component.literal("Up a folder");
+    private static final Component COMP_EMPTY = Component.empty();
+    private static final java.util.function.BooleanSupplier ALWAYS_TRUE = () -> true;
+    private static final java.util.function.Supplier<Component> SUP_SELECT_PACK = () -> COMP_SELECT_PACK;
+    private static final java.util.function.Supplier<Component> SUP_MOVE_UP = () -> COMP_MOVE_UP_DESC;
+    private static final java.util.function.Supplier<Component> SUP_MOVE_DOWN = () -> COMP_MOVE_DOWN_DESC;
+    private static final java.util.function.Supplier<Component> SUP_REMOVE = () -> COMP_REMOVE_DESC;
+    private static final java.util.function.Supplier<Component> SUP_OPEN_FOLDER = () -> COMP_OPEN_FOLDER_DESC;
+    private static final java.util.function.Supplier<Component> SUP_NAV_FOLDER = () -> COMP_NAV_FOLDER_DESC;
+
+    private record PackMeta(String id, String title, String description, String folderPath) {}
+    private static final java.util.Map<Pack, PackMeta> PACK_META_CACHE = new java.util.IdentityHashMap<>();
+
+    private record DiskSnapshot(Path dir, boolean nestedEnabled, PackFolderTree.DiskScan scan, boolean authoritative) {}
+    private static volatile DiskSnapshot lastKnownDiskSnapshot;
+
+    private record PendingDiskScan(long generation, Path dir, boolean nestedEnabled, PackFolderTree.DiskScan scan) {}
+    private long scanGeneration;
+    private volatile PendingDiskScan pendingDiskScan;
+
+    /**
+     * Seeds provisional organizing-folder data off the render thread right after startup.
+     * Marked non-authoritative until the first async refresh reconciles against the live repository,
+     * so packs dropped between startup discovery and this scan can never be missed.
+     */
+    public static void seedDiskSnapshotAsync(Path packDir) {
+        if (packDir == null || lastKnownDiskSnapshot != null) return;
+        boolean nested = AuroraConfig.get().resourcepackFoldersEnabled;
+        Thread.ofVirtual().name("Aurora-PackSnapshot").start(() -> {
+            PackFolderTree.DiskScan scan = PackFolderTree.scanDisk(packDir, nested);
+            if (lastKnownDiskSnapshot == null) {
+                lastKnownDiskSnapshot = new DiskSnapshot(packDir, nested, scan, false);
+            }
+        });
+    }
+
+    /** Clears translated pack metadata on resource or language reload. */
+    public static void invalidateCaches() {
+        PACK_META_CACHE.clear();
+    }
+
+    /** Pre-populates pack metadata strings during idle warmup so opening the manager skips Component flattening. */
+    public static void warmPackMetaCache(Minecraft mc) {
+        if (mc == null || mc.getResourcePackRepository() == null) return;
+        for (Pack pack : mc.getResourcePackRepository().getAvailablePacks()) {
+            if (pack == null || PACK_META_CACHE.containsKey(pack)) continue;
+            if (PACK_META_CACHE.size() > 512) break;
+            String id = pack.getId();
+            PACK_META_CACHE.put(pack, new PackMeta(id, pack.getTitle().getString(), pack.getDescription().getString(),
+                    PackFolderTree.folderOfPackId(id)));
+        }
+    }
+
     private final PackSelectionModel model;
     private final Path packDir;
     private final Screen returnParent;
@@ -158,8 +220,10 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
     private final Map<String, SemanticActionControl> focusKeys = new HashMap<>();
     private String pendingFocusKey;
 
-    private record SelectedRowControls(String packId, SemanticActionControl up,
-                                       SemanticActionControl down, SemanticActionControl remove) {
+    private record SelectedRowControls(String packId, String title, String subtitle,
+                                       boolean canUp, boolean canDown, boolean canRemove,
+                                       SemanticActionControl up, SemanticActionControl down,
+                                       SemanticActionControl remove) {
         SemanticActionControl firstFocusable() {
             if (up != null && up.action().enabled()) return up;
             if (down != null && down.action().enabled()) return down;
@@ -168,11 +232,10 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         }
     }
 
-    /** Opens the manager directly from an Aurora screen (reloading packs first). */
+    /** Opens the manager directly from an Aurora screen without blocking on synchronous disk reload. */
     public static ResourcePackManagerScreen open(Screen parent) {
         Minecraft mc = Minecraft.getInstance();
         PackRepository repo = mc.getResourcePackRepository();
-        repo.reload();
         PackSelectionModel model = new PackSelectionModel(
                 entry -> {},
                 pack -> null,
@@ -189,7 +252,24 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         this.model = model;
         this.packDir = packDir;
         this.returnParent = returnParent;
-        rescanDiskAndModel(false);
+        boolean nested = AuroraConfig.get().resourcepackFoldersEnabled;
+        DiskSnapshot snap = lastKnownDiskSnapshot;
+        diskFolders = (snap != null && snap.nestedEnabled() == nested && PackFolderTree.samePath(snap.dir(), packDir))
+                ? snap.scan().organizingFolders()
+                : Set.of();
+        rebuildLists();
+        startAsyncDiskScan();
+    }
+
+    private void startAsyncDiskScan() {
+        Path dir = this.packDir;
+        boolean nested = AuroraConfig.get().resourcepackFoldersEnabled;
+        long gen = ++scanGeneration;
+        pendingDiskScan = null;
+        Thread.ofVirtual().name("Aurora-PackScan").start(() -> {
+            PackFolderTree.DiskScan scan = PackFolderTree.scanDisk(dir, nested);
+            pendingDiskScan = new PendingDiskScan(gen, dir, nested, scan);
+        });
     }
 
     private boolean refreshAfterInstall;
@@ -209,7 +289,8 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
     @Override
     public void tick() {
         super.tick();
-        if (refreshAfterInstall && !packDrag.active()) {
+        boolean dragging = packDrag.active() || packDragArmed >= 0;
+        if (refreshAfterInstall && !dragging) {
             refreshAfterInstall = false;
             rescanDiskAndModel(true);
             if (revealFile != null) {
@@ -223,16 +304,74 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                 }
                 revealFile = null;
             }
+        } else if (pendingDiskScan != null && !dragging) {
+            PendingDiskScan completed = pendingDiskScan;
+            pendingDiskScan = null;
+            if (completed.generation() == scanGeneration) {
+                applyCompletedDiskScan(completed);
+            }
+        }
+    }
+
+    private void applyCompletedDiskScan(PendingDiskScan completed) {
+        DiskSnapshot prev = lastKnownDiskSnapshot;
+        boolean hasAuthoritativePrev = prev != null && prev.authoritative()
+                && prev.nestedEnabled() == completed.nestedEnabled()
+                && PackFolderTree.samePath(prev.dir(), completed.dir());
+        boolean packsChanged = !hasAuthoritativePrev
+                || !completed.scan().packFingerprints().equals(prev.scan().packFingerprints());
+        if (packsChanged) {
+            model.findNewPacks();
+            PackIconLoader.invalidateAll();
+            PACK_META_CACHE.clear();
+        }
+        // Snapshot was taken before findNewPacks(); safe as an authoritative baseline after reconciliation.
+        lastKnownDiskSnapshot = new DiskSnapshot(completed.dir(), completed.nestedEnabled(), completed.scan(), true);
+        Set<String> nextFolders = completed.scan().organizingFolders();
+        if (packsChanged || !nextFolders.equals(diskFolders)) {
+            diskFolders = nextFolders;
+            rebuildLists();
         }
     }
 
     private void rescanDiskAndModel(boolean reloadRepo) {
+        scanGeneration++;
+        pendingDiskScan = null;
+        boolean nested = AuroraConfig.get().resourcepackFoldersEnabled;
+        // Scan before reloading the repository so a pack arriving mid-reload cannot enter the snapshot unseen.
+        PackFolderTree.DiskScan scan = PackFolderTree.scanDisk(packDir, nested);
         if (reloadRepo) {
             model.findNewPacks();
             PackIconLoader.invalidateAll();
+            PACK_META_CACHE.clear();
+            lastKnownDiskSnapshot = new DiskSnapshot(packDir, nested, scan, true);
         }
-        diskFolders = PackFolderTree.discoverOrganizingFolderPaths(packDir);
+        diskFolders = scan.organizingFolders();
         rebuildLists();
+    }
+
+    /** Resolves compatibility from the refreshed repository Pack when available (selected entries may retain stale objects). */
+    private PackCompatibility compatibilityOf(PackSelectionModel.Entry entry) {
+        if (entry == null) return PackCompatibility.COMPATIBLE;
+        Pack refreshed = packById.get(entry.getId());
+        return refreshed != null ? refreshed.getCompatibility() : entry.getCompatibility();
+    }
+
+    private PackMeta metaOf(PackSelectionModel.Entry entry) {
+        Pack pack = packById.get(entry.getId());
+        if (pack != null) {
+            PackMeta cached = PACK_META_CACHE.get(pack);
+            if (cached != null) return cached;
+            if (PACK_META_CACHE.size() > 512) PACK_META_CACHE.clear();
+            String id = pack.getId();
+            PackMeta created = new PackMeta(id, pack.getTitle().getString(), pack.getDescription().getString(),
+                    PackFolderTree.folderOfPackId(id));
+            PACK_META_CACHE.put(pack, created);
+            return created;
+        }
+        String id = entry.getId();
+        return new PackMeta(id, entry.getTitle().getString(), entry.getDescription().getString(),
+                PackFolderTree.folderOfPackId(id));
     }
 
     private void rebuildLists() {
@@ -250,23 +389,22 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
 
         List<PackFolderTree.PackItem> items = new ArrayList<>(unselectedEntries.size());
         for (int i = 0; i < unselectedEntries.size(); i++) {
-            PackSelectionModel.Entry e = unselectedEntries.get(i);
-            String id = e.getId();
-            items.add(new PackFolderTree.PackItem(
-                    id,
-                    e.getTitle().getString(),
-                    e.getDescription().getString(),
-                    PackFolderTree.folderOfPackId(id),
-                    i));
+            PackMeta m = metaOf(unselectedEntries.get(i));
+            items.add(new PackFolderTree.PackItem(m.id(), m.title(), m.description(), m.folderPath(), i));
         }
 
         // If currentFolder vanished on disk and has no packs, step back to root cleanly.
         if (!currentFolder.isEmpty() && !diskFolders.contains(currentFolder)) {
-            boolean hasAny = items.stream().anyMatch(p ->
-                    p.folderPath().equals(currentFolder) || p.folderPath().startsWith(currentFolder + "/"));
+            boolean hasAny = false;
+            String prefix = currentFolder + "/";
+            for (PackFolderTree.PackItem p : items) {
+                if (p.folderPath().equals(currentFolder) || p.folderPath().startsWith(prefix)) {
+                    hasAny = true;
+                    break;
+                }
+            }
             if (!hasAny) currentFolder = "";
         }
-
         packIndex = new PackFolderTree.Index(items);
         currentView = packIndex.view(diskFolders, currentFolder, searchQuery);
         rebuildSemanticControls();
@@ -292,10 +430,11 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
             restoreKey = keyOfControl(prevCtrl);
         }
 
-        // Bulk-clear vanilla's widget lists on replacement. Removing each old row separately
-        // shifts the remaining children and narratables once per control in large folders.
+        // Bulk-clear vanilla's widget lists only for large removals; small updates remove directly
+        // without tearing down and recreating the search box and footer buttons.
         boolean mounted = searchField != null;
-        if (mounted) semanticHost.beginRebuild();
+        boolean bulkRebuild = mounted && semanticHost.size() > 40;
+        if (bulkRebuild) semanticHost.beginRebuild();
         semanticHost.clear();
         crumbControls.clear();
         upFolderControl = null;
@@ -319,8 +458,8 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
             String path = crumb.path();
             SemanticActionControl ctrl = new SemanticActionControl(SemanticAction.button(
                     Component.literal("Folder: " + crumb.label()),
-                    () -> Component.literal("Navigates to this resource pack folder."),
-                    () -> isCurrent ? Component.literal("Current folder") : Component.empty(),
+                    SUP_NAV_FOLDER,
+                    isCurrent ? () -> COMP_CURRENT_FOLDER : () -> COMP_EMPTY,
                     () -> !isCurrent,
                     () -> {
                         pendingFocusKey = "left:first";
@@ -329,6 +468,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
                     SemanticActionControl.PointerRouting.MANUAL);
+            ctrl.setTabOrderGroup(200 + i);
             crumbGroup.attach(ctrl);
             semanticHost.register(ctrl);
             crumbControls.add(ctrl);
@@ -341,10 +481,10 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         if (!currentView.searching() && !currentFolder.isEmpty()) {
             String parentPath = PackFolderTree.parentFolder(currentFolder);
             SemanticActionControl upCtrl = new SemanticActionControl(SemanticAction.button(
-                    Component.literal("Parent folder"),
-                    () -> Component.literal("Moves up one resource pack folder."),
-                    () -> Component.literal("Up a folder"),
-                    () -> true,
+                    COMP_UP_FOLDER_TITLE,
+                    () -> COMP_UP_FOLDER_DESC,
+                    () -> COMP_UP_FOLDER_STATE,
+                    ALWAYS_TRUE,
                     () -> {
                         pendingFocusKey = "left:first";
                         enterFolder(parentPath);
@@ -352,6 +492,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
                     SemanticActionControl.PointerRouting.MANUAL);
+            upCtrl.setTabOrderGroup(999);
             leftGroup.attach(upCtrl);
             semanticHost.register(upCtrl);
             upFolderControl = upCtrl;
@@ -364,14 +505,14 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
 
         for (int i = 0; i < currentView.folders().size(); i++) {
             PackFolderTree.FolderEntry folder = currentView.folders().get(i);
-            String countLabel = folder.packCount() == 0
+            Component countComp = Component.literal(folder.packCount() == 0
                     ? "Empty"
-                    : folder.packCount() + (folder.packCount() == 1 ? " pack" : " packs");
+                    : folder.packCount() + (folder.packCount() == 1 ? " pack" : " packs"));
             SemanticActionControl ctrl = new SemanticActionControl(SemanticAction.button(
                     Component.literal("Folder: " + folder.name()),
-                    () -> Component.literal("Opens this resource pack folder."),
-                    () -> Component.literal(countLabel),
-                    () -> true,
+                    SUP_OPEN_FOLDER,
+                    () -> countComp,
+                    ALWAYS_TRUE,
                     () -> {
                         pendingFocusKey = "left:first";
                         enterFolder(folder.path());
@@ -379,6 +520,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
                     SemanticActionControl.PointerRouting.MANUAL);
+            ctrl.setTabOrderGroup(1000 + i);
             leftGroup.attach(ctrl);
             semanticHost.register(ctrl);
             folderControls.add(ctrl);
@@ -396,17 +538,19 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                     ? unselectedEntries.get(item.originalIndex()) : null;
             boolean selectable = entry != null && entry.canSelect();
             String sub = buildSubtitle(item.folderPath(), item.description(),
-                    entry != null ? entry.getCompatibility() : PackCompatibility.COMPATIBLE,
+                    compatibilityOf(entry),
                     currentView.searching());
+            Component subComp = Component.literal(sub);
             SemanticActionControl ctrl = new SemanticActionControl(SemanticAction.button(
                     Component.literal(item.title()),
-                    () -> Component.literal("Select resource pack"),
-                    () -> Component.literal(sub),
+                    SUP_SELECT_PACK,
+                    () -> subComp,
                     () -> selectable,
                     () -> selectAvailablePack(packIdx, true)),
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
                     SemanticActionControl.PointerRouting.MANUAL);
+            ctrl.setTabOrderGroup(2000 + i);
             leftGroup.attach(ctrl);
             semanticHost.register(ctrl);
             availablePackControls.add(ctrl);
@@ -418,67 +562,93 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
             leftOffset += ROW_H + ROW_GAP;
         }
 
-        // 3. Right pane (selected packs: Move Up, Move Down, Remove)
+        // 3. Right pane (selected packs: Move Up, Move Down, Remove — O(1) neighbor check matches vanilla PackSelectionModel$EntryBase)
         SemanticControlGroup rightGroup = SemanticControlGroup.vertical();
         int rightOffset = 0;
-        for (int i = 0; i < selectedEntries.size(); i++) {
+        int selCount = selectedEntries.size();
+        boolean[] fixedFlags = new boolean[selCount];
+        for (int i = 0; i < selCount; i++) {
+            fixedFlags[i] = selectedEntries.get(i).isFixedPosition();
+        }
+        for (int i = 0; i < selCount; i++) {
             final int rowIdx = i;
             PackSelectionModel.Entry entry = selectedEntries.get(i);
-            String packId = entry.getId();
-            String title = entry.getTitle().getString();
-            String folder = PackFolderTree.folderOfPackId(packId);
-            String sub = buildSubtitle(folder, entry.getDescription().getString(),
-                    entry.getCompatibility(), !folder.isEmpty());
+            PackMeta m = metaOf(entry);
+            String packId = m.id();
+            String title = m.title();
+            String folder = m.folderPath();
+            String sub = buildSubtitle(folder, m.description(), compatibilityOf(entry), !folder.isEmpty());
+            // Matches vanilla EntryBase.canMoveUp/canMoveDown (checks neighboring entry's fixedPosition only).
+            boolean canUp = i > 0 && !fixedFlags[i - 1];
+            boolean canDown = i + 1 < selCount && !fixedFlags[i + 1];
+            boolean canRemove = !entry.isRequired();
+            if (!canUp && !canDown && !canRemove) {
+                selectedRowControls.add(new SelectedRowControls(packId, title, sub, false, false, false, null, null, null));
+                rightOffset += ROW_H + ROW_GAP;
+                continue;
+            }
+            Component subComp = Component.literal(sub);
 
-            SemanticActionControl upBtn = new SemanticActionControl(SemanticAction.button(
+            SemanticActionControl upBtn = canUp ? new SemanticActionControl(SemanticAction.button(
                     Component.literal("Move " + title + " up"),
-                    () -> Component.literal("Moves this selected resource pack higher in load priority."),
-                    () -> Component.literal(sub),
+                    SUP_MOVE_UP,
+                    () -> subComp,
                     entry::canMoveUp,
                     () -> reorderSelectedPack(rowIdx, true)),
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
-                    SemanticActionControl.PointerRouting.MANUAL);
-            SemanticActionControl downBtn = new SemanticActionControl(SemanticAction.button(
+                    SemanticActionControl.PointerRouting.MANUAL) : null;
+            SemanticActionControl downBtn = canDown ? new SemanticActionControl(SemanticAction.button(
                     Component.literal("Move " + title + " down"),
-                    () -> Component.literal("Moves this selected resource pack lower in load priority."),
-                    () -> Component.literal(sub),
+                    SUP_MOVE_DOWN,
+                    () -> subComp,
                     entry::canMoveDown,
                     () -> reorderSelectedPack(rowIdx, false)),
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
-                    SemanticActionControl.PointerRouting.MANUAL);
-            SemanticActionControl removeBtn = new SemanticActionControl(SemanticAction.button(
+                    SemanticActionControl.PointerRouting.MANUAL) : null;
+            SemanticActionControl removeBtn = canRemove ? new SemanticActionControl(SemanticAction.button(
                     Component.literal("Remove " + title),
-                    () -> Component.literal("Removes this resource pack from the selected list."),
-                    () -> Component.literal(sub),
+                    SUP_REMOVE,
+                    () -> subComp,
                     entry::canUnselect,
                     () -> unselectSelectedPack(rowIdx)),
                     MinecraftSemanticFeedback.INSTANCE,
                     null,
-                    SemanticActionControl.PointerRouting.MANUAL);
+                    SemanticActionControl.PointerRouting.MANUAL) : null;
 
-            rightGroup.attach(upBtn);
-            rightGroup.attach(downBtn);
-            rightGroup.attach(removeBtn);
-            semanticHost.register(upBtn);
-            semanticHost.register(downBtn);
-            semanticHost.register(removeBtn);
+            int rowTabBase = 4000 + rowIdx * 4;
+            if (upBtn != null) {
+                upBtn.setTabOrderGroup(rowTabBase);
+                rightGroup.attach(upBtn);
+                semanticHost.register(upBtn);
+                rightControlTop.put(upBtn, rightOffset);
+                rightControlHeight.put(upBtn, ROW_H);
+                focusKeys.put("right:" + packId + ":up", upBtn);
+            }
+            if (downBtn != null) {
+                downBtn.setTabOrderGroup(rowTabBase + 1);
+                rightGroup.attach(downBtn);
+                semanticHost.register(downBtn);
+                rightControlTop.put(downBtn, rightOffset);
+                rightControlHeight.put(downBtn, ROW_H);
+                focusKeys.put("right:" + packId + ":down", downBtn);
+            }
+            if (removeBtn != null) {
+                removeBtn.setTabOrderGroup(rowTabBase + 2);
+                rightGroup.attach(removeBtn);
+                semanticHost.register(removeBtn);
+                rightControlTop.put(removeBtn, rightOffset);
+                rightControlHeight.put(removeBtn, ROW_H);
+                focusKeys.put("right:" + packId + ":remove", removeBtn);
+            }
 
-            SelectedRowControls rowCtrls = new SelectedRowControls(packId, upBtn, downBtn, removeBtn);
+            SelectedRowControls rowCtrls = new SelectedRowControls(
+                    packId, title, sub, canUp, canDown, canRemove, upBtn, downBtn, removeBtn);
             selectedRowControls.add(rowCtrls);
 
-            rightControlTop.put(upBtn, rightOffset);
-            rightControlHeight.put(upBtn, ROW_H);
-            rightControlTop.put(downBtn, rightOffset);
-            rightControlHeight.put(downBtn, ROW_H);
-            rightControlTop.put(removeBtn, rightOffset);
-            rightControlHeight.put(removeBtn, ROW_H);
-
-            focusKeys.put("right:" + packId + ":up", upBtn);
-            focusKeys.put("right:" + packId + ":down", downBtn);
-            focusKeys.put("right:" + packId + ":remove", removeBtn);
-            SemanticActionControl rowDefault = rowCtrls.firstFocusable();
+            // Use precomputed neighbor eligibility instead of re-invoking vanilla's O(n) indexOf per row.
+            SemanticActionControl rowDefault = upBtn != null ? upBtn : downBtn != null ? downBtn : removeBtn;
             if (rowDefault != null) {
                 focusKeys.put("right:idx:" + rowIdx, rowDefault);
                 focusKeys.putIfAbsent("right:first", rowDefault);
@@ -486,7 +656,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
             rightOffset += ROW_H + ROW_GAP;
         }
 
-        if (mounted) super.rebuildWidgets();
+        if (bulkRebuild) super.rebuildWidgets();
         else syncScrollFocusTargets();
 
         if (preserveSearchFocus) {
@@ -661,6 +831,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         searchField.setY(searchY);
         searchField.setWidth(searchW);
         searchField.setHint(Component.literal(searchHint(searchW - 20)));
+        searchField.setTabOrderGroup(100);
         this.addRenderableWidget(searchField);
 
         // Footer: one centred row of buttons. Labels shorten, then the extras drop out
@@ -712,11 +883,13 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         int each = Math.max(footerButtonWidth(buttons, compact),
                 (Math.min(room, leftW + LIST_GAP + rightW) - gaps) / count);
         int x = (this.width - (each * count + gaps)) / 2;
+        int footerIdx = 0;
         for (FooterButton b : buttons) {
             String label = compact ? b.shortLabel() : b.label();
             int w = each;
             ButtonWidget widget = ButtonWidget.semantic(x, y, w, UiDensity.HEADER_BUTTON_H,
                     Component.literal(label), b.tooltip(), b.action());
+            widget.setTabOrderGroup(8000 + footerIdx++);
             if (b.label().equals("Done")) widget.primary(true);
             this.addRenderableWidget(widget);
             x += w + BUTTON_GAP;
@@ -1467,10 +1640,11 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         String title = AuroraFontRenderer.ellipsize(this.font, item.title(), textMax, 0);
         ctx.text(this.font, title, textX, lineY, onBg, false);
 
+        PackCompatibility availCompat = compatibilityOf(entry);
         String sub = buildSubtitle(item.folderPath(), item.description(),
-                entry != null ? entry.getCompatibility() : PackCompatibility.COMPATIBLE,
+                availCompat,
                 currentView != null && currentView.searching());
-        int subColor = entry != null && !entry.getCompatibility().isCompatible()
+        int subColor = entry != null && !availCompat.isCompatible()
                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
         String fittedSub = AuroraFontRenderer.ellipsizeCaption(this.font, sub, textMax);
         ctx.text(this.font, AuroraFontRenderer.caption(fittedSub),
@@ -1513,28 +1687,40 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
         int removeX = x + w - 6 - ACTION_BTN;
         int downX = removeX - 3 - ACTION_BTN;
         int upX = downX - 3 - ACTION_BTN;
-        boolean hasControls = entry.canUnselect() || entry.canMoveUp() || entry.canMoveDown();
+        boolean canUp = rowCtrls != null ? rowCtrls.canUp() : entry.canMoveUp();
+        boolean canDown = rowCtrls != null ? rowCtrls.canDown() : entry.canMoveDown();
+        boolean canRemove = rowCtrls != null ? rowCtrls.canRemove() : entry.canUnselect();
+        boolean hasControls = canRemove || canUp || canDown;
         int controlsLeft = hasControls ? upX : (x + w - 48);
 
         int textX = iconX + ICON_SIZE + 8;
         int textMax = Math.max(24, controlsLeft - textX - 6);
 
+        PackCompatibility selCompat = compatibilityOf(entry);
+        String rawTitle;
+        String sub;
+        if (rowCtrls != null) {
+            rawTitle = rowCtrls.title();
+            sub = rowCtrls.subtitle();
+        } else {
+            PackMeta m = metaOf(entry);
+            rawTitle = m.title();
+            sub = buildSubtitle(m.folderPath(), m.description(), selCompat, !m.folderPath().isEmpty());
+        }
         int lineY = AuroraFontRenderer.labelOverCaptionY(this.font, y, ROW_H);
-        String title = AuroraFontRenderer.ellipsize(this.font, entry.getTitle().getString(), textMax, 0);
+        String title = AuroraFontRenderer.ellipsize(this.font, rawTitle, textMax, 0);
         ctx.text(this.font, title, textX, lineY, onBg, false);
 
-        String folder = PackFolderTree.folderOfPackId(entry.getId());
-        String sub = buildSubtitle(folder, entry.getDescription().getString(), entry.getCompatibility(), !folder.isEmpty());
-        int subColor = !entry.getCompatibility().isCompatible()
+        int subColor = !selCompat.isCompatible()
                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
         String fittedSub = AuroraFontRenderer.ellipsizeCaption(this.font, sub, textMax);
         ctx.text(this.font, AuroraFontRenderer.caption(fittedSub),
                 textX, AuroraFontRenderer.captionUnder(this.font, lineY), subColor, false);
-        offerFullText("pack-text:" + entry.getId(), entry.getTitle().getString(), title, sub, fittedSub,
+        offerFullText("pack-text:" + entry.getId(), rawTitle, title, sub, fittedSub,
                 textX, y, textMax, mouseX, mouseY);
 
         if (hasControls) {
-            if (entry.canMoveUp()) {
+            if (canUp) {
                 SemanticActionControl upCtrl = rowCtrls != null ? rowCtrls.up() : null;
                 if (upCtrl != null) {
                     upCtrl.setBounds(upX, btnY, ACTION_BTN, ACTION_BTN);
@@ -1548,7 +1734,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                 if (upHover) com.aurora.client.ui.component.TooltipPresenter.offer(tipKey, "Move up", upX, btnY, ACTION_BTN, ACTION_BTN);
                 else if (upFocus) com.aurora.client.ui.component.TooltipPresenter.offerFocused(tipKey, "Move up", upX, btnY, ACTION_BTN, ACTION_BTN);
             }
-            if (entry.canMoveDown()) {
+            if (canDown) {
                 SemanticActionControl downCtrl = rowCtrls != null ? rowCtrls.down() : null;
                 if (downCtrl != null) {
                     downCtrl.setBounds(downX, btnY, ACTION_BTN, ACTION_BTN);
@@ -1562,7 +1748,7 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
                 if (downHover) com.aurora.client.ui.component.TooltipPresenter.offer(tipKey, "Move down", downX, btnY, ACTION_BTN, ACTION_BTN);
                 else if (downFocus) com.aurora.client.ui.component.TooltipPresenter.offerFocused(tipKey, "Move down", downX, btnY, ACTION_BTN, ACTION_BTN);
             }
-            if (entry.canUnselect()) {
+            if (canRemove) {
                 SemanticActionControl removeCtrl = rowCtrls != null ? rowCtrls.remove() : null;
                 if (removeCtrl != null) {
                     removeCtrl.setBounds(removeX, btnY, ACTION_BTN, ACTION_BTN);
@@ -1602,8 +1788,8 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
             ctx.blit(NativePipelines.GUI_TEXTURED, icon.textureId(),
                     x, y, 0f, 0f, size, size, size, size);
         } else {
-            RenderUtil.drawRoundedRectAA(ctx, x, y, size, size, MaterialSurface.FIELD_RADIUS,
-                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.SURFACE_VARIANT), 170));
+            MaterialSurface.cached(ctx, x, y, size, size, MaterialSurface.FIELD_RADIUS,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.SURFACE_VARIANT), 170), 0, 0, false);
             MaterialIconRenderer.drawIcon(ctx, this.font, ICON_PACK,
                     x + size / 2f, y + size / 2f, 14f, secondary);
         }

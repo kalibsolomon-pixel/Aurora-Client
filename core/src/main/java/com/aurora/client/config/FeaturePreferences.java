@@ -4,20 +4,38 @@ import com.aurora.client.feature.FeatureCatalog;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Menu preferences stay on this installation. Inspect settings only on navigation or explicit search. */
 public final class FeaturePreferences {
-    private static final AuroraConfig DEFAULTS = AuroraConfig.defaults();
-    private static final Field[] SCALARS = Arrays.stream(AuroraConfig.class.getFields())
-            .filter(f -> !Modifier.isStatic(f.getModifiers()) && !Modifier.isTransient(f.getModifiers()))
-            .filter(f -> f.getType().isPrimitive() || f.getType() == Integer.class
-                    || f.getType().isEnum() || f.getType() == String.class)
-            .toArray(Field[]::new);
+    private static final AuroraConfig DEFAULTS = AuroraConfig.defaultsReadOnly();
+    private static final Field[] SCALARS = collectScalars();
+    private static final ConcurrentHashMap<String, FeaturePreferences> CACHE = new ConcurrentHashMap<>();
     private final Field[] fields;
     private final String id;
+
+    private static Field[] collectScalars() {
+        Field[] all = AuroraConfig.class.getFields();
+        List<Field> out = new ArrayList<>(all.length);
+        for (Field f : all) {
+            int mod = f.getModifiers();
+            if (Modifier.isStatic(mod) || Modifier.isTransient(mod)) continue;
+            Class<?> t = f.getType();
+            if (t.isPrimitive() || t == Integer.class || t.isEnum() || t == String.class) {
+                out.add(f);
+            }
+        }
+        return out.toArray(new Field[0]);
+    }
+
+    /** Shared cached lookup avoiding repeated reflection scans across screen opens and InspectorPage wrappers. */
+    public static FeaturePreferences cached(String id, List<String> prefixes) {
+        String key = prefixes == null || prefixes.isEmpty() ? id : id + "|" + String.join(",", prefixes);
+        return CACHE.computeIfAbsent(key, k -> new FeaturePreferences(id, prefixes == null ? List.of() : prefixes));
+    }
 
     private record Transform(float scale, float x, float y, float z, float pitch, float yaw, float roll) {
         Transform(AuroraConfig.ItemScaleData data) {
@@ -52,8 +70,14 @@ public final class FeaturePreferences {
     public FeaturePreferences(String id, List<String> prefixes) {
         this.id = id;
         var gates = FeatureCatalog.gatesForFeature(id);
-        fields = Arrays.stream(SCALARS).filter(f -> gates.contains(f.getName()) || matches(f.getName(), prefixes))
-                .toArray(Field[]::new);
+        List<Field> matched = new ArrayList<>(8);
+        for (Field f : SCALARS) {
+            String name = f.getName();
+            if (gates.contains(name) || matches(name, prefixes)) {
+                matched.add(f);
+            }
+        }
+        fields = matched.toArray(new Field[0]);
     }
 
     private static boolean matches(String name, List<String> prefixes) {

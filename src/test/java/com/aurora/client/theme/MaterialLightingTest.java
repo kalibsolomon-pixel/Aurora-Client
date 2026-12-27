@@ -185,4 +185,48 @@ class MaterialLightingTest {
         assertEquals(MaterialLighting.bevelWidth(9 * scale, scale, MaterialLighting.Profile.DOME),
                 MaterialLighting.bevelWidth(9 * scale, scale, MaterialLighting.Profile.DOME, 18 * scale), 1e-9);
     }
+
+    @Test void threeSliceReconstructsNonPillAndPillFacesBitForBit() {
+        int fill = 0xff242834;
+        MaterialLighting.Profile[] profiles = {MaterialLighting.Profile.INSET, MaterialLighting.Profile.PRESSED};
+        float[] scales = {1.0f, 1.5f, 1.75f, 2.0f, 3.0f};
+        float[] heights = {16f, 20f, 24f};
+        float[] widths = {60f, 120f, 220f};
+        for (var profile : profiles) {
+            float top = profile == MaterialLighting.Profile.INSET ? -3f : -2f;
+            float bottom = profile == MaterialLighting.Profile.INSET ? -1f : -4f;
+            for (float scale : scales) {
+                int scaleInt = Math.max(1, Math.round(scale));
+                for (float h : heights) {
+                    int faceH = Math.max(1, Math.round(h * scale));
+                    for (float r : new float[]{0f, 4f, 6f, h * 0.5f}) {
+                        float rPx = Math.min(r * scale, faceH * 0.5f);
+                        float band = (float) MaterialLighting.bevelWidth(rPx, scaleInt, profile, faceH);
+                        int cap = (int) Math.ceil(Math.max(rPx, band)) + 1;
+                        int sliceFaceW = Math.max(2 * cap + 4, faceH);
+                        var sliceBake = new MaterialLighting.FaceBake(sliceFaceW, faceH, rPx, scaleInt, top, bottom, profile);
+                        for (float w : widths) {
+                            int targetW = Math.max(1, Math.round(w * scale));
+                            if (targetW <= sliceFaceW) continue;
+                            var fullBake = new MaterialLighting.FaceBake(targetW, faceH, rPx, scaleInt, top, bottom, profile);
+                            for (int y = 0; y < faceH; y++) {
+                                int midPixel = sliceBake.shade(fill, cap + 1, y);
+                                for (int x = 0; x < targetW; x++) {
+                                    if (MaterialLighting.distance(x + 0.5, y + 0.5, targetW, faceH, rPx) > 0) continue;
+                                    int fromSlice = x < cap
+                                            ? sliceBake.shade(fill, x, y)
+                                            : x >= targetW - cap
+                                            ? sliceBake.shade(fill, sliceFaceW - (targetW - x), y)
+                                            : midPixel;
+                                    int fromFull = fullBake.shade(fill, x, y);
+                                    assertEquals(fromFull, fromSlice,
+                                            "3-slice mismatch profile=" + profile + " s=" + scale + " h=" + h + " r=" + r + " at " + x + "," + y);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

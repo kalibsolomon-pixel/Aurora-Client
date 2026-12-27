@@ -10,4 +10,6 @@ import java.util.Set;
 public interface DeferredFontSet {
     void aurora$defer(List<GlyphProvider.Conditional> providers, Set<FontOption> options);
     boolean aurora$pending();
+    /** Opts this font set into lazy glyphsByWidth indexing so reload skips scanning fallback Unifont codepoints. */
+    void aurora$markFastSelect();
 }

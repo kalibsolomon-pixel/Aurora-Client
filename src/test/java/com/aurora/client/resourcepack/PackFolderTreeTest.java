@@ -145,4 +145,78 @@ class PackFolderTreeTest {
         var past = PackFolderTree.visibleRange(5, 0, 40, 4, 500, 200);
         assertTrue(past.isEmpty());
     }
+
+    @Test
+    void scanDiskHandlesNestingCaseSensitivityFingerprintChangesAndMissingRoot(@TempDir Path root) throws Exception {
+        // Missing / null roots return empty scans without throwing.
+        var emptyMissing = PackFolderTree.scanDisk(root.resolve("does-not-exist"), true);
+        assertTrue(emptyMissing.organizingFolders().isEmpty());
+        assertTrue(emptyMissing.packFingerprints().isEmpty());
+        var emptyNull = PackFolderTree.scanDisk(null, false);
+        assertTrue(emptyNull.organizingFolders().isEmpty());
+        assertTrue(emptyNull.packFingerprints().isEmpty());
+
+        // Root packs: .zip, uppercase .ZIP, and unpacked pack with pack.mcmeta + pack.png.
+        Path rootZip = root.resolve("Root.zip");
+        Files.writeString(rootZip, "zip-v1");
+        Path upperZip = root.resolve("CAPS.ZIP");
+        Files.writeString(upperZip, "caps-v1");
+        Path unpacked = root.resolve("Unpacked");
+        Files.createDirectories(unpacked);
+        Path mcmeta = unpacked.resolve("pack.mcmeta");
+        Path icon = unpacked.resolve("pack.png");
+        Files.writeString(mcmeta, "{\"pack\":{\"description\":\"v1\"}}");
+        Files.write(icon, new byte[]{1, 2, 3, 4});
+
+        // Nested organizing folders and packs (.Zip mixed case + nested unpacked).
+        Path pvp16 = root.resolve("PvP/16x");
+        Files.createDirectories(pvp16);
+        Files.writeString(pvp16.resolve("Sword.Zip"), "nested-zip");
+        Path nestedUnpacked = pvp16.resolve("NestedPack");
+        Files.createDirectories(nestedUnpacked);
+        Files.writeString(nestedUnpacked.resolve("pack.mcmeta"), "{\"pack\":{\"description\":\"nested\"}}");
+
+        // Empty folder + ignored dirs (.hidden, assets, META-INF).
+        Files.createDirectories(root.resolve("Empty"));
+        Files.createDirectories(root.resolve(".hidden/InsideHidden"));
+        Files.createDirectories(root.resolve("assets/minecraft"));
+        Files.createDirectories(root.resolve("META-INF/sub"));
+
+        // Optional symlink cycle guard (skipped gracefully where OS denies symlink privilege).
+        try {
+            Files.createSymbolicLink(pvp16.resolve("loop"), root);
+        } catch (UnsupportedOperationException | java.io.IOException | SecurityException ignored) {
+        }
+
+        // includeNestedPacks = false: discovers organizing folders, excludes nested packs from fingerprints.
+        var rootOnly = PackFolderTree.scanDisk(root, false);
+        assertEquals(Set.of("Empty", "PvP", "PvP/16x"), rootOnly.organizingFolders());
+        assertEquals(Set.of("file/Root.zip", "file/CAPS.ZIP", "file/Unpacked"), rootOnly.packFingerprints().keySet());
+
+        // includeNestedPacks = true: includes nested .Zip and unpacked pack as well.
+        var withNested = PackFolderTree.scanDisk(root, true);
+        assertEquals(Set.of("Empty", "PvP", "PvP/16x"), withNested.organizingFolders());
+        assertEquals(Set.of(
+                "file/Root.zip", "file/CAPS.ZIP", "file/Unpacked",
+                "file/PvP/16x/Sword.Zip", "file/PvP/16x/NestedPack"),
+                withNested.packFingerprints().keySet());
+
+        // Editing a ZIP under the same name changes its fingerprint.
+        String oldZipFp = withNested.packFingerprints().get("file/Root.zip");
+        Files.writeString(rootZip, "zip-v2-longer-payload");
+        var afterZipEdit = PackFolderTree.scanDisk(root, true);
+        assertNotEquals(oldZipFp, afterZipEdit.packFingerprints().get("file/Root.zip"));
+
+        // Editing pack.mcmeta changes the unpacked pack fingerprint.
+        String oldUnpackedFp = afterZipEdit.packFingerprints().get("file/Unpacked");
+        Files.writeString(mcmeta, "{\"pack\":{\"description\":\"v2-updated\"}}");
+        var afterMetaEdit = PackFolderTree.scanDisk(root, true);
+        assertNotEquals(oldUnpackedFp, afterMetaEdit.packFingerprints().get("file/Unpacked"));
+
+        // Editing pack.png in place changes the unpacked pack fingerprint even when pack.mcmeta is untouched.
+        String beforeIconFp = afterMetaEdit.packFingerprints().get("file/Unpacked");
+        Files.write(icon, new byte[]{1, 2, 3, 4, 5, 6, 7, 8});
+        var afterIconEdit = PackFolderTree.scanDisk(root, true);
+        assertNotEquals(beforeIconFp, afterIconEdit.packFingerprints().get("file/Unpacked"));
+    }
 }

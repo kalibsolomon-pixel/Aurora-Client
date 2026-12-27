@@ -114,11 +114,29 @@ public final class MaterialSurface {
         cached(g, x, y, w, h, radius, color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000, border, 0, false);
     }
 
+    private static net.minecraft.client.gui.screens.Screen lastUnifiedScreen;
+    private static long lastUnifiedGen = Long.MIN_VALUE;
+    private static boolean lastUnifiedValue;
+    private static int warmupUnifiedDepth;
+
+    /** Temporarily enables unified inspector treatment during off-screen title warmup measurement. */
+    public static void enterWarmupUnifiedScope() { warmupUnifiedDepth++; }
+    public static void exitWarmupUnifiedScope() { if (warmupUnifiedDepth > 0) warmupUnifiedDepth--; }
+
     /** Production screen context; includes the explicitly Aurora-styled vanilla selection screens. */
     public static boolean unified() {
+        if (warmupUnifiedDepth > 0) return true;
         Minecraft mc = Minecraft.getInstance();
-        return mc != null && (com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen && screen.unifiedTheme()
-                || com.aurora.client.screen.BrowserTheme.applies(com.aurora.client.adapter.NativeUi.screen(mc)));
+        if (mc == null) return false;
+        var screen = com.aurora.client.adapter.NativeUi.screen(mc);
+        long gen = ThemeManager.generation();
+        if (screen == lastUnifiedScreen && gen == lastUnifiedGen) return lastUnifiedValue;
+        boolean value = screen instanceof ThemedScreen ts && ts.unifiedTheme()
+                || com.aurora.client.screen.BrowserTheme.applies(screen);
+        lastUnifiedScreen = screen;
+        lastUnifiedGen = gen;
+        lastUnifiedValue = value;
+        return value;
     }
 
     /** Compatibility mapping for material-aware painters. */
@@ -188,23 +206,50 @@ public final class MaterialSurface {
         int pad = WindowBevel.SHADOW_PAD;
         int logicalW = Math.round(w) + 2 * pad, logicalH = Math.round(h) + 2 * pad;
         double scale = Math.min(guiScale, Math.sqrt((double) WINDOW_PIXEL_BUDGET / ((double) logicalW * logicalH)));
-        int width = Math.max(1, (int) Math.round(logicalW * scale)), height = Math.max(1, (int) Math.round(logicalH * scale));
-        double pixelSize = Math.max((double) logicalW / width, (double) logicalH / height);
+        int fullDevW = Math.max(1, (int) Math.round(logicalW * scale));
+        int fullDevH = Math.max(1, (int) Math.round(logicalH * scale));
+        double pixelSize = Math.max((double) logicalW / fullDevW, (double) logicalH / fullDevH);
         float band = (float) WindowBevel.rasterBandWidth(Math.min(w, h), radius, contentInset, pixelSize);
         // The next glass pass bends the backdrop across exactly this band (windows with their own capture).
         if (body == ThemeToken.WINDOW_FILL) WindowBevel.rememberBand(x, y, w, h, band);
+        int capPx = WindowBevel.sliceCapPixels(w, h, radius, band, pixelSize, pad, logicalW, fullDevW);
+        int tint = (Math.round(visibility * 255) << 24) | 0xffffff;
+        if (capPx > 0) {
+            var cache = ensureWindowThreeSlice(w, h, radius, band, pixelSize, windowFill, fill, outline,
+                    theme.blurRadius(), pad, logicalW, logicalH, fullDevW, fullDevH, capPx, scaleKey);
+            cache.blitWindowThreeSlice(g, Math.round(x) - pad, Math.round(y) - pad, logicalW, logicalH,
+                    fullDevW, capPx, capPx, tint);
+            return;
+        }
         long version = ThemeManager.generation() * 65537L + scaleKey;
         int recipe = Float.floatToIntBits(band) | Integer.MIN_VALUE;
-        var cache = TEMPLATES.get(version, width, height, w, h, radius, recipe, true, fill, outline);
+        var cache = TEMPLATES.get(version, fullDevW, fullDevH, w, h, radius, recipe, true, fill, outline);
         if (!cache.isCurrent(version)) {
-            cache.ensureSize(width, height);
+            cache.ensureSize(fullDevW, fullDevH);
             var finish = WindowBevel.finish(windowFill, outline, theme.blurRadius());
             var raster = new WindowBevel.Raster(w, h, radius, band, pixelSize, finish);
             cache.windowFace(raster, fill, pad, logicalW, logicalH);
             cache.commit(version);
         }
-        cache.blitAt(g, Math.round(x) - pad, Math.round(y) - pad, logicalW, logicalH,
-                (Math.round(visibility * 255) << 24) | 0xffffff);
+        cache.blitAt(g, Math.round(x) - pad, Math.round(y) - pad, logicalW, logicalH, tint);
+    }
+
+    private static UiLayerCache ensureWindowThreeSlice(float w, float h, float radius, float band, double pixelSize,
+                                                       int windowFill, int fill, int outline, int blurRadius,
+                                                       int pad, int logicalW, int logicalH, int fullDevW, int fullDevH,
+                                                       int capPx, int scaleKey) {
+        int sliceDevW = capPx + 4 + capPx;
+        long version = ThemeManager.generation() * 65537L + scaleKey;
+        int recipe = (Float.floatToIntBits(band) & ~1) | Integer.MIN_VALUE | 1;
+        var cache = TEMPLATES.get(version, sliceDevW, fullDevH, w, h, radius, recipe, true, fill, outline);
+        if (!cache.isCurrent(version)) {
+            cache.ensureSize(sliceDevW, fullDevH);
+            var finish = WindowBevel.finish(windowFill, outline, blurRadius);
+            var raster = new WindowBevel.Raster(w, h, radius, band, pixelSize, finish);
+            cache.windowFaceThreeSlice(raster, fill, pad, logicalW, logicalH, fullDevW, capPx, capPx);
+            cache.commit(version);
+        }
+        return cache;
     }
 
     /** A panel-tone fill under a floating container's text (the HUD editor guide), at {@code alpha}
@@ -546,26 +591,139 @@ public final class MaterialSurface {
     }
 
     private static final MaterialTemplates TEMPLATES = new MaterialTemplates();
-    private static int templateScale, templateRadius;
+    private static final int IDLE_RETIRE_FRAMES = 3600;
+    private static final long IDLE_RETIRE_MIN_NS = 120_000_000_000L; // at least 2 minutes of continuous gameplay
+    private static int idleGameplayFrames;
+    private static long idleGameplayStartNs;
+    private static int templateRadius;
     private static long templateGeneration=Long.MIN_VALUE;
 
-    /** Keep geometry across screens/resizes; the LRU bounds it. Theme and scale changes invalidate every template at an extraction boundary, and
-     * returning to gameplay releases them: no HUD draws these faces, so nothing is
-     * held while playing (2026-11-17). */
+    /** Pre-bakes the split menu's 3-slice window bevel template during idle warmup so Frame 2 never stalls. */
+    public static void warmSplitWindow() {
+        var space = com.aurora.client.ui.util.MenuScaleContext.splitMenuSpace();
+        if (space == null || space.menuScale() <= 0f) return;
+        var split = com.aurora.client.ui.util.SplitLayout.resolve(space.auroraWidth(), space.auroraHeight());
+        var frame = split.frame();
+        float w = frame.width(), h = frame.height();
+        if (w <= 0 || h <= 0) return;
+        var theme = ThemeManager.current();
+        int windowFill = theme.color(ThemeToken.WINDOW_FILL);
+        int outline = theme.color(ThemeToken.MATERIAL_BORDER_STRONG);
+        float guiScale = space.menuScale();
+        int scaleKey = space.scaleKey();
+        int radius = WINDOW_RADIUS;
+        float contentInset = frameInset(radius);
+        int pad = WindowBevel.SHADOW_PAD;
+        int logicalW = Math.round(w) + 2 * pad, logicalH = Math.round(h) + 2 * pad;
+        double scale = Math.min(guiScale, Math.sqrt((double) WINDOW_PIXEL_BUDGET / ((double) logicalW * logicalH)));
+        int fullDevW = Math.max(1, (int) Math.round(logicalW * scale));
+        int fullDevH = Math.max(1, (int) Math.round(logicalH * scale));
+        double pixelSize = Math.max((double) logicalW / fullDevW, (double) logicalH / fullDevH);
+        float band = (float) WindowBevel.rasterBandWidth(Math.min(w, h), radius, contentInset, pixelSize);
+        long gen = ThemeManager.generation();
+        if (templateRadius != AuroraTheme.RADIUS || templateGeneration != gen) {
+            disposeTemplates();
+            templateRadius = AuroraTheme.RADIUS; templateGeneration = gen;
+        }
+        idleGameplayFrames = 0;
+        idleGameplayStartNs = 0L;
+        int capPx = WindowBevel.sliceCapPixels(w, h, radius, band, pixelSize, pad, logicalW, fullDevW);
+        if (capPx > 0) {
+            ensureWindowThreeSlice(w, h, radius, band, pixelSize, windowFill, windowFill, outline,
+                    theme.blurRadius(), pad, logicalW, logicalH, fullDevW, fullDevH, capPx, scaleKey);
+            return;
+        }
+        long version = gen * 65537L + scaleKey;
+        int recipe = Float.floatToIntBits(band) | Integer.MIN_VALUE;
+        var cache = TEMPLATES.get(version, fullDevW, fullDevH, w, h, radius, recipe, true, windowFill, outline);
+        if (!cache.isCurrent(version)) {
+            cache.ensureSize(fullDevW, fullDevH);
+            var finish = WindowBevel.finish(windowFill, outline, theme.blurRadius());
+            var raster = new WindowBevel.Raster(w, h, radius, band, pixelSize, finish);
+            cache.windowFace(raster, windowFill, pad, logicalW, logicalH);
+            cache.commit(version);
+        }
+    }
+
+    /** Pre-bakes the shared horizontal 3-slice inset well template used by all SegmentedControls. */
+    public static void warmInset() {
+        var space = com.aurora.client.ui.util.MenuScaleContext.splitMenuSpace();
+        if (space == null || space.menuScale() <= 0f) return;
+        float scale = space.menuScale();
+        int scaleKey = space.scaleKey();
+        long gen = ThemeManager.generation();
+        if (templateRadius != AuroraTheme.RADIUS || templateGeneration != gen) {
+            disposeTemplates();
+            templateRadius = AuroraTheme.RADIUS; templateGeneration = gen;
+        }
+        idleGameplayFrames = 0;
+        float h = 20f, radius = 10f;
+        int fill = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_SUNKEN), 255);
+        int faceH = Math.max(1, Math.round(h * scale));
+        float rPx = Math.min(radius * scale, faceH * 0.5f);
+        int scaleInt = Math.max(1, Math.round(scale));
+        float band = (float) com.aurora.client.theme.MaterialLighting.bevelWidth(rPx, scaleInt, Light.INSET.profile, faceH);
+        int cap = (int) Math.ceil(Math.max(rPx, band)) + 1;
+        int sliceFaceW = Math.max(2 * cap + 4, faceH);
+        bakeThreeSlice(scale, scaleKey, faceH, sliceFaceW, radius, fill, 240, Light.INSET);
+    }
+
+    private static UiLayerCache bakeThreeSlice(float scale, int scaleKey, int faceH, int sliceFaceW, float radius,
+                                               int fill, int baseKind, Light light) {
+        int padding = Math.round(2 * scale);
+        int sliceDevW = sliceFaceW + 2 * padding;
+        int devH = faceH + 2 * padding;
+        int sliceKind = baseKind + light.ordinal() * 1024 + 0x10000;
+        long version = ((ThemeManager.generation() * 65537L + scaleKey) * 31 + fill) * 31;
+        float sliceW = sliceFaceW / scale;
+        float faceHLogical = faceH / scale;
+        var cache = TEMPLATES.get(version, sliceDevW, devH, sliceW, faceHLogical, radius, sliceKind, false, fill, 0);
+        if (!cache.isCurrent(version)) {
+            float pad = padding / scale;
+            cache.ensureSize(sliceDevW, devH);
+            cache.clear();
+            com.aurora.client.ui.util.ShapeRasterizer.drawRoundedRectAA(cache.sink(), scale, pad, pad, sliceW, faceHLogical, radius, fill);
+            cache.lightFace(padding, padding, sliceFaceW, faceH, radius * scale, scale,
+                    light.top, light.bottom, light.profile, light.glaze());
+            cache.commit(version);
+        }
+        return cache;
+    }
+
+    /** Keep geometry across screens/resizes; the LRU bounds it and each entry keys its own scale.
+     * Theme and radius changes invalidate every template at an extraction boundary, and returning
+     * to gameplay releases them after a grace period so extended gameplay holds no menu textures. */
     public static void beginFrame() {
         Minecraft mc=Minecraft.getInstance();
         if(mc==null) return;
-        com.aurora.client.screen.BrowserTheme.beginFrame(com.aurora.client.adapter.NativeUi.screen(mc));
-        if(com.aurora.client.adapter.NativeUi.screen(mc)==null) {
-            if(TEMPLATES.size()>0) disposeTemplates();
+        var screen = com.aurora.client.adapter.NativeUi.screen(mc);
+        com.aurora.client.screen.BrowserTheme.beginFrame(screen);
+        if(screen==null) {
+            lastUnifiedScreen = null;
+            lastUnifiedGen = Long.MIN_VALUE;
+            lastUnifiedValue = false;
+            if (TEMPLATES.size() > 0 && idleGameplayStartNs == 0L) {
+                idleGameplayStartNs = System.nanoTime();
+            }
+            if(TEMPLATES.size()>0 && ++idleGameplayFrames>=IDLE_RETIRE_FRAMES) {
+                if (System.nanoTime() - idleGameplayStartNs >= IDLE_RETIRE_MIN_NS) {
+                    disposeTemplates();
+                    idleGameplayFrames=0;
+                    idleGameplayStartNs=0L;
+                    com.aurora.client.ui.util.UiWarmup.onTemplatesRetired();
+                } else {
+                    idleGameplayFrames = IDLE_RETIRE_FRAMES;
+                }
+            }
             return;
         }
-        int scale = com.aurora.client.ui.util.MenuScaleContext.spaceFor(com.aurora.client.adapter.NativeUi.screen(mc)).scaleKey();
+        idleGameplayFrames=0;
+        idleGameplayStartNs=0L;
         int radius=AuroraTheme.RADIUS;
         long generation=ThemeManager.generation();
-        if(templateScale!=scale || templateRadius!=radius || templateGeneration!=generation) {
+        if(templateRadius!=radius || templateGeneration!=generation) {
             disposeTemplates();
-            templateScale=scale;templateRadius=radius;templateGeneration=generation;
+            templateRadius=radius;templateGeneration=generation;
         }
     }
 
@@ -621,6 +779,27 @@ public final class MaterialSurface {
             }
         }
         int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
+        // Horizontal 3-slice fast path for width-invariant non-glazed depth wells (Light.INSET / TRACK / PRESSED):
+        // bit-for-bit identical across all widths while sharing one compact template across screens.
+        // Require sliceFaceW = max(2*cap+4, faceH) < faceW so Math.min(sliceFaceW, faceH) == faceH == Math.min(faceW, faceH),
+        // keeping MaterialLighting's 12% shorter-side bevel cap exact for both pill and non-pill faces.
+        if (light != Light.FLAT && light.glaze().none() && !shadow && light.elevation == 0
+                && border == 0 && fill != 0 && kind != 2 && kind != 102 && !RenderUtil.isCapturing()) {
+            int padding = Math.round(2 * scale);
+            int faceW = Math.max(1, Math.round(w * scale)), faceH = Math.max(1, Math.round(h * scale));
+            float rPx = Math.min(radius * scale, Math.min(faceW, faceH) * 0.5f);
+            float band = (float) com.aurora.client.theme.MaterialLighting.bevelWidth(
+                    rPx, Math.max(1, Math.round(scale)), light.profile, Math.min(faceW, faceH));
+            int cap = (int) Math.ceil(Math.max(rPx, band)) + 1;
+            int sliceFaceW = Math.max(2 * cap + 4, faceH);
+            if (faceW > sliceFaceW) {
+                var slice = bakeThreeSlice(scale, scaleKey, faceH, sliceFaceW, radius, fill, kind, light);
+                slice.blitThreeSlicePixels(g, Math.round(x * scale) - padding, Math.round(y * scale) - padding,
+                        faceW + 2 * padding, padding + cap, padding + cap,
+                        (Math.round(opacity * 255) << 24) | 0xffffff);
+                return;
+            }
+        }
         // No accent halos (Spxctra simplification, 2026-10-30): selection is the wash and
         // one accent edge; a primary action is its strong fill. Glow added no information.
         // Padding has its own rounding. It must never steal a texel from one edge of the face.

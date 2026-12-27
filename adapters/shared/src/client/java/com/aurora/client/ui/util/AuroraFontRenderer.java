@@ -172,6 +172,7 @@ public class AuroraFontRenderer {
      */
     public static boolean compactUi() {
         if (drawingHud) return false;
+        if (warmupCompactDepth > 0) return true;
         Minecraft mc = Minecraft.getInstance();
         return mc != null && com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.ui.component.ThemedScreen themed
                 && themed.compactText();
@@ -211,6 +212,11 @@ public class AuroraFontRenderer {
      * reset at the frame boundary.
      */
     private static int windowScopeDepth;
+    private static int warmupCompactDepth;
+
+    /** Temporarily enables compact Aurora window text scope during idle title-screen layout warmup. */
+    public static void enterWarmupCompactScope() { warmupCompactDepth++; }
+    public static void exitWarmupCompactScope() { if (warmupCompactDepth > 0) warmupCompactDepth--; }
 
     /**
      * Whether {@code screen} is an Aurora window: a screen Aurora implements,
@@ -256,6 +262,7 @@ public class AuroraFontRenderer {
      */
     public static void beginTextFrame() {
         windowScopeDepth = 0;
+        warmupCompactDepth = 0;
         FontHook.claimRenderThread();
     }
 
@@ -328,6 +335,93 @@ public class AuroraFontRenderer {
     public static Component familySample(String label, AuroraConfig.FontType family) {
         var cfg = AuroraConfig.get();
         return Component.literal(applyCase(label)).withStyle(familyStyle(cfg, family, compactUi(), useSdf(cfg)));
+    }
+
+    /**
+     * Returns the active compact menu font styles in {@code [body, title, heading, caption]} order
+     * for idle pre-warming, regardless of whether an Aurora window is currently open.
+     * Index 0 and 1 hold the two distinct TTF weights ({@code body/caption} and {@code title/heading}).
+     */
+    public static java.util.List<net.minecraft.network.chat.Style> menuStylesForWarmup() {
+        if (com.aurora.client.health.MixinHealth.failed("MixinFont")) return java.util.List.of();
+        AuroraConfig cfg = AuroraConfig.get();
+        if (cfg.textRendererMode == null || cfg.textRendererMode == AuroraConfig.TextRendererMode.OFF) {
+            return java.util.List.of();
+        }
+        AuroraConfig.FontType active = cfg.activeFont;
+        if (active == null || active == AuroraConfig.FontType.SANSSERIF) return java.util.List.of();
+        String family = familyPath(active);
+        if (family == null) return java.util.List.of();
+        boolean sdf = useSdf(cfg);
+        Style body = familyStyle(cfg, active, true, sdf);
+        if (body == null) return java.util.List.of();
+        AuroraConfig.TextWeight weight = cfg.textWeight == null ? AuroraConfig.TextWeight.MEDIUM : cfg.textWeight;
+        AuroraConfig.TextWeight heavy = switch (weight) {
+            case REGULAR, MEDIUM -> AuroraConfig.TextWeight.SEMIBOLD;
+            case SEMIBOLD, BOLD -> AuroraConfig.TextWeight.BOLD;
+        };
+        boolean italic = (cfg.textItalic || active == AuroraConfig.FontType.INTER_ITALIC) && hasItalicFile(active);
+        AuroraConfig.TextSize textSize = cfg.textSize != null ? cfg.textSize : AuroraConfig.TextSize.DEFAULT;
+        String it = italic ? "_italic" : "";
+        String sdfSuffix = sdf ? "_sdf" : "";
+        Style title = body.withFont(new net.minecraft.network.chat.FontDescription.Resource(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora",
+                        family + "_" + heavy.suffix() + it + textSize.titleSuffix() + sdfSuffix)));
+        Style heading = body.withFont(new net.minecraft.network.chat.FontDescription.Resource(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora",
+                        family + "_" + heavy.suffix() + it + textSize.headingSuffix() + sdfSuffix)));
+        Style caption = body.withFont(new net.minecraft.network.chat.FontDescription.Resource(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora",
+                        family + "_" + weight.suffix() + it + textSize.captionSuffix() + sdfSuffix)));
+        Style bodyNormal = familyStyle(cfg, active, false, sdf);
+        return bodyNormal != null
+                ? java.util.List.of(body, title, heading, caption, bodyNormal)
+                : java.util.List.of(body, title, heading, caption);
+    }
+
+    /**
+     * Returns {@link #menuStylesForWarmup()} deduplicated by resolved {@code FontDescription},
+     * preserving order so both compact weights, title/heading/caption, and the non-compact
+     * HUD/editor face are warmed without repeating identical font ids.
+     */
+    public static java.util.List<net.minecraft.network.chat.Style> distinctSdfWarmupStyles() {
+        var all = menuStylesForWarmup();
+        if (all.size() <= 1) return all;
+        var seen = new java.util.LinkedHashMap<net.minecraft.network.chat.FontDescription, net.minecraft.network.chat.Style>(all.size() * 2);
+        for (Style style : all) {
+            if (style != null) seen.putIfAbsent(style.getFont(), style);
+        }
+        return java.util.List.copyOf(seen.values());
+    }
+
+    /** Pre-measures vertical ink bounds and centered ink midpoints for common menu chrome labels. */
+    public static void warmTextMetrics(Font font, java.util.List<Style> styles) {
+        if (font == null || styles == null || styles.isEmpty()) return;
+        for (Style style : styles) {
+            ink(font, style);
+        }
+        Style body = styles.getFirst();
+        var language = net.minecraft.locale.Language.getInstance();
+        if (inkMidFont != font || inkMidLanguage != language) {
+            INK_MID.clear(); INK_MID_VANILLA.clear(); inkMidFont = font; inkMidLanguage = language;
+            lastInkMidStyle = null; lastInkMidMap = null;
+        }
+        var cache = INK_MID.computeIfAbsent(body, k -> new java.util.HashMap<>());
+        Style noUnderline = body.withUnderlined(false);
+        for (String label : new String[]{"Features", "Settings", "Profiles", "Done", "Reset", "Normal", "Zoom"}) {
+            if (cache.containsKey(label)) continue;
+            FormattedCharSequence seq = withCustomFont(
+                    FormattedCharSequence.forward(label, net.minecraft.network.chat.Style.EMPTY), noUnderline);
+            float[] span = {Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY};
+            font.prepareText(seq, 0, 0, 0xffffffff, false, false, 0).visit(new Font.GlyphVisitor() {
+                @Override public void acceptGlyph(net.minecraft.client.gui.font.TextRenderable.Styled glyph) {
+                    span[0] = Math.min(span[0], glyph.left());
+                    span[1] = Math.max(span[1], glyph.right());
+                }
+            });
+            float mid = span[1] > span[0] ? (span[0] + span[1]) / 2f : font.width(seq) / 2f;
+            cache.put(label, mid);
+        }
     }
 
     private static net.minecraft.network.chat.Style familyStyle(AuroraConfig cfg, AuroraConfig.FontType active,
@@ -490,6 +584,7 @@ public class AuroraFontRenderer {
      */
     private static boolean isAuroraSurface() {
         if (drawingHud) return false;
+        if (warmupCompactDepth > 0) return true;
         boolean hookFailed = com.aurora.client.health.MixinHealth.failed(SCREEN_SCOPE_MIXIN);
         boolean auroraScreen = false;
         if (hookFailed) {

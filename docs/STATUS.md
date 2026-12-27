@@ -1,7 +1,24 @@
 # Aurora Client status
 
-Updated 2026-12-23. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-27. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
+
+## Iris shader packs
+
+Aurora uses the standard line renderer for hitboxes and outlines while an Iris
+pack is active. Alternative Glint uses the original enchantment texture and
+the pack's glint shader. Armor and trim hit tinting pause to preserve the
+pack's material and depth handling. Turning the pack off restores the saved
+settings. On 26.2 the OpenGL texture cache also refreshes its mip ranges
+when Iris gives control back.
+
+## Gameplay test
+
+Directional motion blur now smooths turns between mouse reports at high frame
+rates. Turning off world effects, leaving a world or encountering a shader
+failure clears the previous world and its motion history. Textures stay in
+the existing retirement queue until safe to close. Ephemera and Aurora also
+coordinate which client samples mouse movement each frame.
 
 ## Aurora Client 3.16.2
 
@@ -101,6 +118,13 @@ With **Custom Title Screen** enabled, In-Game Account Switcher (IAS) 9.0.8 for F
 **December 17**. Appearance offers optional feature categories and previews each bundled font in its own face. Resource Packs keeps the world visible during play. The [Pulsar dashboard](PULSAR.md) shares Aurora's sidebar, controls and menu scale. Desktop spectrum analysis requires a separate local opt-in under Media Controls. On Windows, use Next Output if the player routes to a different audio device. See the [settings guide](SETTINGS_TREE.md).
 
 ## Structure and integration
+
+**Menu opening and screen transitions** (2026-12-27)
+
+- Deferred font provider selection (`FontSetDeferredMixin`, `DeferredFontSet`), O(W×H) two-sweep EDT SDF glyph generation (`SdfDistanceField`), batched icon atlas uploads (`MaterialIconRenderer`), horizontal 3-slice window bevel and depth-well templates (`WindowBevel.sliceCapPixels`, `UiLayerCache.windowFaceThreeSlice`/`blitWindowThreeSlice`, `MaterialSurface.bakeThreeSlice`), and idle title/loading/pause-screen incremental warmup (`UiWarmup`, zero steps during active gameplay/chat/inventory) cut cold split-menu opening time on Minecraft 26.4.1 (`1120×900`, 3-boot median) from 372.9 ms to 38.49 ms on OpenGL (**9.7×**) and from 332.4 ms to 31.37 ms on Native Vulkan (**10.6×**).
+- Heavy inspector switches improved **5.8×–16.3×** (Overlays 16.3× GL / 14.1× VK, Animations 6.8× / 8.4×, Crosshair 5.8× / 6.8×, Performance 7.7× / 5.7×); warm reopens and Features↔Settings↔Profiles transitions reuse widgets and screens in place down to ~0.9–1.2 ms open cost (near the ~0.90 ms vanilla empty-screen floor).
+- Resource Packs moves disk scanning off the render thread with single-pass file/icon fingerprinting (`PackFolderTree.scanDisk`), reconciles provisional startup snapshots before refreshing the repository, eliminates O(n²) control group attachment (`SemanticControlGroup`) and selected-row movement checks, and clears translated metadata on resource reload (`ResourcePackManagerScreen.open`: 4.2× GL / 5.0× VK).
+- Verified on 26.4.1 OpenGL (0.028–0.043 ms mean, 0.052–0.090 ms p95) and Native Vulkan (0.017–0.022 ms mean, 0.023–0.040 ms p95) via `tools/overhead_check.py` (4/4 judged runs within budget, 0 glass, 0 fills, all 202 mixins applied), plus a 19-capture live visual sweep across 26.4.1 OpenGL, 26.4.1 Native Vulkan, and 1.21.11 OpenGL spanning fractional 1.75× and AUTO scales, 0.30/0.82/1.00 opacities, live resize, and resource reload.
 
 **Directional motion blur and Ephemera compatibility** (2026-12-26)
 

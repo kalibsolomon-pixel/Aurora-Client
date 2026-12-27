@@ -90,23 +90,30 @@ public class PairSetting extends FeatureSetting {
     private long decidedKey = Long.MIN_VALUE;
 
     @Override
-    protected void measureCompactChildren(int width) {
-        long key = compactMeasurementKey();
+    protected void measureCompactChildren(int width, net.minecraft.client.gui.Font font, boolean inspector, long key) {
         if (width != decidedWidth || key != decidedKey) {
             decidedWidth = width;
             decidedKey = key;
-            stacked = width < 264 && com.aurora.client.ui.component.MaterialSurface.inspector();
-            for (FeatureSetting part : parts) {
-                part.pageTrack(SettingRowLayout.SHORT_TRACK_W);
-                part.measureCompact(half(width));
-                stacked |= part.labelCrowded();
+            stacked = width < 264 && inspector;
+            if (!stacked) {
+                int halfW = half(width);
+                for (FeatureSetting part : parts) {
+                    part.pageTrack(SettingRowLayout.SHORT_TRACK_W);
+                    part.measureCompact(halfW, font, inspector, key);
+                    if (part.labelCrowded()) {
+                        stacked = true;
+                        break;
+                    }
+                }
             }
         }
         int track = pageTrackLength() > 0 ? pageTrackLength() : SettingRowLayout.TRACK_W;
+        int childTrack = sideBySide() ? SettingRowLayout.SHORT_TRACK_W : track;
+        int childWidth = widthOf(width);
         for (FeatureSetting part : parts) {
             if (!part.isVisible()) continue;
-            part.pageTrack(sideBySide() ? SettingRowLayout.SHORT_TRACK_W : track);
-            part.measureCompact(widthOf(width));
+            part.pageTrack(childTrack);
+            part.measureCompact(childWidth, font, inspector, key);
         }
     }
 

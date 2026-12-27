@@ -262,4 +262,62 @@ class SplitMenuTest {
         int refocused = click.indexOf("if (navigatedInPlace) sidebar.focusInstantSearch(this)");
         assertTrue(refocused > dispatched && refocused < click.indexOf("return true;", dispatched));
     }
+
+    @Test void resizePreservesStateWhileReturnReinitializesDestination() {
+        String host = SourceTree.read("screen/FeatureDetailScreen.java");
+        int start = host.indexOf("protected void repositionElements()");
+        assertTrue(start >= 0);
+        String body = host.substring(start, host.indexOf("\n    }", start));
+        int flagRead = body.indexOf("boolean returning = transientStateClosed;");
+        int earlyResize = body.indexOf("if (!returning) {");
+        int superResize = body.indexOf("super.repositionElements();", earlyResize);
+        assertTrue(flagRead >= 0 && earlyResize > flagRead && superResize > earlyResize,
+                "live resize must return early before running return-reopen hooks");
+        assertTrue(body.contains("!sidebar.isArranging()"));
+        int pageChangedBlock = body.indexOf("if (pageChanged) {");
+        assertTrue(pageChangedBlock > 0);
+        assertTrue(body.indexOf("recordEdits();", pageChangedBlock) > pageChangedBlock);
+        assertTrue(body.indexOf("this.fittedTitleRoom = -1;", pageChangedBlock) > pageChangedBlock);
+        assertTrue(body.contains("refreshEditBaseline(pageChanged);"));
+    }
+
+    @Test void arrangementAndTabSwitchesKeepCleanSidebarStateAndTabOrder() {
+        String menu = SourceTree.read("screen/SplitMenu.java");
+        assertTrue(menu.contains("boolean wasArranging = arranging;"));
+        assertTrue(menu.contains("keptDetail = wasArranging ? null : host;"));
+        assertTrue(menu.contains("if (search != null) search.setValue(\"\");"));
+
+        String detail = SourceTree.read("screen/FeatureDetailScreen.java");
+        assertTrue(detail.contains("int base = 3000 + settingIndices.getOrDefault(setting, 999) * 4096;"));
+        assertTrue(detail.contains("if (controls.isEmpty()) registeredSettingControls.remove(setting);"));
+        assertTrue(detail.contains("for (var entry : registeredSettingControls.entrySet())"));
+        assertTrue(detail.contains("control.setScrollFocusTarget(false);"));
+
+        String page = SourceTree.read("screen/InspectorPage.java");
+        assertTrue(page.contains("row instanceof com.aurora.client.screen.setting.ParticleConfigSetting"));
+
+        String setting = SourceTree.read("screen/setting/FeatureSetting.java");
+        assertTrue(setting.contains("SettingRowLayout.inspectorTrackWidth(innerWidth, trackW)"),
+                "inspector slider track must size against innerWidth so wide single-column rows never squash labels");
+
+        String hudEditor = SourceTree.read("screen/HudEditorScreen.java");
+        assertTrue(hudEditor.contains("setTabOrderGroup(1000 +"));
+    }
+
+    @Test void resourcePackManagerReconcilesProvisionalSnapshotsAndVanillaMovementPredicates() {
+        String packs = SourceTree.read("screen/ResourcePackManagerScreen.java");
+        assertTrue(packs.contains("new DiskSnapshot(packDir, nested, scan, false)"),
+                "startup seed must remain provisional until reconciled against live repository");
+        assertTrue(packs.contains("prev.authoritative()"));
+        int rescan = packs.indexOf("private void rescanDiskAndModel(boolean reloadRepo)");
+        assertTrue(rescan >= 0);
+        String rescanBody = packs.substring(rescan, packs.indexOf("\n    }", rescan));
+        assertTrue(rescanBody.indexOf("PackFolderTree.scanDisk(packDir, nested)") < rescanBody.indexOf("model.findNewPacks()"),
+                "disk scan must precede repository reload so mid-reload drops cannot be missed");
+        assertTrue(packs.contains("private PackCompatibility compatibilityOf(PackSelectionModel.Entry entry)"));
+        assertTrue(packs.contains("boolean canUp = i > 0 && !fixedFlags[i - 1];"));
+        assertTrue(packs.contains("boolean canDown = i + 1 < selCount && !fixedFlags[i + 1];"));
+        assertFalse(packs.contains("!selfFixed"));
+        assertTrue(packs.contains("upBtn.setTabOrderGroup(rowTabBase);"));
+    }
 }

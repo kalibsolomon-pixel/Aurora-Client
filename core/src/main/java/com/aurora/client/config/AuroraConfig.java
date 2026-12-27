@@ -92,6 +92,11 @@ public class AuroraConfig implements Cloneable {
         return GSON.fromJson(GSON.toJsonTree(DEFAULTS), AuroraConfig.class);
     }
 
+    /** Shared immutable snapshot of factory defaults for internal read-only comparisons (no Gson copy). */
+    static AuroraConfig defaultsReadOnly() {
+        return DEFAULTS;
+    }
+
     /**
      * Reset every {@code public}, non-static, non-final field on the live
      * config whose name starts with {@code camelCasePrefix} back to its
