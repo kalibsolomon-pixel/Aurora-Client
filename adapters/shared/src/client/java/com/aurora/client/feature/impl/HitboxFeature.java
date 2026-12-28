@@ -23,12 +23,8 @@ public class HitboxFeature implements Feature {
     @Override
     public void onTick(Minecraft client) {
         AuroraConfig cfg = AuroraConfig.get();
-        // Optional master keybind — toggles both self and target hitbox
-        // halves together so the feature-tile state matches Aurora UI.
         if (toggleEdge.justPressed(cfg.hitboxToggleKey)) {
-            boolean on = !(cfg.hitboxEnabled || cfg.hitboxTargetEnabled);
-            cfg.hitboxEnabled = on;
-            cfg.hitboxTargetEnabled = on;
+            cfg.hitboxEnabled = !cfg.hitboxEnabled;
         }
     }
 }

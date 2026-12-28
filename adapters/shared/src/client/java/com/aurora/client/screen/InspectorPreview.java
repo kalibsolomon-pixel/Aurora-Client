@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.HitboxSettings;
 import com.aurora.client.hud.CrosshairGeometry;
 import com.aurora.client.hud.CrosshairRenderer;
 import com.aurora.client.screen.setting.FeatureSetting;
@@ -81,6 +82,10 @@ final class InspectorPreview extends FeatureSetting {
         this.label = kind.label;
         this.previewLabel = this.label;
         this.choices = createChoices(false);
+    }
+
+    void hitboxSelection(java.util.function.Supplier<HitboxSettings.Type> selection) {
+        hudPreview.hitboxSelection = selection;
     }
 
     void resetTransientState() {

@@ -26,6 +26,7 @@ public final class ConfigSnapshot {
         var copy = source.shallowCopy();
         copy.pulsarSettings = source.pulsarSettings == null ? null : source.pulsarSettings.snapshotCopy();
         copy.theme = copyTheme(source.theme);
+        copy.hitboxGroups = source.hitboxGroups.snapshotCopy();
         copy.crosshairCustomPixels = pixels(source.crosshairCustomPixels);
         copy.crosshairIndicatorCustomPixels = pixels(source.crosshairIndicatorCustomPixels);
         copy.favoriteFeatureIds = list(source.favoriteFeatureIds);
@@ -70,7 +71,7 @@ public final class ConfigSnapshot {
         } catch (IllegalAccessException e) { throw new IllegalStateException(field.getName(), e); }
     }
 
-    // The five mutable value types detached above contain only immutable fields (ConfigSnapshotTest).
+    // Traverse the detached hitbox groups down to their scalar styles.
     // Compare those fields directly to avoid encoding waypoints and layouts on the client.
     private static final ClassValue<Field[]> MEMBERS = new ClassValue<>() {
         @Override protected Field[] computeValue(Class<?> type) {
@@ -96,12 +97,13 @@ public final class ConfigSnapshot {
             for (Object value : a) if (!sameValue(value, other.next())) return false;
             return true;
         }
-        if (saved instanceof ThemeDefinition || saved instanceof dev.phenomena.config.Config
+        if (saved instanceof HitboxSettings || saved instanceof HitboxSettings.Group || saved instanceof HitboxSettings.Style
+                || saved instanceof ThemeDefinition || saved instanceof dev.phenomena.config.Config
                 || saved instanceof AuroraConfig.Waypoint || saved instanceof AuroraConfig.ModuleLayout
                 || saved instanceof AuroraConfig.ItemScaleData) {
             if (!saved.getClass().isInstance(live)) return false;
             for (Field member : MEMBERS.get(saved.getClass()))
-                if (!Objects.equals(member.get(saved), member.get(live))) return false;
+                if (!sameValue(member.get(saved), member.get(live))) return false;
             return true;
         }
         return Objects.deepEquals(saved, live);

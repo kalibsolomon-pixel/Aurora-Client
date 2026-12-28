@@ -37,7 +37,7 @@ class Wave6bPvpWorldHudAndStreamerTest {
         assertTrue(hitbox.contains("dragon.getSubEntities()"), "EnderDragon sub-part hitboxes must render");
 
         String visible = SourceTree.read("hud/HitboxVisibleEntities.java");
-        assertTrue(visible.contains("if (!cfg.hitboxEnabled)"), "target-only hitbox must skip visible-entity recording");
+        assertTrue(visible.contains("if (!cfg.hitboxEnabled)"), "disabled hitboxes must skip visible-entity recording");
     }
 
     @Test

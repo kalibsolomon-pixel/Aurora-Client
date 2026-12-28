@@ -809,61 +809,9 @@ public final class FeatureRegistry {
                                 .visibleWhen(() -> cfg.crosshairAttackIndicatorEnabled)
                 ));
         addWithSettings("hitbox",
-                "Draws entity hitboxes with your own color, line width, and optional eye-level and look-direction lines — a cleaner, always-on replacement for vanilla's F3+B boxes. Seeing exact hitboxes helps you understand reach and where an entity can actually be hit.",
-                () -> cfg.hitboxEnabled || cfg.hitboxTargetEnabled,
-                v -> { cfg.hitboxEnabled = v; cfg.hitboxTargetEnabled = v; },
-                List.of(
-                        new KeybindSetting("Toggle Key",
-                                () -> cfg.hitboxToggleKey, v -> cfg.hitboxToggleKey = v).resetDefault(() -> defaults.hitboxToggleKey).keyId("key.aurora.hitbox_toggle")
-                                .description("Toggle entity and target hitboxes together."),
-                        new SectionHeaderSetting("Default"),
-                        new ColorSetting("Hitbox Color",
-                                () -> cfg.hitboxColor, v -> cfg.hitboxColor = v).resetDefault(() -> defaults.hitboxColor)
-                                .description("Color and opacity of entity hitboxes."),
-                        SliderSetting.of("Line Width",
-                                () -> cfg.hitboxLineWidth,
-                                v -> cfg.hitboxLineWidth = v, 0.5, 6.0, 0.5).resetDefault(() -> defaults.hitboxLineWidth)
-                                .description("Thickness of the hitbox outline in screen pixels."),
-                        new BooleanSetting("Eye-Level Line",
-                                () -> cfg.hitboxEyeLine, v -> cfg.hitboxEyeLine = v).resetDefault("hitboxEyeLine", () -> defaults.hitboxEyeLine)
-                                .description("Draws a box at eye height inside the hitbox, matching vanilla F3+B."),
-                        new BooleanSetting("Look Direction",
-                                () -> cfg.hitboxLookDirection, v -> cfg.hitboxLookDirection = v).resetDefault("hitboxLookDirection", () -> defaults.hitboxLookDirection)
-                                .description("Draws a line from each entity's eye showing which way it's facing."),
-                        SliderSetting.of("Look Length",
-                                () -> cfg.hitboxLookLength, v -> cfg.hitboxLookLength = v, 0.1, 20.0, 0.5).resetDefault(() -> defaults.hitboxLookLength)
-                                .description("Length of the look-direction line, in blocks.")
-                                .disabled(() -> !cfg.hitboxLookDirection && !cfg.hitboxTargetLookDirection),
-
-                        new SectionFooterSetting("Turn on either Look Direction switch to adjust the shared length.")
-                                .visibleWhen(() -> !cfg.hitboxLookDirection && !cfg.hitboxTargetLookDirection),
-                        new SectionHeaderSetting("Targeted"),
-                        new SectionFooterSetting("Targets use the default line width and shared look length."),
-                        new ColorSetting("Targeted Color",
-                                () -> cfg.hitboxTargetColor, v -> cfg.hitboxTargetColor = v).resetDefault(() -> defaults.hitboxTargetColor)
-                                .description("Highlight color for the entity you're aiming at."),
-                        new BooleanSetting("Targeted Eye-Level Line",
-                                () -> cfg.hitboxTargetEyeLine, v -> cfg.hitboxTargetEyeLine = v).resetDefault("hitboxTargetEyeLine", () -> defaults.hitboxTargetEyeLine)
-                                .description("Draws the eye-level box on the entity you're aiming at."),
-                        new BooleanSetting("Targeted Look Direction",
-                                () -> cfg.hitboxTargetLookDirection, v -> cfg.hitboxTargetLookDirection = v).resetDefault("hitboxTargetLookDirection", () -> defaults.hitboxTargetLookDirection)
-                                .description("Draws the facing line on the entity you're aiming at."),
-
-                        new SectionHeaderSetting("Projectile"),
-                        new SectionFooterSetting("Projectiles use the default or targeted style until you enable a separate color and width."),
-                        new BooleanSetting("Separate Projectile Color",
-                                () -> cfg.hitboxProjectileColorEnabled, v -> cfg.hitboxProjectileColorEnabled = v).resetDefault("hitboxProjectileColorEnabled", () -> defaults.hitboxProjectileColorEnabled)
-                                .description("Use a separate color for arrows, fireballs and other projectiles."),
-                        new ColorSetting("Projectile Color",
-                                () -> cfg.hitboxProjectileColor, v -> cfg.hitboxProjectileColor = v).resetDefault(() -> defaults.hitboxProjectileColor)
-                                .description("Color used for projectile hitboxes when Separate Projectile Color is on.")
-                                .disabled(() -> !cfg.hitboxProjectileColorEnabled),
-                        SliderSetting.of("Projectile Line Width",
-                                () -> cfg.hitboxProjectileLineWidth,
-                                v -> cfg.hitboxProjectileLineWidth = v, 0.5, 6.0, 0.5).resetDefault(() -> defaults.hitboxProjectileLineWidth)
-                                .description("Line thickness of projectile hitboxes.")
-                                .disabled(() -> !cfg.hitboxProjectileColorEnabled)
-                ));
+                "Choose which players, passive mobs, neutral mobs, hostile mobs, dropped items, projectiles, vehicles and other entities show hitboxes. Customize the entity under your crosshair separately.",
+                () -> cfg.hitboxEnabled, v -> cfg.hitboxEnabled = v,
+                new HitboxEditor(cfg, defaults).rows());
 
         addWithSettings("hit_color",
                 "Recolors the red flash that overlays an entity when it takes damage. A brighter or more saturated flash makes it much easier to confirm your hits landed during a fast fight — useful feedback in PvP and mob grinding.",

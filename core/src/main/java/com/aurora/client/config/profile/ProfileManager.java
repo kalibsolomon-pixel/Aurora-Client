@@ -201,7 +201,6 @@ public class ProfileManager {
         settings.infoEnabled = !recording;
         settings.showCoords = false;
         settings.hitboxEnabled = false;
-        settings.hitboxTargetEnabled = false;
         settings.worldMapEnabled = false;
         settings.deathWaypointEnabled = false;
         return createCopy(capture(settings), recording ? "Recording" : "Performance");
@@ -1272,6 +1271,7 @@ public class ProfileManager {
         // structured "theme" object so old profiles keep their customization.
         if (p != null) {
             ThemeMigrator.migrateProfileFields(p.fields, LOGGER);
+            com.aurora.client.config.HitboxMigrator.migrate(p.fields);
             PlayerHealthMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.NametagMigrator.migrateProfile(p.fields);
             com.aurora.client.config.FireOverlayMigrator.migrateProfileFields(p.fields, LOGGER);
@@ -1497,6 +1497,7 @@ public class ProfileManager {
             String key = entry.getKey();
             JsonElement value = entry.getValue();
             if (value == null || value.isJsonNull() || key.equals("keybindVersion")) return false;
+            if (key.equals("hitboxTargetEnabled")) return value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean();
             if (key.equals("motionBlurDirectional")) return value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean();
             return profileFieldNames().contains(key);
         }))

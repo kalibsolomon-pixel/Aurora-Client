@@ -27,6 +27,68 @@ class ConfigSafetyNetTest {
     @TempDir
     Path tempDir;
 
+    @Test void legacyHitboxesMigrateOnDiskAndOnProfileSwitch() throws Exception {
+        Files.writeString(tempDir.resolve("aurora.json"), """
+                {"hitboxEnabled":false,"hitboxTargetEnabled":true,"hitboxColor":123,
+                 "hitboxTargetColor":456,"hitboxLineWidth":3.5,"hitboxLookLength":7,
+                 "hitboxTargetLookDirection":true,"hitboxProjectileColorEnabled":true,
+                 "hitboxProjectileColor":789,"hitboxProjectileLineWidth":5}
+                """);
+        AuroraConfig.load();
+        var cfg = AuroraConfig.get();
+        assertTrue(cfg.hitboxEnabled);
+        var boxes = cfg.hitboxGroups;
+        assertNull(boxes.hostile.resolve(false));
+        assertEquals(123, boxes.passive.normal.color);
+        assertEquals(456, boxes.players.resolve(true).color);
+        assertEquals(3.5, boxes.players.targeted.width);
+        assertEquals(7, boxes.players.targeted.lookLength);
+        assertTrue(boxes.players.targeted.lookDirection);
+        assertEquals(789, boxes.projectiles.targeted.color);
+        assertEquals(5, boxes.projectiles.normal.width);
+        assertTrue(AuroraConfig.saveBlocking());
+        AuroraConfig.load();
+        cfg = AuroraConfig.get();
+        assertFalse(cfg.hitboxGroups.players.showNormal);
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.flushPending(5000));
+        Files.writeString(tempDir.resolve("profiles/Legacy.json"), """
+                {"name":"Legacy","fields":{"hitboxEnabled":true,"hitboxTargetEnabled":false,
+                 "hitboxColor":321,"hitboxProjectileColorEnabled":false}}
+                """);
+        manager.load();
+        assertTrue(manager.switchTo("Legacy"));
+        assertEquals(321, cfg.hitboxGroups.projectiles.resolve(false).color);
+        assertNull(cfg.hitboxGroups.players.resolve(true));
+        assertTrue(manager.switchTo("default"));
+        assertEquals(789, cfg.hitboxGroups.projectiles.targeted.color);
+    }
+
+    @Test void hitboxGroupsRoundTripThroughGameplaySharingAndReset() {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var cfg = AuroraConfig.get();
+        var prefs = new FeaturePreferences("hitbox", List.of("hitbox"));
+        assertFalse(prefs.modified(cfg));
+        cfg.hitboxGroups.neutral.showNormal = false;
+        cfg.hitboxGroups.players.targeted.width = 4.5;
+        cfg.hitboxGroups.items.enabled = false;
+        assertTrue(prefs.modified(cfg));
+        String shared = manager.exportActive(PortableProfile.Section.GAMEPLAY);
+        assertFalse(manager.exportActive(PortableProfile.Section.APPEARANCE).contains("hitboxGroups"));
+        AuroraConfig.resetByPrefix("hitbox");
+        assertFalse(prefs.modified(cfg));
+        assertTrue(cfg.hitboxGroups.items.enabled);
+        assertThrows(IllegalArgumentException.class, () -> manager.importCopy(shared.replace("4.5", "1000.0")));
+        assertTrue(manager.switchTo(manager.importCopy(shared)));
+        assertEquals(4.5, cfg.hitboxGroups.players.targeted.width);
+        assertFalse(cfg.hitboxGroups.items.enabled);
+        assertFalse(cfg.hitboxGroups.neutral.showNormal);
+        assertTrue(cfg.hitboxGroups.passive.showNormal);
+    }
+
     @Test void historySurvivesReloadAndRestoresAnInactiveCopy() throws Exception {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();
@@ -261,7 +323,7 @@ class ConfigSafetyNetTest {
             String text = manager.exportActive(section);
             assertFalse(text.contains("streamer"));
             assertFalse(text.contains("shareAuroraLogo"));
-            assertEquals(text.contains("hitboxEnabled"), text.contains("hitboxColor"));
+            assertEquals(text.contains("hitboxEnabled"), text.contains("hitboxGroups"));
             assertEquals(text.contains("hitColorEnabled"), text.contains("\"hitColor\""));
             assertEquals(text.contains("armorHudEnabled"), text.contains("armorHudBgMode"));
         }
@@ -575,9 +637,9 @@ class ConfigSafetyNetTest {
         assertTrue(profiles.switchTo(recording));
         assertTrue(live.memoryEnabled);
         assertFalse(live.memoryAutoRecord || live.memoryContinueAcrossServers);
-        assertFalse(live.hitboxEnabled || live.hitboxTargetEnabled || live.worldMapEnabled);
+        assertFalse(live.hitboxEnabled || live.worldMapEnabled);
         assertTrue(profiles.switchTo(profiles.createGuided(false)));
-        assertFalse(live.hitboxEnabled || live.hitboxTargetEnabled || live.worldMapEnabled || live.memoryEnabled);
+        assertFalse(live.hitboxEnabled || live.worldMapEnabled || live.memoryEnabled);
     }
 
     @Test void indexReconcilesExternalFilesAndRejectsStaleReads() throws Exception {

@@ -1150,8 +1150,7 @@ public class AuroraConfig implements Cloneable {
     public int toggleSprintKey = 13;  // SDL scancode J
     public int toggleSneakKey  = 14;  // SDL scancode K
     public int hudEditorKey    = 229; // SDL scancode Right Shift
-    /** Press to toggle the hitbox sub-toggles ({@link #hitboxEnabled} +
-     *  {@link #hitboxTargetEnabled}) on/off together. -1 = unbound. */
+    /** Toggle all hitbox groups without changing their individual settings. */
     public int hitboxToggleKey = -1;
     /** Press to call {@code TotemPopFeature.resetAll()}. -1 = unbound. */
     public int totemResetKey   = -1;
@@ -1310,20 +1309,9 @@ public class AuroraConfig implements Cloneable {
         return out;
     }
 
-   // ----Hitboxes----
-   public boolean hitboxEnabled = true;
-    public boolean hitboxEyeLine = true;
-    public boolean hitboxLookDirection = true;
-    public double hitboxLookLength = 2.0;
-    public int hitboxColor = 0xFFFFFFFF;
-    public double hitboxLineWidth = 2.0;          // line width in pixels (GPU-expanded)
-    public boolean hitboxProjectileColorEnabled = false;
-    public int hitboxProjectileColor = 0xFFFFFF00;
-    public double hitboxProjectileLineWidth = 2.0;
-    public boolean hitboxTargetEnabled = true;
-    public boolean hitboxTargetEyeLine = true;
-    public boolean hitboxTargetLookDirection = true;
-    public int hitboxTargetColor = 0xFFFF5555;
+    // ---- Hitboxes ----
+    public boolean hitboxEnabled = true;
+    public HitboxSettings hitboxGroups = new HitboxSettings();
 
     // ---- Particle controls ----
     /** Master toggle for the per-particle visibility/scale system. When
@@ -1823,6 +1811,7 @@ public class AuroraConfig implements Cloneable {
         var root = ResourcePackMigrator.migrateConfig(json);
         if (root.isJsonObject()) {
             NametagMigrator.migrateConfig(root.getAsJsonObject().asMap());
+            HitboxMigrator.migrate(root.getAsJsonObject().asMap());
             DisplayMigrator.migrate(root.getAsJsonObject().asMap());
         }
         AuroraConfig loaded = GSON.fromJson(root, AuroraConfig.class);
@@ -1864,6 +1853,7 @@ public class AuroraConfig implements Cloneable {
         if (!InfoHud.validOrder(infoPerformanceOrder, 6)) infoPerformanceOrder = 123456;
         if (!InfoHud.validOrder(infoPositionOrder, 5)) infoPositionOrder = 12345;
         if (!InfoHud.validOrder(infoWorldOrder, 4)) infoWorldOrder = 1234;
+        if (hitboxGroups == null || !hitboxGroups.valid()) hitboxGroups = new HitboxSettings();
         if (memoryPresets == null) memoryPresets = new HashMap<>();
         if (moduleLayouts == null) moduleLayouts = new HashMap<>();
         if (particleVisibility == null) particleVisibility = new HashMap<>();

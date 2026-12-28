@@ -46,6 +46,7 @@ public final class FeaturePreferences {
     // Snapshot values, never the mutable model objects. Called on navigation and filter changes.
     private Object overrides(AuroraConfig cfg) {
         return switch (id) {
+            case "hitbox" -> AuroraConfig.GSON.toJsonTree(cfg.hitboxGroups);
             case "particles" -> List.of(nonDefault(cfg.particleVisibility, true),
                     nonDefault(cfg.particleScale, 1f), nonDefault(cfg.particleColor, 0));
             case "item_scale" -> {

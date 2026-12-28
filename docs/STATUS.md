@@ -3,6 +3,28 @@
 Updated 2026-12-27. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
+## Hitbox settings (unreleased)
+
+In **Hitbox**, choose an **Entity group** to edit players, passive mobs, neutral
+mobs, hostile mobs, dropped items, projectiles, vehicles or other entities.
+**Show group** controls both styles. The preview shows Normal and Targeted
+side by side. The main switch and toggle key keep each group's choices intact.
+
+- **Normal** controls the outline, eye-level line and facing line. Each style
+  has its own color, line width and facing line length.
+- **Targeted** can use a custom style, follow Normal or hide the box.
+  For a target-only group, turn off **Show normally** and select **Custom**.
+  Minecraft decides what the crosshair targets. Dropped items and many
+  projectiles cannot be targeted.
+- Neutral mobs use Minecraft's neutral mob type, including wolves, bees and
+  endermen, even during combat. Hostile mobs include the remaining enemies
+  and monsters. Other mobs use Passive. Boats and minecarts use Vehicles.
+  Armor stands and item frames use Other entities.
+
+The visibility checks and vanilla crosshair pick are unchanged. Old settings
+and profiles carry over their shared styles and any projectile override to
+the new groups.
+
 ## Aurora Client 3.16.3
 
 [Aurora Client 3.16.3](releases/RELEASE_NOTES_3.16.3.md) lets each profile

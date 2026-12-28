@@ -61,6 +61,11 @@ final class InspectorPage {
     private final Map<FeatureSetting, Integer> columns = new IdentityHashMap<>();
     private final InspectorPreview preview;
     private final AnimationPreview animationPreview;
+    private HitboxEditor.Selector hitboxSelector;
+
+    String groupSummary() {
+        return hitboxSelector == null ? null : hitboxSelector.summary();
+    }
     final FeatureMetadata meta;
     final boolean settings;
     // Row widgets already leave four more units on the label side than on the control side.
@@ -92,7 +97,6 @@ final class InspectorPage {
             case "toggle_sprint_sneak" -> "Press once to sprint or sneak, then press again to stop.";
             case "alerts" -> "Get warnings for low durability and expiring effects.";
             case "crosshair" -> "Choose a shape or draw your own crosshair.";
-            case "hitbox" -> "Style hitboxes, eye levels and sight lines.";
             case "better_hitreg" -> "Adjust when you see and hear hit feedback.";
             case "hit_color" -> "Change the flash when an entity takes damage.";
             case "glint_color" -> "Change the shimmer on enchanted items and armor.";
@@ -173,9 +177,19 @@ final class InspectorPage {
             }
             case "hitbox" -> {
                 preview = InspectorPreview.forFeature(feature.id);
-                for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
-                rows.add(preview);
-                for (var row : feature.settings) if (!(row instanceof KeybindSetting)) rows.add(row);
+                boolean inserted = false;
+                for (var row : feature.settings) {
+                    if (row instanceof HitboxEditor.Selector selector) {
+                        hitboxSelector = selector;
+                        preview.hitboxSelection(selector::selection);
+                    }
+                    if (!inserted && row instanceof SectionHeaderSetting) {
+                        rows.add(preview);
+                        inserted = true;
+                    }
+                    rows.add(row);
+                }
+                pairSections();
             }
             case "crosshair" -> {
                 preview = new InspectorPreview(InspectorPreview.Mode.CROSSHAIR);
@@ -525,7 +539,9 @@ final class InspectorPage {
             default -> Math.max(leftEnd, rightEnd);
         };
         boolean header = row instanceof SectionHeaderSetting;
-        if (row.fixedHeaderHeight() > 0 && y != origin) {
+        if (row == preview && y != origin && hitboxSelector != null) {
+            y += PAD + groupGap - gap;
+        } else if (row.fixedHeaderHeight() > 0 && y != origin) {
             // The search bar is pinned above the viewport. Leave room for the
             // preceding standalone card's lower inset before the first result.
             y += PAD + groupGap - gap;

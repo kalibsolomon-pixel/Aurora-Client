@@ -133,20 +133,10 @@ class RolloutStatesTest {
     }
 
     @Test
-    void productionColorRowInventoryHoldsAtThirtyThreeRows() {
-        // Ten per-HUD controls replace one global control: 33 ColorSetting rows
-        // construct in FeatureRegistry (35 overall — the other two are
-        // AccentSetting's embedded picker and ParticleRowSetting's overlay
-        // row, both ColorSetting-class and both canonical by construction).
-        try {
-            String src = new String(java.nio.file.Files.readAllBytes(SourceTree.resolve(
-                    SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java")));
-            int count = src.split("new ColorSetting", -1).length - 1;
-            assertEquals(53, count,
-                    "production ColorSetting construction sites (inventory drift guard; 41→42 Inventory HUD, 42→43 Pack Tweaks, 43→44 Streamer Mode, 44→46 Media Controls, then Waypoint Block Outline)");
-        } catch (java.io.IOException e) {
-            fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());
-        }
+    void productionColorRowInventoryIncludesSharedHitboxEditor() {
+        String src = SourceTree.read("screen/FeatureRegistry.java") + SourceTree.read("screen/HitboxEditor.java");
+        // The three old hitbox pickers now share one construction site across groups and styles.
+        assertEquals(51, src.split("new ColorSetting", -1).length - 1);
     }
 
     @Test
@@ -208,6 +198,7 @@ class RolloutStatesTest {
                     SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java")))
                     + new String(java.nio.file.Files.readAllBytes(SourceTree.resolve(
                     SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SettingsPages.java")));
+            src += SourceTree.read("screen/HitboxEditor.java");
             int count = src.split("new KeybindSetting", -1).length - 1;
             // 17 since 2026-11-12: the HUD Editor key gained a row on the
             // Settings tab's Controls page (it was vanilla-Controls-only).

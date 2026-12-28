@@ -31,7 +31,7 @@ public abstract class EntityRenderDispatcherMixin {
                                                 Frustum frustum, float partialTick,
                                                 CallbackInfo ci) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.hitboxEnabled || cfg.hitboxTargetEnabled) {
+        if (cfg.hitboxEnabled) {
             ci.cancel();
         }
     }
