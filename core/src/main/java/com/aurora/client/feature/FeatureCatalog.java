@@ -239,7 +239,7 @@ public final class FeatureCatalog {
         module("toggle_sprint_sneak", "Sprint & Sneak", "Turns sprint and sneak into press-once toggles instead of hold-to-keep keys.");
         module("alerts", "Alerts", "Icon and text warnings for low armor durability and potion effects about to expire, shown as two draggable HUD modules — Armor Alert and Potion Alert — instead of a shared popup. All alerts share the same sound system.");
         module("crosshair", "Crosshair", "Replaces the vanilla crosshair with a fully customizable one.");
-        module("hitbox", "Hitbox", "Draws entity hitboxes with your own color, line width, and optional eye-level and look-direction lines.");
+        module("hitbox", "Hitbox", "Choose which entities show hitboxes and style normal and targeted boxes separately.");
         module("better_hitreg", "Better Hitreg", "Client-side hit registration feedback for PvP — plays your hit sound and hurt animation after a latency you choose instead of waiting for the server. Original project by Jass.");
         module("hit_color", "Hit Color", "Recolors the red flash that overlays an entity when it takes damage.");
         module("glint_color", "Glint Color", "Recolors the animated shimmer that enchanted items and armor give off.");
@@ -375,9 +375,9 @@ public final class FeatureCatalog {
         mixin("SimpleOptionMixin", "raising brightness past the vanilla limit", "full_bright").gates("fullBright");
         mixin("OptionsGammaSaveMixin", "saving your own brightness while Full Bright is on", "full_bright").gates("fullBright");
         mixin("EntityRenderDispatcherMixin", "replacing the vanilla hitboxes", "hitbox")
-                .gates("hitboxEnabled", "hitboxTargetEnabled");
+                .gates("hitboxEnabled");
         mixin("HitboxVisibleEntitiesMixin", "matching hitboxes to visible entities", "hitbox")
-                .gates("hitboxEnabled", "hitboxTargetEnabled");
+                .gates("hitboxEnabled");
         mixin("GameRendererBobMixin", "the view-bob strength", "animations");
         mixin("SharpHandsMixin", "keeping hands and held items sharp during motion blur", "visual_effects")
                 .gates("motionBlurKeepHandsSharp");
@@ -697,7 +697,7 @@ public final class FeatureCatalog {
         featureGates("alerts", "armorAlertEnabled", "toolDurabilityAlertEnabled", "effectExpiryAlertEnabled",
                 "armorAlertHudEnabled", "effectExpiryHudEnabled");
         featureGates("crosshair", "crosshairEnabled");
-        featureGates("hitbox", "hitboxEnabled", "hitboxTargetEnabled");
+        featureGates("hitbox", "hitboxEnabled");
         featureGates("better_hitreg", "hitregEnabled");
         featureGates("hit_color", "hitColorEnabled", "hitColorTintArmor", "hitColorTintArmorTrims");
         featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");

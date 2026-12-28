@@ -3,6 +3,15 @@ package com.aurora.client.hud;
 import com.aurora.client.adapter.NativeGame;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.HitboxSettings;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import com.aurora.client.feature.impl.HitboxPositionSmoother;
 import com.aurora.client.adapter.NativeWorld;
 import net.minecraft.client.Minecraft;
@@ -75,8 +84,8 @@ public final class HitboxRenderer {
         if (client == null || client.level == null) return;
 
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.hitboxEnabled && !cfg.hitboxTargetEnabled) return;
-        if (cfg.hitboxEnabled && HitboxVisibleEntities.hasSnapshot() && HitboxVisibleEntities.count() == 0) return;
+        if (!cfg.hitboxEnabled) return;
+        if (HitboxVisibleEntities.hasSnapshot() && HitboxVisibleEntities.count() == 0) return;
         // The Aurora feature toggle is the sole gate -- when enabled, Aurora's
         // hitboxes always draw and EntityRenderDispatcherMixin suppresses the
         // vanilla pass so the two never overlap. F3+B is not consulted.
@@ -86,7 +95,7 @@ public final class HitboxRenderer {
         Vec3 camPos = cam.position();
 
         Entity activeTarget = resolveTarget(client);
-        if (!cfg.hitboxEnabled && activeTarget == null) return;
+        if (activeTarget instanceof EnderDragonPart part) activeTarget = part.parentMob;
         PoseStack matrices = ctx.poseStack();
         if (matrices == null) return;
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
@@ -102,87 +111,54 @@ public final class HitboxRenderer {
             boolean detached = cam.isDetached();
             LocalPlayer player = client.player;
 
-            float normalWidth = (float) Math.max(0.1, cfg.hitboxLineWidth);
-            float projWidth = (float) Math.max(0.1, cfg.hitboxProjectileLineWidth);
-            int normalColor = cfg.hitboxColor;
-            boolean projColorEnabled = cfg.hitboxProjectileColorEnabled;
+            boolean sneaking = player != null && player.isShiftKeyDown();
+            HitboxSettings groups = cfg.hitboxGroups;
 
             // Prefer the exact entities that survived main-world culling (vanilla, Sodium,
             // EntityCulling, and Aurora occlusion), matching F3+B; fall back if the hook did not run.
-            if (cfg.hitboxEnabled && HitboxVisibleEntities.hasSnapshot()) {
+            if (HitboxVisibleEntities.hasSnapshot()) {
                 int n = HitboxVisibleEntities.count();
                 for (int i = 0; i < n; i++) {
                     Entity entity = HitboxVisibleEntities.get(i);
                     if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
-                    if (!shouldDraw(entity, activeTarget, cfg)) continue;
+                    var style = group(entity, groups).resolve(entity == activeTarget, sneaking);
+                    if (style == null) continue;
                     if (player != null && entity != player) {
                         if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
                     }
                     if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
-                    renderCandidate(buf, model, camPos, entity, activeTarget, tickDelta, cfg, sdf,
-                            normalWidth, projWidth, normalColor, projColorEnabled);
-                }
-            } else if (!cfg.hitboxEnabled) {
-                if (activeTarget != null && !activeTarget.isRemoved() && !activeTarget.isSpectator()
-                        && (activeTarget != cameraEntity || detached)
-                        && activeTarget.shouldRender(camPos.x, camPos.y, camPos.z)) {
-                    net.minecraft.client.renderer.culling.Frustum frustum = NativeGame.frustum(cam);
-                    if ((frustum == null || frustum.isVisible(activeTarget.getBoundingBox().inflate(CULL_MARGIN)))
-                            && (player == null || activeTarget == player
-                                    || (!activeTarget.isInvisible() && !activeTarget.isInvisibleTo(player)))) {
-                        buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
-                        renderCandidate(buf, model, camPos, activeTarget, activeTarget, tickDelta, cfg, sdf,
-                                normalWidth, projWidth, normalColor, projColorEnabled);
-                    }
+                    drawEntity(buf, model, camPos, entity, tickDelta, style, sdf);
                 }
             } else {
                 net.minecraft.client.renderer.culling.Frustum frustum = NativeGame.frustum(cam);
                 for (Entity entity : client.level.entitiesForRendering()) {
-                    if (entity == null || entity.isSpectator()) continue;
+                    if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
-                    if (!shouldDraw(entity, activeTarget, cfg)) continue;
+                    var style = group(entity, groups).resolve(entity == activeTarget, sneaking);
+                    if (style == null) continue;
                     if (!entity.shouldRender(camPos.x, camPos.y, camPos.z)) continue;
                     if (frustum != null && !frustum.isVisible(entity.getBoundingBox().inflate(CULL_MARGIN))) continue;
                     if (player != null && entity != player) {
                         if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
                     }
                     if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
-                    renderCandidate(buf, model, camPos, entity, activeTarget, tickDelta, cfg, sdf,
-                            normalWidth, projWidth, normalColor, projColorEnabled);
+                    drawEntity(buf, model, camPos, entity, tickDelta, style, sdf);
                 }
             }
         }
     }
 
-    private static boolean shouldDraw(Entity entity, Entity activeTarget, AuroraConfig cfg) {
-        return (entity == activeTarget) ? cfg.hitboxTargetEnabled : cfg.hitboxEnabled;
-    }
-
-    private static void renderCandidate(VertexConsumer buf, Matrix4f model, Vec3 camPos,
-                                        Entity entity, Entity activeTarget, float tickDelta,
-                                        AuroraConfig cfg, boolean sdf,
-                                        float normalWidth, float projWidth,
-                                        int normalColor, boolean projColorEnabled) {
-        boolean isTarget = (entity == activeTarget);
-
-        int color;
-        float widthPx;
-        if (projColorEnabled && entity instanceof Projectile) {
-            color = cfg.hitboxProjectileColor;
-            widthPx = projWidth;
-        } else if (isTarget) {
-            color = cfg.hitboxTargetColor;
-            widthPx = normalWidth;
-        } else {
-            color = normalColor;
-            widthPx = normalWidth;
-        }
-        boolean drawEyeLine  = isTarget ? cfg.hitboxTargetEyeLine       : cfg.hitboxEyeLine;
-        boolean drawLookLine = isTarget ? cfg.hitboxTargetLookDirection : cfg.hitboxLookDirection;
-
-        drawEntity(buf, model, camPos, entity, tickDelta, color,
-                drawEyeLine, drawLookLine, cfg.hitboxLookLength, widthPx, sdf);
+    /** Stable vanilla types only. Never infer aggression from a mob's current AI target. */
+    private static HitboxSettings.Group group(Entity entity, HitboxSettings groups) {
+        if (entity instanceof Player) return groups.players;
+        if (entity instanceof ItemEntity) return groups.items;
+        if (entity instanceof Projectile) return groups.projectiles;
+        if (entity instanceof VehicleEntity) return groups.vehicles;
+        if (entity instanceof NeutralMob) return groups.neutral;
+        if (entity instanceof Enemy || entity.getType().getCategory() == MobCategory.MONSTER) return groups.hostile;
+        if (entity instanceof Mob) return groups.passive;
+        return groups.other;
     }
 
     private static Entity resolveTarget(Minecraft client) {
@@ -194,9 +170,12 @@ public final class HitboxRenderer {
 
     private static void drawEntity(VertexConsumer buf, Matrix4f model, Vec3 camPos,
                                    Entity e, float tickDelta,
-                                   int color,
-                                   boolean eyeLine, boolean lookLine, double lookLen,
-                                   float widthPx, boolean sdf) {
+                                   HitboxSettings.Style style, boolean sdf) {
+        int color = style.color;
+        float widthPx = (float) style.width;
+        boolean eyeLine = style.eyeLine;
+        boolean lookLine = style.lookDirection;
+        double lookLen = style.lookLength;
         // Tick-interpolated position — EXACTLY what vanilla entity rendering uses.
         double ex = e.getX(), ey = e.getY(), ez = e.getZ();
         AABB raw = e.getBoundingBox();
@@ -249,7 +228,7 @@ public final class HitboxRenderer {
                 WorldLineRenderer.drawBoxOutline(buf, model, camPos,
                         pr.minX + pdx, pr.minY + pdy, pr.minZ + pdz,
                         pr.maxX + pdx, pr.maxY + pdy, pr.maxZ + pdz,
-                        0xFF00FF00, widthPx, sdf);
+                        color, widthPx, sdf);
             }
             if (eyeLine) {
                 WorldLineRenderer.drawHorizontalRect(buf, model, camPos, minX, maxX, eyeY, minZ, maxZ, color, widthPx, sdf);

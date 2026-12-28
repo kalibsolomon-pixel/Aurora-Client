@@ -36,12 +36,13 @@ class ConfigSnapshotTest {
             assertNotSame(f.get(live), f.get(detached), "Detach " + f.getName());
         }
         var mutable = List.of("moduleLayouts", "itemScales", "crosshairCustomPixels", "pulsarSettings",
-                "theme", "soundVolumes", "waypointsByWorld");
+                "hitboxGroups", "theme", "soundVolumes", "waypointsByWorld");
         for (String key : mutable) assertTrue(snapshot.matches(live, AuroraConfig.class.getField(key)), key);
         live.moduleLayouts.get("clock").offsetY++;
         live.itemScales.get("bow").yaw++;
         live.crosshairCustomPixels[0] ^= true;
         live.pulsarSettings.tracking ^= true;
+        live.hitboxGroups.passive.targeted.width++;
         live.theme.accent++;
         live.soundVolumes.clear();
         point.blocks = null;

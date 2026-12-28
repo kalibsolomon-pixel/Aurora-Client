@@ -1,6 +1,8 @@
 package com.aurora.client.config.profile;
 
 import com.aurora.client.config.CrosshairSettings;
+import com.aurora.client.config.HitboxMigrator;
+import com.aurora.client.config.HitboxSettings;
 import com.aurora.client.config.IntSetting;
 import com.aurora.client.config.MemorySettings;
 import com.aurora.client.config.AuroraConfig;
@@ -79,8 +81,6 @@ public final class PortableProfile {
             case "armorAlertThresholdPct" -> value >= 1 && value <= 100;
             case "effectExpiryThresholdSeconds" -> value >= 1 && value <= 60;
             case "crosshairAttackIndicatorSize" -> value >= 25 && value <= 300;
-            case "hitboxLineWidth", "hitboxProjectileLineWidth" -> value >= 0.5 && value <= 6.0;
-            case "hitboxLookLength" -> value >= 0.1 && value <= 20.0;
             case "hitColorFlashTicks", "totemTopOthers" -> value >= 1 && value <= 10;
             case "glintColorIntensity", "mediaLocalVolume" -> value >= 0 && value <= 100;
             case "potionMaxPerLine" -> value >= 1 && value <= 12;
@@ -126,7 +126,7 @@ public final class PortableProfile {
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")
                 && !KeybindMigrator.KEY_FIELDS.contains(key) && !key.equals("keybindVersion")
                 && (type.isPrimitive() || type.isEnum() || type == Integer.class
-                || key.equals("theme") || key.equals("moduleLayouts") || type == boolean[].class);
+                || type == HitboxSettings.class || key.equals("theme") || key.equals("moduleLayouts") || type == boolean[].class);
     }
 
     public enum Section {
@@ -194,6 +194,7 @@ public final class PortableProfile {
     // A clipboard overlay starts with a snapshot of the target. Derive missing switches
     // from the shared fields before that snapshot can mask a legacy value.
     private static void migrateShared(JsonObject data) {
+        HitboxMigrator.migrate(data.asMap());
         com.aurora.client.config.DisplayMigrator.migrateMotionBlur(data.asMap());
         boolean hasOverlays = data.keySet().stream().anyMatch(k ->
                 k.startsWith("customSky") || k.startsWith("fireOverlay") || k.startsWith("localWeather")
@@ -253,6 +254,8 @@ public final class PortableProfile {
             Object decoded = field.getType() == boolean[].class
                     ? decodePixels(value) : JSON.fromJson(value, field.getGenericType());
             if (decoded == null && field.getType() != Integer.class) throw new IllegalArgumentException(key);
+            if (decoded instanceof HitboxSettings groups && (!groups.valid() || !JSON.toJsonTree(groups).equals(value)))
+                throw new IllegalArgumentException(key);
             if (decoded instanceof Number && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
                     || !inRange(key, value.getAsDouble()))) throw new IllegalArgumentException(key);
             if (field.getType().isEnum() && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()))

@@ -144,6 +144,16 @@ public class ColorSetting extends FeatureSetting {
         return this;
     }
 
+    /** A shared editor can change groups after its reset action and tooltip have been built. */
+    public ColorSetting resetGroupDefault(IntSupplier factory) {
+        installReset(() -> getter.getAsInt() != factory.getAsInt(), () -> {
+            dragging = DragTarget.NONE;
+            setExpanded(false);
+            applyResetColor(factory.getAsInt());
+        }, () -> "group color");
+        return this;
+    }
+
     /** Nullable overrides must restore inheritance, rather than pinning today's resolved colour. */
     public ColorSetting resetDefault(java.util.function.Supplier<Integer> stored,
                                      java.util.function.Supplier<Integer> supplier, IntSupplier display) {

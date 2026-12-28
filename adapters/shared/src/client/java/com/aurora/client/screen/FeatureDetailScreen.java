@@ -88,7 +88,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     /** Title band plus the feature's single-line summary (§12.1, Q34a), measured in {@link #layoutHeader}. */
     private int headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     private List<String> descriptionLines = List.of();
-    private String fullHeaderDescription;
+    private String fullHeaderDescription, groupSummary;
     private Component titleText, summaryText, headerLineText;
     private int fittedTitleRoom = -1, titleWidth, summaryWidth;
     private long fittedTitleMetrics = Long.MIN_VALUE;
@@ -107,7 +107,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         int width = Math.max(1, LIST_W - ROW_LEFT - rowRight());
         var catalog = com.aurora.client.feature.FeatureCatalog.feature(meta.id);
         String summary = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
-        summary = InspectorPage.summary(meta.id, summary);
+        groupSummary = sidebar.content.groupSummary();
+        summary = groupSummary != null ? groupSummary : InspectorPage.summary(meta.id, summary);
         fullHeaderDescription = (meta.description != null && !meta.description.isBlank()) ? meta.description : summary;
         if (catalog != null && !sidebar.content.settings) {
             fullHeaderDescription += "\n" + catalog.fairPlay().label + ". " + catalog.fairPlayNote()
@@ -229,7 +230,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         long fontKey = FeatureSetting.compactMeasurementKey();
         Object anchor = null;
         double anchorOffset = 0;
-        if (compact() && layoutFontKey != fontKey) {
+        if (compact() && (layoutFontKey != fontKey || !java.util.Objects.equals(groupSummary, sidebar.content.groupSummary()))) {
             // Keep the focused row (or the first visible row) at the same viewport offset.
             var focus = FeatureSetting.getFocused();
             for (int i = 0; i < rowsLayout.size(); i++) {

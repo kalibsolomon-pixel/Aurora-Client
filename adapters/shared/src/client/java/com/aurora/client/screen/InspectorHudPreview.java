@@ -6,6 +6,7 @@ import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativePipelines;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.HitboxSettings;
 import com.aurora.client.config.InfoHud;
 import com.aurora.client.config.InfoHud.Row;
 import com.aurora.client.diagnostics.HardwareMonitor;
@@ -74,7 +75,7 @@ final class InspectorHudPreview {
         INVENTORY("Inventory HUD preview", true),
         SCOREBOARD("Scoreboard preview", true),
         HEALTH("Health preview", true),
-        HITBOX("Hitbox preview", true),
+        HITBOX("Hitbox preview", false),
         DAMAGE("Damage flash", true),
         GLINT("Enchantment glint", true),
         ALERTS("Alerts preview", true);
@@ -324,33 +325,39 @@ final class InspectorHudPreview {
         };
     }
 
-    private static final String[] BOX_LABELS = {"Default", "Targeted", "Projectile"};
+    java.util.function.Supplier<HitboxSettings.Type> hitboxSelection = () -> HitboxSettings.Type.PLAYERS;
 
-    /** Screen-space example of the shared eye/look flags and projectile width/color gate. */
-    private static String renderHitboxes(GuiGraphicsExtractor g, Font font, AuroraConfig cfg,
-                                         int x, int y, int w, int h) {
-        int cell = 74;
-        for (String label : BOX_LABELS) cell = Math.max(cell, font.width(label) + 12);
-        beginCentered(g, cell * 3, 46 + font.lineHeight, 1, x, y, w, h, 1.25f);
+    /** Preview the same two outcomes as the world renderer, assuming the sneak condition is met. */
+    private String renderHitboxes(GuiGraphicsExtractor g, Font font, AuroraConfig cfg,
+                                  int x, int y, int w, int h) {
+        var type = hitboxSelection.get();
+        var group = cfg.hitboxGroups.group(type);
+        if (!group.enabled) return type.label + " off";
+        boolean small = type == HitboxSettings.Type.ITEMS || type == HitboxSettings.Type.PROJECTILES;
+        int cell = Math.max(86, Math.max(font.width("Normal"), font.width("Targeted")) + 16);
+        beginCentered(g, cell * 2, 46 + font.lineHeight, 1, x, y, w, h, 1.25f);
         try {
-            for (int i = 0; i < 3; i++) {
-                boolean target = i == 1;
-                boolean override = i == 2 && cfg.hitboxProjectileColorEnabled;
-                int color = override ? cfg.hitboxProjectileColor : target ? cfg.hitboxTargetColor : cfg.hitboxColor;
-                int stroke = Math.max(1, Math.round((float) (override ? cfg.hitboxProjectileLineWidth : cfg.hitboxLineWidth)));
+            for (int i = 0; i < 2; i++) {
+                var style = group.resolve(i == 1, true);
                 int center = i * cell + cell / 2;
+                String label = i == 0 ? "Normal" : "Targeted";
+                HudTextPainter.draw(g, font, label, center - font.width(label) / 2, 46, -1);
+                if (style == null) {
+                    HudTextPainter.draw(g, font, "Off", center - font.width("Off") / 2, 21 - font.lineHeight / 2, -1);
+                    continue;
+                }
+                int color = style.color;
+                int stroke = Math.max(1, Math.round((float) style.width));
                 int left = center - 11, right = center + 11;
-                int top = i == 2 ? 10 : 1, bottom = i == 2 ? 32 : 40;
+                int top = small ? 10 : 1, bottom = small ? 32 : 40;
                 g.fill(left, top, right, top + stroke, color);
                 g.fill(left, bottom - stroke, right, bottom, color);
                 g.fill(left, top + stroke, left + stroke, bottom - stroke, color);
                 g.fill(right - stroke, top + stroke, right, bottom - stroke, color);
-                int eye = i == 2 ? 21 : 9;
-                if (target ? cfg.hitboxTargetEyeLine : cfg.hitboxEyeLine)
-                    g.fill(left, eye, right, eye + stroke, 0xFFFF5555);
-                if (target ? cfg.hitboxTargetLookDirection : cfg.hitboxLookDirection)
-                    g.fill(center, eye, center + 5 + (int) Math.round(1.5 * cfg.hitboxLookLength), eye + stroke, 0xFF5555FF);
-                HudTextPainter.draw(g, font, BOX_LABELS[i], center - font.width(BOX_LABELS[i]) / 2, 46, -1);
+                int eye = small ? 21 : 9;
+                if (style.eyeLine) g.fill(left, eye, right, eye + stroke, color);
+                if (style.lookDirection)
+                    g.fill(center, eye, center + 5 + (int) Math.round(1.5 * style.lookLength), eye + stroke, color);
             }
         } finally {
             g.pose().popMatrix();

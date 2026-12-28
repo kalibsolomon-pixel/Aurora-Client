@@ -793,7 +793,7 @@ public final class StressSuite {
             cfg.toggleSprintSneakEnabled = true; cfg.toggleSprintSneakHudEnabled = true;
             cfg.armorAlertEnabled = true; cfg.toolDurabilityAlertEnabled = true; cfg.effectExpiryAlertEnabled = true;
             cfg.crosshairEnabled = true;
-            cfg.hitboxEnabled = true; cfg.hitboxTargetEnabled = true;
+            cfg.hitboxEnabled = true;
             cfg.hitregEnabled = true;
             cfg.hitColorEnabled = true; cfg.hitColorTintArmor = true;
             cfg.glintColorEnabled = true; cfg.glintColorTintArmor = true;
