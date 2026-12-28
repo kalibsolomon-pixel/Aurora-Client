@@ -1036,7 +1036,15 @@ public class AuroraConfig implements Cloneable {
     // ---- Pack Tweaks additions: post-processing, local time/weather, custom skies, fire ----
     /** World motion blur strength (0.0 Off .. 0.85). Cosmetic. */
     public double motionBlurStrength = 0.0;
-    public boolean motionBlurDirectional = false;
+    public enum MotionBlurType {
+        CLASSIC, DIRECTIONAL, FRAME_BLEND, NATURAL, HYBRID;
+
+        public boolean usesCamera() { return this == DIRECTIONAL || this == HYBRID; }
+        public boolean usesHistory() { return this != DIRECTIONAL; }
+    }
+    public MotionBlurType motionBlurType = MotionBlurType.CLASSIC;
+    /** Blur the world before first-person hands and items are drawn. */
+    public boolean motionBlurKeepHandsSharp = false;
     /** World colour saturation multiplier (0.0 grayscale .. 1.0 vanilla .. 2.0 vibrant). Cosmetic. */
     public double colorSaturation = 1.0;
 
@@ -1788,7 +1796,8 @@ public class AuroraConfig implements Cloneable {
     private static boolean configSetting(String key) {
         if (key.equals("keybindVersion")) return false;
         if (key.equals("themePrimaryColor") || key.equals("themeSecondaryColor") || key.equals("lavaHideOverlay")
-                || key.equals("customTitlePanorama") || key.equals("shareAuroraLogo") || key.equals("effectExpiryExcludedEffects")) return true;
+                || key.equals("customTitlePanorama") || key.equals("shareAuroraLogo") || key.equals("effectExpiryExcludedEffects")
+                || key.equals("motionBlurDirectional")) return true;
         try {
             int flags = AuroraConfig.class.getField(key).getModifiers();
             return !java.lang.reflect.Modifier.isStatic(flags) && !java.lang.reflect.Modifier.isFinal(flags);
@@ -1849,6 +1858,7 @@ public class AuroraConfig implements Cloneable {
 
     /** Restores mutable empty collections where persisted data explicitly supplied null. */
     public void normalizeCollections() {
+        if (motionBlurType == null) motionBlurType = MotionBlurType.CLASSIC;
         favoriteFeatureIds = DisplayMigrator.destinations(favoriteFeatureIds);
         recentFeatureIds = DisplayMigrator.destinations(recentFeatureIds);
         if (!InfoHud.validOrder(infoPerformanceOrder, 6)) infoPerformanceOrder = 123456;

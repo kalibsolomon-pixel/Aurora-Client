@@ -99,8 +99,10 @@ class Wave5PvpInputHudAndVulkanTest {
                     .replace("\r\n", "\n");
             assertTrue(post.contains("runPass(0, main.getColorTextureView(), main.getColorTextureView(), viewA, 0.0f, 1.0f);"),
                     line + ": Pass 0 must not bind viewA as both HistoryTexture and output attachment");
-            assertTrue(post.contains("uniformRing = new GpuBuffer[RING_FRAMES][2]"),
-                    line + ": WorldPostEffectRenderer must use persistent uniform ring");
+            assertTrue(post.contains("uniformRing = new GpuBuffer[RING_FRAMES][4]"),
+                    line + ": blur and post-hand saturation need separate persistent uniform slots");
+            assertTrue(post.contains("scratch = historyValid && useAAsHistory ? viewB : viewA"),
+                    line + ": post-hand saturation must preserve the active history");
 
             String sdfVsh = Files.readString(adapter.resolve("resources/assets/aurora/shaders/core/sdf_lines.vsh"))
                     .replace("\r\n", "\n");

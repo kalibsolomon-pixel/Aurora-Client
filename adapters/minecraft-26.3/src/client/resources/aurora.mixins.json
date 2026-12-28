@@ -32,6 +32,7 @@
     "EntityRenderDispatcherMixin",
     "HitboxVisibleEntitiesMixin",
     "GameRendererBobMixin",
+    "SharpHandsMixin",
     "HeldItemRendererMixin",
     "MouseAccessor",
     "MinecraftClientRenderMixin",

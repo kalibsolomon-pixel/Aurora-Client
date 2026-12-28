@@ -21,6 +21,7 @@ public final class DisplayMigrator {
     }
 
     public static void migrate(Map<String, JsonElement> fields) {
+        migrateMotionBlur(fields);
         boolean active = false;
         for (String key : new String[]{"noFogEnabled", "underwaterClarityEnabled", "lavaClarityEnabled",
                 "shieldTweaksEnabled", "shieldStatusEnabled", "fireOverlayHide", "localTimeEnabled",
@@ -52,6 +53,13 @@ public final class DisplayMigrator {
         }
         fields.remove("totemTweaksEnabled");
         fields.remove("totemParticleScale");
+    }
+
+    public static void migrateMotionBlur(Map<String, JsonElement> fields) {
+        var old = fields.remove("motionBlurDirectional");
+        if (old != null && old.isJsonPrimitive() && old.getAsJsonPrimitive().isBoolean()) {
+            fields.putIfAbsent("motionBlurType", new JsonPrimitive(old.getAsBoolean() ? "DIRECTIONAL" : "CLASSIC"));
+        }
     }
 
     private static boolean flag(Map<String, JsonElement> fields, String key, boolean fallback) {

@@ -55,12 +55,28 @@ final class WorldSample extends FeatureSetting {
             }
             case MOTION -> {
                 caption(g, "Camera pan", left, y, width - 82, ink);
-                int a = left + width - 18;
-                for (int j = 4; j >= 0; j--) {
-                    int dx = (int) (j * 14 * cfg.motionBlurStrength);
-                    int alpha = j == 0 ? 255 : (int) ((5 - j) * 45 * cfg.motionBlurStrength);
+                var type = cfg.motionBlurType;
+                double strength = com.aurora.client.util.PackTweaksMath.clampMotionBlur(cfg.motionBlurStrength);
+                int a = left + width - 30;
+                int trails = switch (type) {
+                    case CLASSIC -> 4;
+                    case DIRECTIONAL -> 0;
+                    case FRAME_BLEND -> 1;
+                    case NATURAL, HYBRID -> 2;
+                };
+                for (int j = trails; strength > 0 && j > 0; j--) {
+                    int dx = (int) Math.round(j * (type == AuroraConfig.MotionBlurType.FRAME_BLEND ? 24 : 14) * strength);
+                    int alpha = (int) ((trails + 1 - j) * 180 * strength / trails);
                     g.fill(a - dx, y + 6, a + 15 - dx, y + 26, (alpha << 24) | (accent & 0xFFFFFF));
                 }
+                if (type.usesCamera()) {
+                    for (int i = 3; i > 0; i--) {
+                        int spread = (int) Math.round(i * 5 * strength);
+                        if (spread > 0) g.fill(a - spread, y + 6, a + 15 + spread, y + 26,
+                                (60 << 24) | (accent & 0xFFFFFF));
+                    }
+                }
+                g.fill(a, y + 6, a + 15, y + 26, accent);
             }
             case COLOR -> {
                 for (int i = 0; i < COLORS.length; i++) {

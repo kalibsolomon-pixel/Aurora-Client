@@ -1,6 +1,7 @@
 package com.aurora.client.util;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.AuroraConfig.MotionBlurType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,6 +17,26 @@ class PackTweaksMathTest {
         float at120 = PackTweaksMath.motionBlurBlend(0.5, 1.0 / 120.0);
         assertEquals(0.5f, at120 * at120, 1e-3f, "two 120 FPS frames should decay like one 60 FPS frame");
         assertTrue(PackTweaksMath.motionBlurBlend(5.0, 1.0 / 60.0) <= 0.851f);
+    }
+
+    @Test void blurTypesSelectDifferentInputsAndFadeRates() {
+        double dt = 1.0 / 60;
+        for (var type : MotionBlurType.values()) {
+            assertEquals(type == MotionBlurType.DIRECTIONAL || type == MotionBlurType.HYBRID, type.usesCamera());
+            assertEquals(type != MotionBlurType.DIRECTIONAL, type.usesHistory());
+            assertEquals(0f, PackTweaksMath.motionBlurWeight(type, 0, dt));
+            assertEquals(0f, PackTweaksMath.motionBlurWeight(type, 0.85, 0.2));
+            assertEquals(0f, PackTweaksMath.motionBlurWeight(type, 0.85, Double.NaN));
+        }
+        assertEquals(0.6f, PackTweaksMath.motionBlurWeight(MotionBlurType.CLASSIC, 0.6, dt));
+        assertEquals(0f, PackTweaksMath.motionBlurWeight(MotionBlurType.DIRECTIONAL, 0.6, dt));
+        assertEquals(0.3f, PackTweaksMath.motionBlurWeight(MotionBlurType.HYBRID, 0.6, dt));
+        assertEquals(0.5f, PackTweaksMath.motionBlurWeight(MotionBlurType.FRAME_BLEND, 0.85, dt));
+        assertEquals(0.25f, PackTweaksMath.motionBlurWeight(MotionBlurType.FRAME_BLEND, 0.425, dt / 2));
+        float natural = PackTweaksMath.motionBlurWeight(MotionBlurType.NATURAL, 0.6, dt);
+        float faster = PackTweaksMath.motionBlurWeight(MotionBlurType.NATURAL, 0.6, dt / 2);
+        assertTrue(natural < 0 && natural > -0.6, "negative selects edge-aware fading, shorter than Classic");
+        assertEquals(-natural, faster * faster, 1e-6);
     }
 
     @Test void postEffectActiveOnlyWhenNonNeutral() {

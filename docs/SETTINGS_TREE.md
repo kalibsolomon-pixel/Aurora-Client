@@ -132,7 +132,13 @@ Brightness past the vanilla maximum.
 #### Visual Effects · off `{card:visual_effects}`
 The master switch pauses both effects and keeps your values. `{visualEffectsEnabled}`
 - **Motion Blur** blurs the world only, from off to 85%. `{motionBlurStrength}`
-- **Directional Blur** limits blur to camera turns. `{motionBlurDirectional}`
+- **Blur Type** controls how movement looks. Changing it keeps your strength setting. `{motionBlurType}`
+  - **Classic** (default) leaves fading trails. Higher intensity makes them last longer.
+  - **Directional** blurs only camera turns. Higher intensity spreads the blur farther along each turn.
+  - **Frame Blend** mixes in more of the previous frame as intensity rises. At 85% the two frames have equal weight.
+  - **Natural** smooths motion over a longer interval at higher intensity. Trails fade faster at high-contrast edges.
+  - **Hybrid** widens the blur on turns and lengthens trails as intensity rises. Trails stay shorter than Classic.
+- **Keep Hands Sharp** (off by default) excludes both first-person hands and held items from all five blur types. Color Saturation still applies to them. `{motionBlurKeepHandsSharp}`
 - **Color Saturation** ranges from grayscale to double saturation. `{colorSaturation}`
 
 #### Overlays · off `{card:overlays}`

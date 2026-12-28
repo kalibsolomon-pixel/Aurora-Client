@@ -444,7 +444,8 @@ final class SplitMenu {
             case "memory" -> entry.field("Export Motion Blur", 5, "Export Defaults");
             case "settings_page.menu_scale" -> entry.field("Menu Size", 5, "Menu Size").field("Text Size", 5, "Text Size");
             case "media_controls" -> entry.field("Local Music", 5, "Playback Source");
-            case "visual_effects" -> entry.field("Pack Tweaks", 4, null).field("Saturation", 4, "Color Saturation");
+            case "visual_effects" -> entry.field("Pack Tweaks", 4, null).field("Saturation", 4, "Color Saturation")
+                    .field("Directional Blur", 4, "Blur Type").field("Frame Blend", 4, "Blur Type");
             case "animations" -> entry.field("Hurt Cam", 6, "Damage Tilt Strength")
                     .field("Hurtcam", 6, "Classic Damage Tilt").field("Damage Tilt", 5, "Classic Damage Tilt")
                     .field("Old Animations", 4, null)
