@@ -35,10 +35,11 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     private int lastWidth = 240;
     private boolean shapes;
     private boolean inline;
+    private boolean besideLabel;
 
     @Override protected void measureCompactChildren(int width) {
         boolean textSize = values instanceof com.aurora.client.config.AuroraConfig.TextSize[];
-        inline = section() == null && (shapes && width >= INLINE_TRACK_LEFT + 338 || textSize && width >= INLINE_TRACK_LEFT + 181)
+        inline = section() == null && (shapes && width >= INLINE_TRACK_LEFT + 338 || (textSize || besideLabel) && width >= INLINE_TRACK_LEFT + 181)
                 && com.aurora.client.ui.component.MaterialSurface.inspector();
     }
 
@@ -82,6 +83,12 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     public SegmentedSetting<E> shapeIcons() {
         shapes = true;
         control.icons("add", "", "radio_button_unchecked", "crop_square", "draw");
+        return this;
+    }
+
+    /** Puts the choices beside a short label when an inspector card is wide enough. */
+    public SegmentedSetting<E> besideLabel() {
+        besideLabel = true;
         return this;
     }
 

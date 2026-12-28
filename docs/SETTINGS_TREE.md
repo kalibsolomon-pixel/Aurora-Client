@@ -233,22 +233,24 @@ Warnings for expiring effects and low durability, shown as two HUD modules (Armo
   - **Test Sound**: button · plays the chosen sound. `{action:alertTestSound}`
 
 #### Crosshair · on `{card:crosshair}`
-Replaces the crosshair. Two sections, both open; items joined with ` | ` share one row, half the width each (a narrow window stacks them).
-- *Crosshair*
-  - **Preview**: shows the whole crosshair. With Reach Indicator on, Normal and In reach appear side by side at the same scale. Vanilla Blending splits the background into light and dark halves.
-  - **Style**: dropdown Cross / Dot / Circle / Square / Custom · Dot. `{crosshairStyle}`
+Replaces the crosshair. **Edit** (Normal crosshair / Reach Indicator) picks which one the preview shows and the rows below change; it is not saved. *Both crosshairs* stays in place. Items joined with ` | ` share one row, half the width each (a narrow card stacks them).
+- *Normal crosshair*
+  - **Style**: choices Cross / Dot / Circle / Square / Custom · Dot. `{crosshairStyle}`
+  - **Color**: color · white. `{crosshairColor}`
   - **Size**: slider 1–20 · 2. `{crosshairSize}`
   - **Thickness**: slider 1–6 · 1 · hidden for Custom. `{crosshairThickness}` | **Gap**: slider 0–10 · 0 · hidden for Custom. `{crosshairGap}`
-  - **Color**: color · white. `{crosshairColor}` | **Vanilla Blending**: toggle · off · inverts what is behind the crosshair, like vanilla's. `{crosshairVanillaBlend}`
-  - **Custom Canvas**: pixel editor, shown only for Custom · vanilla 15×15 cross. `{crosshairCustomPixels}`
-- *Indicators*
-  - **Attack Indicator**: toggle · on · vanilla's attack cooldown under the crosshair. `{crosshairAttackIndicatorEnabled}` | **Attack Indicator Size**: slider 25–300 · 100% · shown while the attack indicator is on. `{crosshairAttackIndicatorSize}`
-  - **Reach Indicator**: toggle · off · a second crosshair shown when aiming at an entity. `{crosshairIndicatorEnabled}` | **Indicator Color**: color · red, about 50%. `{crosshairIndicatorColor}`
-  - While the reach indicator is on:
-    - **Indicator Style**: dropdown (same five) · Custom. `{crosshairIndicatorStyle}`
-    - **Indicator Size**: slider 1–20 · 4. `{crosshairIndicatorSize}`
-    - **Indicator Thickness**: slider 1–6 · 1 · hidden for Custom. `{crosshairIndicatorThickness}` | **Indicator Gap**: slider 0–10 · 0 · hidden for Custom. `{crosshairIndicatorGap}`
-    - **Indicator Custom Canvas**: pixel editor, shown only for Custom. `{crosshairIndicatorCustomPixels}`
+  - **Normal pattern**: pixel editor, shown only for Custom · vanilla 15×15 cross. `{crosshairCustomPixels}`
+- *Reach Indicator* (disabled while its switch is off)
+  - **Reach Indicator**: toggle · off · replaces the crosshair when a target is in reach. `{crosshairIndicatorEnabled}`
+  - **Style**: choices (same five) · Custom. `{crosshairIndicatorStyle}`
+  - **Color**: color · red, about 50%. `{crosshairIndicatorColor}`
+  - **Size**: slider 1–20 · 4. `{crosshairIndicatorSize}`
+  - **Thickness**: slider 1–6 · 1 · hidden for Custom. `{crosshairIndicatorThickness}` | **Gap**: slider 0–10 · 0 · hidden for Custom. `{crosshairIndicatorGap}`
+  - **Reach Indicator pattern**: pixel editor, shown only for Custom while the switch is on. `{crosshairIndicatorCustomPixels}`
+- *Both crosshairs*
+  - **Vanilla Blending**: toggle · off · inverts what is behind the crosshair, like vanilla's. `{crosshairVanillaBlend}`
+  - **Attack Cooldown**: toggle · on · vanilla's attack cooldown under the crosshair. `{crosshairAttackIndicatorEnabled}`
+  - **Cooldown Size**: slider 25–300 · 100% · shown while Attack Cooldown is on. `{crosshairAttackIndicatorSize}`
 
 #### Hitbox · on · combined `{card:hitbox}`
 Draws entity hitboxes like F3+B, with your colors.

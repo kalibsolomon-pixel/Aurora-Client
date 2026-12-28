@@ -181,31 +181,35 @@ final class InspectorPage {
                 preview = new InspectorPreview(InspectorPreview.Mode.CROSSHAIR);
                 rows.add(preview);
                 rows.add(preview.sightSelector());
-                // Preserve the registry's paired rows as units so their popup and drag owners stay intact.
-                var appearance = new ArrayList<FeatureSetting>();
-                var dimensions = new ArrayList<FeatureSetting>();
-                var tail = new ArrayList<FeatureSetting>();
-                boolean indicators = false;
+                // One crosshair at a time: its switch and style, its card, its canvas. What both
+                // share stays put beside it. Paired rows stay whole so their popup and drag owners do too.
+                var normal = new ArrayList<FeatureSetting>();
+                var reach = new ArrayList<FeatureSetting>();
+                var shared = new ArrayList<FeatureSetting>();
+                var canvases = new ArrayList<FeatureSetting>();
+                var card = shared;
                 for (var row : feature.settings) {
                     if (row instanceof CrosshairPreviewSetting) continue;
-                    if (row instanceof SectionHeaderSetting && row.label.equals("Crosshair")) continue;
-                    if (row instanceof SectionHeaderSetting) indicators = true;
+                    if (row instanceof SectionHeaderSetting) {
+                        card = switch (row.label) {
+                            case "Normal crosshair" -> normal;
+                            case "Reach Indicator" -> reach;
+                            default -> shared;
+                        };
+                        continue;
+                    }
+                    if (card != shared) editsSight(row, card == reach);
                     if (row instanceof PixelCanvasSetting canvas) {
-                        tail.add(new SectionHeaderSetting(canvas));
-                        tail.add(canvas.toolSelector());
-                        tail.add(canvas);
-                    } else if (indicators) tail.add(row);
-                    else if (row instanceof SegmentedSetting<?>) rows.add(row);
-                    else if (row.rowParts().getFirst() instanceof SliderSetting) dimensions.add(row);
-                    else appearance.add(row);
+                        canvases.add(new SectionHeaderSetting(canvas));
+                        canvases.add(canvas.toolSelector());
+                        canvases.add(canvas);
+                    } else if (card != shared && (row instanceof SegmentedSetting<?> || row instanceof BooleanSetting)) rows.add(row);
+                    else card.add(row);
                 }
-                column(1, "Dimensions", dimensions);
-                if (!appearance.isEmpty()) {
-                    appearance.add(new Hint("invert_colors", "Blending inverts the scene behind both crosshairs.",
-                            "Blending inverts both crosshairs."));
-                }
-                column(2, "Appearance", appearance);
-                rows.addAll(tail);
+                if (!normal.isEmpty()) editsSight(column(1, "Normal crosshair", normal), false);
+                if (!reach.isEmpty()) editsSight(column(1, "Reach Indicator", reach), true);
+                if (!shared.isEmpty()) column(2, "Both crosshairs", shared);
+                rows.addAll(canvases);
             }
             case "zoom" -> {
                 preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
@@ -367,7 +371,23 @@ final class InspectorPage {
         }
     }
 
-    private void column(int side, String name, List<FeatureSetting> children) {
+    private final Map<FeatureSetting, InspectorPreview.Sight> sights = new IdentityHashMap<>();
+
+    /** Shows a row only while the crosshair it belongs to is the one being edited. */
+    private void editsSight(FeatureSetting row, boolean reach) {
+        var owner = reach ? InspectorPreview.Sight.REACH : InspectorPreview.Sight.NORMAL;
+        var scene = preview;
+        sights.put(row, owner);
+        row.hostShows(() -> scene.sight() == owner);
+    }
+
+    /** Search can land on either crosshair's setting, so bring that crosshair up first. */
+    void prepareReveal(FeatureSetting row) {
+        var owner = sights.get(row);
+        if (owner != null) preview.sight(owner);
+    }
+
+    private SectionHeaderSetting column(int side, String name, List<FeatureSetting> children) {
         var header = new SectionHeaderSetting(name);
         rows.add(header);
         columns.put(header, side);
@@ -375,6 +395,7 @@ final class InspectorPage {
             rows.add(child);
             columns.put(child, side);
         }
+        return header;
     }
 
     void expandColumns() {

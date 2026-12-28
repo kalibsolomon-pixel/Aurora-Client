@@ -543,6 +543,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     public FeatureDetailScreen reveal(FeatureSetting setting) {
         if (setting != null && meta.settings.contains(setting.row())) {
             pendingReveal = setting.row();
+            sidebar.content.prepareReveal(pendingReveal);
             if (pendingReveal.section() != null) pendingReveal.section().expandForReveal();
         }
         return this;
