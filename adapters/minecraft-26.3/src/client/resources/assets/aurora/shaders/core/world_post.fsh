@@ -3,7 +3,7 @@
 uniform sampler2D InputTexture;
 uniform sampler2D HistoryTexture;
 layout(std140) uniform PostParams {
-    vec4 Params; // x = motionBlend, y = saturation, zw = camera exposure in UV units
+    vec4 Params; // x = history weight (negative for Natural), y = saturation, zw = camera exposure in UV units
 };
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
@@ -20,9 +20,18 @@ void main() {
                                     + texture(InputTexture, vUv - offset).rgb);
         }
         rgb *= 0.0625;
-    } else if (Params.x > 0.0001) {
+    }
+    // Hybrid combines the current shutter sample with the previous result.
+    float weight = abs(Params.x);
+    if (weight > 0.0001) {
         vec3 hist = texture(HistoryTexture, vUv).rgb;
-        rgb = mix(rgb, hist, Params.x);
+        if (Params.x < 0.0) {
+            // Natural: fade old detail faster at moving edges to limit double images.
+            vec3 delta = abs(rgb - hist);
+            float contrast = max(delta.r, max(delta.g, delta.b));
+            weight = mix(weight, weight * weight, smoothstep(0.08, 0.45, contrast));
+        }
+        rgb = mix(rgb, hist, weight);
     }
     if (abs(Params.y - 1.0) > 0.0001) {
         float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));

@@ -1,6 +1,7 @@
 package com.aurora.client.config.profile;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.AuroraConfig.MotionBlurType;
 import com.aurora.client.config.ConfigDirectory;
 import com.google.gson.Gson;
 import org.junit.jupiter.api.*;
@@ -16,6 +17,51 @@ class ConfigAndProfilePersistenceTest {
     @BeforeAll static void isolateAllPersistenceFromDeveloperSettings() {
         // AuroraConfig and ProfileManager resolve their paths from this on every use.
         ConfigDirectory.set(temporary);
+    }
+
+    @Test void motionBlurTypesSurviveConfigProfileAndAppearanceSharing() throws Exception {
+        assertTrue(AuroraConfig.flushPending(5000));
+        Path path = temporary.resolve("aurora.json");
+        Files.writeString(path, """
+                {"motionBlurDirectional":true,"motionBlurStrength":0.6}
+                """);
+        AuroraConfig.load();
+        var cfg = AuroraConfig.get();
+        assertEquals(MotionBlurType.DIRECTIONAL, cfg.motionBlurType);
+        assertTrue(cfg.visualEffectsEnabled);
+        assertEquals(0.6, cfg.motionBlurStrength);
+
+        var manager = ProfileManager.getInstance();
+        manager.applyProfile(GSON.fromJson("""
+                {"name":"old","fields":{"motionBlurDirectional":false,"motionBlurStrength":0.4}}
+                """, Profile.class));
+        assertEquals(MotionBlurType.CLASSIC, cfg.motionBlurType);
+        assertEquals(0.4, cfg.motionBlurStrength);
+        var copy = manager.captureCurrent();
+        PortableProfile.overlay("Aurora-1:{\"motionBlurDirectional\":true}", copy, PortableProfile.Section.APPEARANCE);
+        manager.applyProfile(copy);
+        assertEquals(MotionBlurType.DIRECTIONAL, cfg.motionBlurType);
+        assertEquals(0.4, cfg.motionBlurStrength);
+        PortableProfile.overlay("Aurora-1:{\"motionBlurDirectional\":false,\"motionBlurType\":\"HYBRID\"}", copy);
+        manager.applyProfile(copy);
+        assertEquals(MotionBlurType.HYBRID, cfg.motionBlurType);
+
+        for (var type : MotionBlurType.values()) {
+            cfg.motionBlurType = type;
+            String text = PortableProfile.encode(manager.captureCurrent(), PortableProfile.Section.APPEARANCE);
+            assertFalse(text.contains("motionBlurDirectional"));
+            AuroraConfig.resetByPrefix("motionBlur");
+            assertEquals(MotionBlurType.CLASSIC, cfg.motionBlurType);
+            assertEquals(0.0, cfg.motionBlurStrength);
+            copy = manager.captureCurrent();
+            PortableProfile.overlay(text, copy);
+            manager.applyProfile(copy);
+            assertEquals(type, cfg.motionBlurType);
+            assertEquals(0.4, cfg.motionBlurStrength);
+        }
+        manager.applyProfile(new Profile());
+        assertEquals(MotionBlurType.CLASSIC, cfg.motionBlurType);
+        assertEquals(0.0, cfg.motionBlurStrength);
     }
 
     @Test void legacyConfigsAndProfilesWithRemovedPacingFieldsLoadCleanly() throws Exception {

@@ -194,6 +194,7 @@ public final class PortableProfile {
     // A clipboard overlay starts with a snapshot of the target. Derive missing switches
     // from the shared fields before that snapshot can mask a legacy value.
     private static void migrateShared(JsonObject data) {
+        com.aurora.client.config.DisplayMigrator.migrateMotionBlur(data.asMap());
         boolean hasOverlays = data.keySet().stream().anyMatch(k ->
                 k.startsWith("customSky") || k.startsWith("fireOverlay") || k.startsWith("localWeather")
                 || k.startsWith("localTime") || k.equals("noFogEnabled") || k.equals("shieldTweaksEnabled")

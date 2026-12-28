@@ -2,6 +2,7 @@ package com.aurora.client.render;
 
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.AuroraConfig.MotionBlurType;
 import com.aurora.client.ui.util.ShaderLoad;
 import com.aurora.client.util.PackTweaksMath;
 import com.mojang.blaze3d.buffers.GpuBuffer;
@@ -63,6 +64,7 @@ public final class WorldPostEffectRenderer {
     private static int texW, texH;
     private static boolean useAAsHistory = true;
     private static boolean historyValid = false;
+    private static MotionBlurType lastBlurType;
     private static ClientLevel lastLevel;
     private static long lastFrameNanos;
     private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
@@ -95,6 +97,7 @@ public final class WorldPostEffectRenderer {
         historyValid = false;
         lastFrameNanos = 0L;
         cameraBlur.reset();
+        lastBlurType = null;
         lastLevel = null;
     }
 
@@ -118,22 +121,23 @@ public final class WorldPostEffectRenderer {
         double dt = lastFrameNanos == 0L ? (1.0 / 60.0) : (now - lastFrameNanos) / 1_000_000_000.0;
         lastFrameNanos = now;
 
-        if (mc.level != lastLevel) {
+        MotionBlurType type = cfg.motionBlurType;
+        if (mc.level != lastLevel || type != lastBlurType || texW != main.width || texH != main.height) {
             lastLevel = mc.level;
+            lastBlurType = type;
             cameraBlur.reset();
             historyValid = false;
         }
 
         try {
             boolean blur = PackTweaksMath.clampMotionBlur(cfg.motionBlurStrength) > 0.001;
-            boolean needHistory = blur && !cfg.motionBlurDirectional;
-            if (!blur || needHistory || texW != main.width || texH != main.height) cameraBlur.reset();
-            if (blur && cfg.motionBlurDirectional) {
+            boolean needHistory = blur && type.usesHistory();
+            if (!blur) cameraBlur.reset();
+            if (blur && type.usesCamera()) {
                 var camera = NativeUi.mainCamera(mc);
                 cameraBlur.update(camera.yRot(), camera.xRot(), mc.options.fov().get(), dt, main.width, main.height, cfg.motionBlurStrength);
             }
             ensureResources(main.width, main.height, needHistory);
-            float blend = (needHistory && historyValid) ? PackTweaksMath.motionBlurBlend(cfg.motionBlurStrength, dt) : 0.0f;
             float sat = (float) PackTweaksMath.clampSaturation(cfg.colorSaturation);
 
             if (!needHistory) {
@@ -148,11 +152,12 @@ public final class WorldPostEffectRenderer {
             GpuTextureView histWrite = useAAsHistory ? viewB : viewA;
             // On the first frame after init/resize/world-change, bind main instead of an uninitialized target.
             GpuTextureView histRead = historyValid ? (useAAsHistory ? viewA : viewB) : main.getColorTextureView();
-
-            // Pass 1: main (+ history if motion blur) -> histWrite (pre-saturation so saturation never compounds).
-            runPass(0, main.getColorTextureView(), histRead, histWrite, blend, 1.0f);
-            // Pass 2: histWrite -> main (applies saturation once to the final output).
-            runPass(1, histWrite, histWrite, main.getColorTextureView(), 0.0f, sat);
+            float weight = historyValid ? PackTweaksMath.motionBlurWeight(type, cfg.motionBlurStrength, dt) : 0f;
+            // Frame Blend stores the raw frame and mixes only on presentation. Never sample main
+            // while writing to it, even on the first frame when histRead is a dummy binding.
+            boolean pair = historyValid && type == MotionBlurType.FRAME_BLEND;
+            runPass(0, main.getColorTextureView(), histRead, histWrite, pair ? 0f : weight, 1f);
+            runPass(1, histWrite, pair ? histRead : histWrite, main.getColorTextureView(), pair ? weight : 0f, sat);
 
             useAAsHistory = !useAAsHistory;
             historyValid = true;

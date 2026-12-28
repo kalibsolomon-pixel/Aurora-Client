@@ -132,7 +132,12 @@ Brightness past the vanilla maximum.
 #### Visual Effects · off `{card:visual_effects}`
 The master switch pauses both effects and keeps your values. `{visualEffectsEnabled}`
 - **Motion Blur** blurs the world only, from off to 85%. `{motionBlurStrength}`
-- **Directional Blur** limits blur to camera turns. `{motionBlurDirectional}`
+- **Blur Type** controls how movement looks. Changing it keeps your strength setting. `{motionBlurType}`
+  - **Classic** (default) leaves fading trails behind movement.
+  - **Directional** blurs camera turns only. This keeps the old Directional Blur setting.
+  - **Frame Blend** mixes just the current and previous frames, with equal weight at 85%.
+  - **Natural** smooths motion over a short interval and fades trails faster at high-contrast edges.
+  - **Hybrid** combines directional blur with shorter trails than Classic.
 - **Color Saturation** ranges from grayscale to double saturation. `{colorSaturation}`
 
 #### Overlays · off `{card:overlays}`

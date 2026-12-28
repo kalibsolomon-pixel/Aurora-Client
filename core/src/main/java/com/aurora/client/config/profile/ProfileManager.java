@@ -1493,8 +1493,13 @@ public class ProfileManager {
     private Profile parseProfile(String json, String fallbackName) {
         Profile p = GSON.fromJson(json, Profile.class);
         if (p == null) throw new JsonParseException("Profile is null");
-        if (p.fields == null || p.fields.entrySet().stream().noneMatch(entry ->
-                !entry.getKey().equals("keybindVersion") && profileFieldNames().contains(entry.getKey()) && entry.getValue() != null && !entry.getValue().isJsonNull()))
+        if (p.fields == null || p.fields.entrySet().stream().noneMatch(entry -> {
+            String key = entry.getKey();
+            JsonElement value = entry.getValue();
+            if (value == null || value.isJsonNull() || key.equals("keybindVersion")) return false;
+            if (key.equals("motionBlurDirectional")) return value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean();
+            return profileFieldNames().contains(key);
+        }))
             throw new JsonParseException("Profile has no recognizable settings");
         // A recognized key alone is insufficient for recovery. Run migrations on
         // a detached copy so validation cannot rewrite the original history entry.

@@ -216,7 +216,7 @@
   "lavaClarityEnabled": false,
   "lavaFogMultiplier": 8.0,
   "motionBlurStrength": 0.0,
-  "motionBlurDirectional": false,
+  "motionBlurType": "CLASSIC",
   "colorSaturation": 1.0,
   "localTimeEnabled": false,
   "localTimeTicks": 6000,

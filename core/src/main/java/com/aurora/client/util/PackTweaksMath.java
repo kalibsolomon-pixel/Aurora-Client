@@ -41,6 +41,25 @@ public final class PackTweaksMath {
         return (float) Math.min(0.92, Math.max(0.0, weight));
     }
 
+    /**
+     * History weight for world_post. A negative sign selects Natural's contrast-aware
+     * decay in the shader, keeping the existing four-float uniform on every backend.
+     * Discard stale frames after pauses, including when saturation is still active.
+     */
+    public static float motionBlurWeight(AuroraConfig.MotionBlurType type, double strength, double dt) {
+        double s = clampMotionBlur(strength);
+        if (s <= 0.001 || !(dt > 0 && dt < 0.1)) return 0f;
+        return switch (type) {
+            case CLASSIC -> motionBlurBlend(s, dt);
+            case DIRECTIONAL -> 0f;
+            // Only two raw frames. Even at maximum the current frame has at least half the weight.
+            case FRAME_BLEND -> (float) (0.5 * s / MAX_MOTION_BLUR);
+            // Short persistence (up to 21 ms), bounded like Classic at very high frame rates.
+            case NATURAL -> -(float) Math.min(0.92, Math.exp(-dt / (0.025 * s)));
+            case HYBRID -> motionBlurBlend(s * 0.5, dt);
+        };
+    }
+
     /** Clamps colour saturation multiplier to {@code [0.0, 2.0]} (1.0 = vanilla). */
     public static double clampSaturation(double saturation) {
         if (Double.isNaN(saturation)) return 1.0;

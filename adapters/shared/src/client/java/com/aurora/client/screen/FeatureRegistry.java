@@ -224,16 +224,29 @@ public final class FeatureRegistry {
                 () -> cfg.visualEffectsEnabled, v -> cfg.visualEffectsEnabled = v,
                 List.of(
                         new WorldSample(WorldSample.Mode.MOTION),
-                        new SectionFooterSetting("World camera motion only. Menu glass and Memory export blur are separate. Reduced Motion limits interface animation and sky drift."),
                         SliderSetting.of("Motion Blur",
                                 () -> cfg.motionBlurStrength,
                                 v -> cfg.motionBlurStrength = v, 0.0, 0.85, 0.05).resetDefault(() -> defaults.motionBlurStrength)
                                 .valueFormatter(v -> v <= 0.001 ? "Off" : Math.round(v * 100.0) + "%")
                                 .description("Smooth motion blur on the world only — HUD and menus stay sharp. Off has zero cost."),
-                        new BooleanSetting("Directional Blur", () -> cfg.motionBlurDirectional, v -> cfg.motionBlurDirectional = v)
-                                .resetDefault(() -> defaults.motionBlurDirectional)
-                                .visibleWhen(() -> cfg.motionBlurStrength > .001)
-                                .description("Blurs along camera turns using the current frame, with no trails when you stop turning."),
+                        new EnumSetting<>("Blur Type", AuroraConfig.MotionBlurType.class,
+                                () -> cfg.motionBlurType, v -> cfg.motionBlurType = v)
+                                .resetDefault(() -> defaults.motionBlurType)
+                                .labels(type -> switch (type) {
+                                    case CLASSIC -> "Classic";
+                                    case DIRECTIONAL -> "Directional";
+                                    case FRAME_BLEND -> "Frame Blend";
+                                    case NATURAL -> "Natural";
+                                    case HYBRID -> "Hybrid";
+                                })
+                                .description("Choose how motion looks in the world. Memory export blur is separate."),
+                        new SectionFooterSetting("", () -> switch (cfg.motionBlurType) {
+                            case CLASSIC -> "Moving objects leave fading trails.";
+                            case DIRECTIONAL -> "Only camera turns blur. The view clears as soon as you stop turning.";
+                            case FRAME_BLEND -> "Blends just the last two frames for a short, even trail.";
+                            case NATURAL -> "Smooths motion while keeping high-contrast edges clearer.";
+                            case HYBRID -> "Blurs camera turns and adds short trails to moving objects.";
+                        }),
                         new WorldSample(WorldSample.Mode.COLOR),
                         SliderSetting.of("Color Saturation",
                                 () -> cfg.colorSaturation,
