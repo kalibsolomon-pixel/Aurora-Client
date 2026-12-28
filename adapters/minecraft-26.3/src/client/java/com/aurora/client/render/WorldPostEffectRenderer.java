@@ -5,6 +5,7 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AuroraConfig.MotionBlurType;
 import com.aurora.client.ui.util.ShaderLoad;
 import com.aurora.client.util.PackTweaksMath;
+import com.aurora.client.util.WorldPostFrame;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -59,7 +60,9 @@ public final class WorldPostEffectRenderer {
         for (int i = 0; i < RING_FRAMES; i++) retiredRing[i] = new ArrayList<>();
     }
     private static final ByteBuffer paramScratch = ByteBuffer.allocateDirect(PARAM_BYTES).order(ByteOrder.nativeOrder());
-    private static final GpuBuffer[][] uniformRing = new GpuBuffer[RING_FRAMES][2];
+    // Separate lazy slots for blur (0/1) and optional saturation after hands (2/3).
+    private static final GpuBuffer[][] uniformRing = new GpuBuffer[RING_FRAMES][4];
+    private static final WorldPostFrame frame = new WorldPostFrame();
     private static int ringIndex;
     private static GpuBuffer triangle;
     private static GpuTexture texA, texB;
@@ -68,6 +71,7 @@ public final class WorldPostEffectRenderer {
     private static boolean useAAsHistory = true;
     private static boolean historyValid = false;
     private static MotionBlurType lastBlurType;
+    private static boolean lastBeforeHands;
     private static ClientLevel lastLevel;
     private static long lastFrameNanos;
     private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
@@ -133,7 +137,15 @@ public final class WorldPostEffectRenderer {
         lastLevel = null;
     }
 
+    public static void applyBeforeHands() {
+        apply(true);
+    }
+
     public static void applyIfNeeded() {
+        apply(false);
+    }
+
+    private static void apply(boolean beforeHands) {
         if (failed) return;
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
@@ -149,12 +161,31 @@ public final class WorldPostEffectRenderer {
         RenderTarget main = NativeUi.mainTarget(mc);
         if (main == null || main.width <= 0 || main.height <= 0 || main.getColorTextureView() == null) return;
 
+        float sat = (float) PackTweaksMath.clampSaturation(cfg.colorSaturation);
+        var pass = frame.next(beforeHands, sat);
+        if (pass == WorldPostFrame.Pass.SKIP) return;
+        if (pass == WorldPostFrame.Pass.SATURATION_ONLY) {
+            // Use the spare target so the next frame still sees the unsaturated, hand-free world.
+            if (mc.level != lastLevel || texW != main.width || texH != main.height) return;
+            try {
+                GpuTextureView scratch = historyValid && useAAsHistory ? viewB : viewA;
+                runPass(2, main.getColorTextureView(), main.getColorTextureView(), scratch, 0f, 1f);
+                runPass(3, scratch, scratch, main.getColorTextureView(), 0f, sat);
+            } catch (Throwable t) {
+                disable(t);
+            }
+            return;
+        }
+        if (pass == WorldPostFrame.Pass.BLUR_ONLY) sat = 1f;
+
         long now = System.nanoTime();
         double dt = lastFrameNanos == 0L ? (1.0 / 60.0) : (now - lastFrameNanos) / 1_000_000_000.0;
         lastFrameNanos = now;
 
         MotionBlurType type = cfg.motionBlurType;
-        if (mc.level != lastLevel || type != lastBlurType || texW != main.width || texH != main.height) {
+        if (mc.level != lastLevel || type != lastBlurType || beforeHands != lastBeforeHands
+                || texW != main.width || texH != main.height) {
+            lastBeforeHands = beforeHands;
             lastLevel = mc.level;
             lastBlurType = type;
             cameraBlur.reset();
@@ -170,7 +201,6 @@ public final class WorldPostEffectRenderer {
                 cameraBlur.update(camera.yRot(), camera.xRot(), camera.getFov(), dt, main.width, main.height, cfg.motionBlurStrength);
             }
             ensureResources(main.width, main.height, needHistory);
-            float sat = (float) PackTweaksMath.clampSaturation(cfg.colorSaturation);
 
             if (!needHistory) {
                 historyValid = false;
@@ -199,10 +229,14 @@ public final class WorldPostEffectRenderer {
             useAAsHistory = !useAAsHistory;
             historyValid = true;
         } catch (Throwable t) {
-            failed = true;
-            clearWorld();
-            com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] World post-effect shader unavailable; disabling for session", t);
+            disable(t);
         }
+    }
+
+    private static void disable(Throwable t) {
+        failed = true;
+        clearWorld();
+        com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] World post-effect shader unavailable; disabling for session", t);
     }
 
     private static void ensureResources(int width, int height, boolean needHistory) {
@@ -286,6 +320,7 @@ public final class WorldPostEffectRenderer {
     }
 
     public static void beginFrame() {
+        frame.beginFrame();
         ringIndex = (ringIndex + 1) % RING_FRAMES;
         List<AutoCloseable> slot = retiredRing[ringIndex];
         if (!slot.isEmpty()) {
@@ -299,7 +334,7 @@ public final class WorldPostEffectRenderer {
         clearWorld();
         List<AutoCloseable> slot = retiredRing[ringIndex];
         for (int f = 0; f < RING_FRAMES; f++) {
-            for (int s = 0; s < 2; s++) {
+            for (int s = 0; s < uniformRing[f].length; s++) {
                 if (uniformRing[f][s] != null) slot.add(uniformRing[f][s]);
                 uniformRing[f][s] = null;
             }

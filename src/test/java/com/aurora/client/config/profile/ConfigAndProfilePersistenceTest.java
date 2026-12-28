@@ -29,6 +29,7 @@ class ConfigAndProfilePersistenceTest {
         var cfg = AuroraConfig.get();
         assertEquals(MotionBlurType.DIRECTIONAL, cfg.motionBlurType);
         assertTrue(cfg.visualEffectsEnabled);
+        assertFalse(cfg.motionBlurKeepHandsSharp);
         assertEquals(0.6, cfg.motionBlurStrength);
 
         var manager = ProfileManager.getInstance();
@@ -48,19 +49,23 @@ class ConfigAndProfilePersistenceTest {
 
         for (var type : MotionBlurType.values()) {
             cfg.motionBlurType = type;
+            cfg.motionBlurKeepHandsSharp = true;
             String text = PortableProfile.encode(manager.captureCurrent(), PortableProfile.Section.APPEARANCE);
             assertFalse(text.contains("motionBlurDirectional"));
             AuroraConfig.resetByPrefix("motionBlur");
             assertEquals(MotionBlurType.CLASSIC, cfg.motionBlurType);
+            assertFalse(cfg.motionBlurKeepHandsSharp);
             assertEquals(0.0, cfg.motionBlurStrength);
             copy = manager.captureCurrent();
             PortableProfile.overlay(text, copy);
             manager.applyProfile(copy);
             assertEquals(type, cfg.motionBlurType);
+            assertTrue(cfg.motionBlurKeepHandsSharp);
             assertEquals(0.4, cfg.motionBlurStrength);
         }
         manager.applyProfile(new Profile());
         assertEquals(MotionBlurType.CLASSIC, cfg.motionBlurType);
+        assertFalse(cfg.motionBlurKeepHandsSharp);
         assertEquals(0.0, cfg.motionBlurStrength);
     }
 

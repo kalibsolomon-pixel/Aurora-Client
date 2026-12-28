@@ -1043,6 +1043,8 @@ public class AuroraConfig implements Cloneable {
         public boolean usesHistory() { return this != DIRECTIONAL; }
     }
     public MotionBlurType motionBlurType = MotionBlurType.CLASSIC;
+    /** Blur the world before first-person hands and items are drawn. */
+    public boolean motionBlurKeepHandsSharp = false;
     /** World colour saturation multiplier (0.0 grayscale .. 1.0 vanilla .. 2.0 vibrant). Cosmetic. */
     public double colorSaturation = 1.0;
 

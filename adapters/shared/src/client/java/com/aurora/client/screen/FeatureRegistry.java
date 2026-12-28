@@ -241,12 +241,16 @@ public final class FeatureRegistry {
                                 })
                                 .description("Choose how motion looks in the world. Memory export blur is separate."),
                         new SectionFooterSetting("", () -> switch (cfg.motionBlurType) {
-                            case CLASSIC -> "Moving objects leave fading trails.";
-                            case DIRECTIONAL -> "Only camera turns blur. The view clears as soon as you stop turning.";
-                            case FRAME_BLEND -> "Blends just the last two frames for a short, even trail.";
-                            case NATURAL -> "Smooths motion while keeping high-contrast edges clearer.";
-                            case HYBRID -> "Blurs camera turns and adds short trails to moving objects.";
+                            case CLASSIC -> "Higher intensity makes trails last longer behind moving objects.";
+                            case DIRECTIONAL -> "Higher intensity spreads blur farther along camera turns. Stop turning and the view clears.";
+                            case FRAME_BLEND -> "Higher intensity shows more of the previous frame. At 85%, both frames count equally.";
+                            case NATURAL -> "Higher intensity smooths motion over a longer time. Trails fade faster at sharp edges.";
+                            case HYBRID -> "Higher intensity widens blur on camera turns and lengthens the short trails behind moving objects.";
                         }),
+                        new BooleanSetting("Keep Hands Sharp", () -> cfg.motionBlurKeepHandsSharp,
+                                v -> cfg.motionBlurKeepHandsSharp = v)
+                                .resetDefault(() -> defaults.motionBlurKeepHandsSharp)
+                                .description("Keep both hands and held items clear in first person with any blur type."),
                         new WorldSample(WorldSample.Mode.COLOR),
                         SliderSetting.of("Color Saturation",
                                 () -> cfg.colorSaturation,

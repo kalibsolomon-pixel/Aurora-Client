@@ -379,6 +379,8 @@ public final class FeatureCatalog {
         mixin("HitboxVisibleEntitiesMixin", "matching hitboxes to visible entities", "hitbox")
                 .gates("hitboxEnabled", "hitboxTargetEnabled");
         mixin("GameRendererBobMixin", "the view-bob strength", "animations");
+        mixin("SharpHandsMixin", "keeping hands and held items sharp during motion blur", "visual_effects")
+                .gates("motionBlurKeepHandsSharp");
         mixin("HeldItemRendererMixin", "the swing animation curve", "animations");
         mixin("MouseAccessor", "decoupled mouse input", "decoupled_input").gates("inputSamplingDecoupled");
         mixin("MinecraftClientRenderMixin", "decoupled mouse input and blurred glass", "decoupled_input")
