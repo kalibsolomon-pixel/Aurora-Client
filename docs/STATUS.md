@@ -1,9 +1,14 @@
 # Aurora Client status
 
-Updated 2026-12-27. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-28. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
-## Hitbox settings (unreleased)
+## Aurora Client 3.16.4
+
+This release adds OBS recording controls to Memory, updates crosshair settings,
+and expands motion blur and hitbox customization.
+
+### Hitbox settings
 
 In **Hitbox**, choose an **Entity group** to edit players, passive mobs, neutral
 mobs, hostile mobs, dropped items, projectiles, vehicles or other entities.
