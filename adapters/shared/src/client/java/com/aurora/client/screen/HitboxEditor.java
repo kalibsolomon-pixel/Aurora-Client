@@ -55,12 +55,8 @@ final class HitboxEditor {
                 .description("Turn all hitboxes on or off without changing individual groups."));
         rows.add(new Selector());
         Group factory = defaults.hitboxGroups.players;
-        rows.add(new PairSetting(
-                new BooleanSetting("Show group", () -> group().enabled, v -> group().enabled = v)
-                        .resetDefault(() -> factory.enabled).description("Show hitboxes for this group."),
-                new BooleanSetting("Only while sneaking", () -> group().sneakOnly, v -> group().sneakOnly = v)
-                        .resetDefault(() -> factory.sneakOnly).description("Show this group only while you sneak, including targets.")
-                        .disabled(() -> !group().enabled)));
+        rows.add(new BooleanSetting("Show group", () -> group().enabled, v -> group().enabled = v)
+                .resetDefault(() -> factory.enabled).description("Show hitboxes for this group."));
         rows.add(new SectionHeaderSetting("Normal"));
         rows.add(new BooleanSetting("Show normally", () -> group().showNormal, v -> group().showNormal = v)
                 .resetDefault(() -> factory.showNormal)

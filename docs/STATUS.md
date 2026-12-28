@@ -7,9 +7,8 @@ Updated 2026-12-27. See [ROADMAP](ROADMAP.md) for the order of work,
 
 In **Hitbox**, choose an **Entity group** to edit players, passive mobs, neutral
 mobs, hostile mobs, dropped items, projectiles, vehicles or other entities.
-**Show group** and **Only while sneaking** apply to both styles. The preview
-shows how each style looks when the sneak condition is met. The main switch
-and toggle key keep each group's choices intact.
+**Show group** controls both styles. The preview shows Normal and Targeted
+side by side. The main switch and toggle key keep each group's choices intact.
 
 - **Normal** controls the outline, eye-level line and facing line. Each style
   has its own color, line width and facing line length.
@@ -22,9 +21,9 @@ and toggle key keep each group's choices intact.
   and monsters. Other mobs use Passive. Boats and minecarts use Vehicles.
   Armor stands and item frames use Other entities.
 
-The visibility checks and vanilla crosshair pick are unchanged. The sneak
-condition reads the local player's state. Old settings and profiles carry
-over their shared styles and any projectile override to the new groups.
+The visibility checks and vanilla crosshair pick are unchanged. Old settings
+and profiles carry over their shared styles and any projectile override to
+the new groups.
 
 ## Aurora Client 3.16.3
 

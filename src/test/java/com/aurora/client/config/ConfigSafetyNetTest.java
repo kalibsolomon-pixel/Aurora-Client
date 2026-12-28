@@ -38,9 +38,9 @@ class ConfigSafetyNetTest {
         var cfg = AuroraConfig.get();
         assertTrue(cfg.hitboxEnabled);
         var boxes = cfg.hitboxGroups;
-        assertNull(boxes.hostile.resolve(false, false));
+        assertNull(boxes.hostile.resolve(false));
         assertEquals(123, boxes.passive.normal.color);
-        assertEquals(456, boxes.players.resolve(true, false).color);
+        assertEquals(456, boxes.players.resolve(true).color);
         assertEquals(3.5, boxes.players.targeted.width);
         assertEquals(7, boxes.players.targeted.lookLength);
         assertTrue(boxes.players.targeted.lookDirection);
@@ -59,8 +59,8 @@ class ConfigSafetyNetTest {
                 """);
         manager.load();
         assertTrue(manager.switchTo("Legacy"));
-        assertEquals(321, cfg.hitboxGroups.projectiles.resolve(false, false).color);
-        assertNull(cfg.hitboxGroups.players.resolve(true, false));
+        assertEquals(321, cfg.hitboxGroups.projectiles.resolve(false).color);
+        assertNull(cfg.hitboxGroups.players.resolve(true));
         assertTrue(manager.switchTo("default"));
         assertEquals(789, cfg.hitboxGroups.projectiles.targeted.color);
     }
@@ -72,7 +72,7 @@ class ConfigSafetyNetTest {
         var cfg = AuroraConfig.get();
         var prefs = new FeaturePreferences("hitbox", List.of("hitbox"));
         assertFalse(prefs.modified(cfg));
-        cfg.hitboxGroups.neutral.sneakOnly = true;
+        cfg.hitboxGroups.neutral.showNormal = false;
         cfg.hitboxGroups.players.targeted.width = 4.5;
         cfg.hitboxGroups.items.enabled = false;
         assertTrue(prefs.modified(cfg));
@@ -85,8 +85,8 @@ class ConfigSafetyNetTest {
         assertTrue(manager.switchTo(manager.importCopy(shared)));
         assertEquals(4.5, cfg.hitboxGroups.players.targeted.width);
         assertFalse(cfg.hitboxGroups.items.enabled);
-        assertTrue(cfg.hitboxGroups.neutral.sneakOnly);
-        assertFalse(cfg.hitboxGroups.passive.sneakOnly);
+        assertFalse(cfg.hitboxGroups.neutral.showNormal);
+        assertTrue(cfg.hitboxGroups.passive.showNormal);
     }
 
     @Test void historySurvivesReloadAndRestoresAnInactiveCopy() throws Exception {

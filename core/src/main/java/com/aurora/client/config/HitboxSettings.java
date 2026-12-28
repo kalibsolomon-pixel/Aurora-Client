@@ -37,15 +37,14 @@ public final class HitboxSettings {
 
     public static final class Group {
         public boolean enabled = true;
-        public boolean sneakOnly;
         public boolean showNormal = true;
         public Target target = Target.CUSTOM;
         public Style normal = new Style();
         public Style targeted = new Style(0xFFA00000);
 
         /** Null means no geometry. No copies or allocations on the render path. */
-        public Style resolve(boolean picked, boolean sneaking) {
-            if (!enabled || (sneakOnly && !sneaking)) return null;
+        public Style resolve(boolean picked) {
+            if (!enabled) return null;
             if (picked && target != Target.NORMAL) return target == Target.CUSTOM ? targeted : null;
             return showNormal ? normal : null;
         }
@@ -86,7 +85,6 @@ public final class HitboxSettings {
         for (Type type : Type.values()) {
             Group from = group(type), to = copy.group(type);
             to.enabled = from.enabled;
-            to.sneakOnly = from.sneakOnly;
             to.showNormal = from.showNormal;
             to.target = from.target;
             from.normal.copyTo(to.normal);

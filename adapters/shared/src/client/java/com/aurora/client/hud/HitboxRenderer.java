@@ -111,7 +111,6 @@ public final class HitboxRenderer {
             boolean detached = cam.isDetached();
             LocalPlayer player = client.player;
 
-            boolean sneaking = player != null && player.isShiftKeyDown();
             HitboxSettings groups = cfg.hitboxGroups;
 
             // Prefer the exact entities that survived main-world culling (vanilla, Sodium,
@@ -122,7 +121,7 @@ public final class HitboxRenderer {
                     Entity entity = HitboxVisibleEntities.get(i);
                     if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
-                    var style = group(entity, groups).resolve(entity == activeTarget, sneaking);
+                    var style = group(entity, groups).resolve(entity == activeTarget);
                     if (style == null) continue;
                     if (player != null && entity != player) {
                         if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
@@ -135,7 +134,7 @@ public final class HitboxRenderer {
                 for (Entity entity : client.level.entitiesForRendering()) {
                     if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
-                    var style = group(entity, groups).resolve(entity == activeTarget, sneaking);
+                    var style = group(entity, groups).resolve(entity == activeTarget);
                     if (style == null) continue;
                     if (!entity.shouldRender(camPos.x, camPos.y, camPos.z)) continue;
                     if (frustum != null && !frustum.isVisible(entity.getBoundingBox().inflate(CULL_MARGIN))) continue;

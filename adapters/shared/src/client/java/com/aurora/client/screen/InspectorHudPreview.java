@@ -327,7 +327,7 @@ final class InspectorHudPreview {
 
     java.util.function.Supplier<HitboxSettings.Type> hitboxSelection = () -> HitboxSettings.Type.PLAYERS;
 
-    /** Preview the same two outcomes as the world renderer, assuming the sneak condition is met. */
+    /** Preview the same two outcomes as the world renderer. */
     private String renderHitboxes(GuiGraphicsExtractor g, Font font, AuroraConfig cfg,
                                   int x, int y, int w, int h) {
         var type = hitboxSelection.get();
@@ -338,7 +338,7 @@ final class InspectorHudPreview {
         beginCentered(g, cell * 2, 46 + font.lineHeight, 1, x, y, w, h, 1.25f);
         try {
             for (int i = 0; i < 2; i++) {
-                var style = group.resolve(i == 1, true);
+                var style = group.resolve(i == 1);
                 int center = i * cell + cell / 2;
                 String label = i == 0 ? "Normal" : "Targeted";
                 HudTextPainter.draw(g, font, label, center - font.width(label) / 2, 46, -1);
