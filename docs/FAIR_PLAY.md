@@ -58,7 +58,7 @@ start off. Existing players keep their saved preferences.
 | Health Indicators | Show Above Entities, Show Players, Show on HUD |
 | Minimap | Show Players |
 | Nametags | Show Totem Pops |
-| Overlays | Distance Fog, Underwater clarity, Lava clarity, Override Local Time, Override Local Weather |
+| Overlays | Other Players’ Shields, Distance Fog, Underwater clarity, Lava clarity, Override Local Time, Override Local Weather |
 | Totem Pop Counter | Show Other Players |
 
 ## On in a fresh install, and worth knowing
@@ -73,7 +73,7 @@ start off. Existing players keep their saved preferences.
 | Zoom | Vanilla equivalent | Narrows the field of view while a key is held, as the vanilla spyglass does. |
 | Full Bright | Vanilla equivalent | Extends the vanilla Brightness setting past its maximum, so unlit areas are visible. Off in a fresh install. |
 | Visual Effects | Cosmetic | Adjusts world motion blur and color saturation without affecting the HUD. |
-| Overlays | Vanilla equivalent | Changes fire, shields and skies. Distance fog, fluid clarity and local time and weather overrides ship off. |
+| Overlays | Vanilla equivalent | Changes fire, shields and skies. Estimating other players' shield cooldowns from sounds is an information advantage and ships off. Distance fog, fluid clarity and local time and weather overrides ship off. |
 | Health Indicators | Information advantage | Shows the health of nearby mobs and players above them, and your own health to two decimals. Vanilla does not show other players' health. Players have their own switch, also off. |
 | Free Look | Information advantage | Lets the camera look around without turning the character, a view vanilla does not allow. |
 | Saturation Bar | Vanilla equivalent | Shows your own saturation on the food bar. |

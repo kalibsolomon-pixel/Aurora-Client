@@ -22,6 +22,10 @@ public final class DisplayMigrator {
 
     public static void migrate(Map<String, JsonElement> fields) {
         migrateMotionBlur(fields);
+        // Legacy profiles tinted every shield green. They never opted into tracking players.
+        if (fields.containsKey("shieldStatusEnabled")) {
+            fields.putIfAbsent("shieldStatusShowOthers", new JsonPrimitive(false));
+        }
         boolean active = false;
         for (String key : new String[]{"noFogEnabled", "underwaterClarityEnabled", "lavaClarityEnabled",
                 "shieldTweaksEnabled", "shieldStatusEnabled", "fireOverlayHide", "localTimeEnabled",

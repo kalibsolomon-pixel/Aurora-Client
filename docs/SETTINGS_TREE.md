@@ -150,7 +150,10 @@ Pause all overrides without resetting them. `{overlaysEnabled}`
 - *Shields*
   - **Custom Shield Position**: toggle · off · moves your first-person shield. `{shieldTweaksEnabled}`
   - **Shield Style**: dropdown Vanilla / Lowered / Side / Compact · Side. `{shieldStyle}`
-  - **Shield Status Tint**: toggle · off · tints shields by cooldown state. `{shieldStatusEnabled}`
+  - **Shield Status Tint**: toggle · off · shows the held shield’s actual cooldown in first and third person. Banner designs stay visible. `{shieldStatusEnabled}`
+  - **Fade to Ready** · on · blends both color and opacity as the cooldown runs out. Turn off for two fixed colors. `{shieldStatusFade}`
+  - **Highlight Rim** · on · keeps the wood grain visible with a lighter tint inside the rim. `{shieldStatusHighlightRim}`
+  - **Other Players’ Shields** · off · assumes ready unless a nearby shield disable sound can be matched to the player. The five-second estimate can be wrong if sounds are missing or the server changes cooldowns. `{shieldStatusShowOthers}`
   - **Available Color**: color · green, 40% opacity. `{shieldStatusAvailableColor}`
   - **Disabled Color**: color · red, 40% opacity · shown after an axe disables your shield. `{shieldStatusDisabledColor}`
 - *Fog & Clarity*

@@ -301,7 +301,7 @@ public final class FeatureCatalog {
         // ADR 0007 also keeps these two visibility aids off despite their vanilla-equivalent class.
         classify("full_bright", FairPlay.VANILLA_INFORMATION, "Extends the vanilla Brightness setting past its maximum, so unlit areas are visible. Off in a fresh install.", "fullBright");
         classify("visual_effects", FairPlay.COSMETIC, "Adjusts world motion blur and color saturation without affecting the HUD.");
-        classify("overlays", FairPlay.VANILLA_INFORMATION, "Changes fire, shields and skies. Distance fog, fluid clarity and local time and weather overrides ship off.", "noFogEnabled", "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled");
+        classify("overlays", FairPlay.VANILLA_INFORMATION, "Changes fire, shields and skies. Estimating other players' shield cooldowns from sounds is an information advantage and ships off. Distance fog, fluid clarity and local time and weather overrides ship off.", "shieldStatusShowOthers", "noFogEnabled", "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled");
         classify("player_health", FairPlay.INFORMATION_ADVANTAGE, "Shows the health of nearby mobs and players above them, and your own health to two decimals. Vanilla does not show other players' health. Players have their own switch, also off.", "playerHealthIndicators", "playerHealthShowPlayers", "playerHealthHudEnabled");
         classify("free_look", FairPlay.INFORMATION_ADVANTAGE, "Lets the camera look around without turning the character, a view vanilla does not allow.", "freeLookEnabled");
         classify("saturation_bar", FairPlay.VANILLA_INFORMATION, "Shows your own saturation on the food bar.");
@@ -444,7 +444,7 @@ public final class FeatureCatalog {
                 .gates("playerHealthOnlyAttacked");
         mixin("ClientPlayNetworkHandlerWorldJoinMixin", "clearing per-entity caches when you change worlds");
         mixin("HeldItemRendererTweaksMixin", "item scale, legacy swing arc and shield position", "item_scale", "animations", "overlays")
-                .gates("itemScaleEnabled", "smoothAnimationsEnabled", "shieldTweaksEnabled");
+                .gates("itemScaleEnabled", "smoothAnimationsEnabled", "shieldTweaksEnabled", "shieldStatusEnabled");
         mixin("HeldItemSeamFixMixin", "the held item seam fix", "held_item_seams").gates("fixHeldItemSeams");
         mixin("PlayerHealthLabelMixin", "entity health labels", "player_health").gates("playerHealthIndicators");
         mixin("ParticleAccessor", "resizing and recoloring particles", "particles")
@@ -459,6 +459,7 @@ public final class FeatureCatalog {
         mixin("ParticleEngineMixin", "hiding, resizing and recoloring particles", "particles").gates("particleControlsEnabled");
         mixin("PlayerItemInHandLayerMixin", "the shield status color in third person", "overlays").gates("shieldStatusEnabled");
         mixin("ShieldSpecialRendererMixin", "the shield status color", "overlays").gates("shieldStatusEnabled");
+        mixin("ShieldSoundMixin", "estimating other players' shield cooldowns", "overlays").gates("shieldStatusShowOthers");
         mixin("MixinFont", "Aurora's fonts", "text_fonts");
         // Gateless on purpose (ADR 0004's "harmless alone" arm): it only
         // maintains the window-scope counter, read while textRendererMode is
@@ -685,7 +686,7 @@ public final class FeatureCatalog {
         featureGates("zoom", "zoomEnabled");
         featureGates("full_bright", "fullBright");
         featureGates("visual_effects", "visualEffectsEnabled");
-        featureGates("overlays", "overlaysEnabled", "noFogEnabled", "shieldTweaksEnabled", "shieldStatusEnabled",
+        featureGates("overlays", "overlaysEnabled", "noFogEnabled", "shieldTweaksEnabled", "shieldStatusEnabled", "shieldStatusShowOthers",
                 "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled",
                 "customSkyHideVoid", "fireOverlayHide");
         featureGates("player_health", "playerHealthIndicators", "playerHealthHudEnabled",

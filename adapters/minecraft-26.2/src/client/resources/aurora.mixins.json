@@ -84,6 +84,7 @@
     "ParticleEngineMixin",
     "PlayerItemInHandLayerMixin",
     "ShieldSpecialRendererMixin",
+    "ShieldSoundMixin",
     "MixinFont",
     "SdfFontManagerMixin",
     "SdfGuiTextMixin",
