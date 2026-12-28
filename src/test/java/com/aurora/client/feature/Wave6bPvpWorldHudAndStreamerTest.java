@@ -109,7 +109,7 @@ class Wave6bPvpWorldHudAndStreamerTest {
         assertFalse(individual.contains("new CachedValue"));
 
         String shield = SourceTree.read("feature/impl/ShieldStatusFeature.java");
-        assertTrue(shield.contains("private static ItemStack shieldProbe;"));
+        assertTrue(shield.contains("getCooldownPercent(holder.stack,"));
 
         String armorAlert = SourceTree.read("hud/module/ArmorAlertHudModule.java");
         assertTrue(armorAlert.contains("public boolean showsNothing()"));

@@ -425,11 +425,25 @@ public final class FeatureRegistry {
                                 })
                                 .visibleWhen(() -> cfg.shieldTweaksEnabled),
                         new SectionHeaderSetting("Shield cooldown"),
-                        new SectionFooterSetting("Only your cooldown is available. Other players’ shield cooldowns are unknown."),
                         new BooleanSetting("Shield Status Tint",
                                 () -> cfg.shieldStatusEnabled,
                                 v -> cfg.shieldStatusEnabled = v).resetDefault("shieldStatusEnabled", () -> defaults.shieldStatusEnabled)
-                                .description("Tints your shield when usable or on cooldown after an axe hit. Other entities' cooldowns aren't synced, so theirs always show Available."),
+                                .description("Shows when your held shield is ready or disabled. Your banner stays visible."),
+                        new BooleanSetting("Fade to Ready",
+                                () -> cfg.shieldStatusFade, v -> cfg.shieldStatusFade = v)
+                                .resetDefault("shieldStatusFade", () -> defaults.shieldStatusFade)
+                                .visibleWhen(() -> cfg.shieldStatusEnabled)
+                                .description("Blend toward Available Color as the cooldown runs out. Turn off to switch colors only when ready."),
+                        new BooleanSetting("Highlight Rim",
+                                () -> cfg.shieldStatusHighlightRim, v -> cfg.shieldStatusHighlightRim = v)
+                                .resetDefault("shieldStatusHighlightRim", () -> defaults.shieldStatusHighlightRim)
+                                .visibleWhen(() -> cfg.shieldStatusEnabled)
+                                .description("Keep the wood grain visible with a softer tint inside the rim. Turn off for a solid wash."),
+                        new BooleanSetting("Other Players’ Shields",
+                                () -> cfg.shieldStatusShowOthers, v -> cfg.shieldStatusShowOthers = v)
+                                .resetDefault("shieldStatusShowOthers", () -> defaults.shieldStatusShowOthers)
+                                .visibleWhen(() -> cfg.shieldStatusEnabled)
+                                .description("Estimate a five-second cooldown from nearby shield sounds. Servers can change the duration or hide the sound. Check your server’s rules."),
                         new PairSetting(
                                 new ColorSetting("Available Color",
                                         () -> cfg.shieldStatusAvailableColor,
@@ -439,7 +453,7 @@ public final class FeatureRegistry {
                                 new ColorSetting("Disabled Color",
                                         () -> cfg.shieldStatusDisabledColor,
                                         v -> cfg.shieldStatusDisabledColor = v).resetDefault(() -> defaults.shieldStatusDisabledColor)
-                                        .description("Tint applied to your shield during the cooldown after an axe disables it.")
+                                        .description("Tint when a shield is disabled. Set either color’s opacity to zero to hide that tint.")
                                         .visibleWhen(() -> cfg.shieldStatusEnabled)),
                         new SectionHeaderSetting("Fog & Clarity"),
                         pageLink(com.aurora.client.compat.EphemeraOwnership.ownsWorldVisuals()

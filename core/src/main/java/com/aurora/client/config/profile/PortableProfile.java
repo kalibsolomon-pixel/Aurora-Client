@@ -207,6 +207,7 @@ public final class PortableProfile {
         fields.remove("particleScale");
         fields.remove("totemTweaksEnabled");
         com.aurora.client.config.DisplayMigrator.migrate(fields.asMap());
+        if (fields.has("shieldStatusShowOthers")) data.add("shieldStatusShowOthers", fields.get("shieldStatusShowOthers"));
         if (hasOverlays) data.add("overlaysEnabled", fields.get("overlaysEnabled"));
         if (fields.has("customSkyNightOnly")) data.add("customSkyNightOnly", fields.get("customSkyNightOnly"));
         if (hasEffects) data.add("visualEffectsEnabled", fields.get("visualEffectsEnabled"));

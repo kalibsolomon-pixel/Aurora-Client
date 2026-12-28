@@ -7,6 +7,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisplayMigratorTest {
+    @Test void oldShieldSettingsNeverOptIntoTrackingOtherPlayers() {
+        var copy = new Profile();
+        copy.fields.put("shieldStatusShowOthers", new com.google.gson.JsonPrimitive(true));
+        PortableProfile.overlay("Aurora-1:{\"shieldStatusEnabled\":true}", copy);
+        assertFalse(copy.fields.get("shieldStatusShowOthers").getAsBoolean());
+        assertTrue(copy.fields.get("shieldStatusEnabled").getAsBoolean());
+        copy.fields.put("shieldStatusShowOthers", new com.google.gson.JsonPrimitive(true));
+        DisplayMigrator.migrate(copy.fields);
+        assertTrue(copy.fields.get("shieldStatusShowOthers").getAsBoolean());
+    }
+
     @Test void keepsOldEffectsAndCombinesBothTotemMultipliersOnce() {
         var data = JsonParser.parseString("""
                 {"noFogEnabled":true,"motionBlurStrength":0.3,"totemTweaksEnabled":true,

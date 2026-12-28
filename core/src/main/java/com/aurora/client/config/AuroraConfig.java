@@ -929,25 +929,13 @@ public class AuroraConfig implements Cloneable {
         COMPACT
     }
 
-    // ---- Shield statuses (color overlay on rendered shields) ----
-    /** Master toggle for the shield-status color overlay. When off the
-     *  ShieldSpecialRenderer mixin returns vanilla {@code -1} and no
-     *  tint is applied. */
+    // ---- Shield status (held shields only, ARGB with true opacity) ----
     public boolean shieldStatusEnabled = false;
-    /** ARGB tint applied to a shield model when it is considered "available":
-     *  the local player's shield while NOT on cooldown, or another holder's
-     *  shield while they are NOT actively blocking. See
-     *  {@link com.aurora.client.feature.impl.ShieldStatusFeature} for the
-     *  full state-resolution logic. Note: the alpha channel is reinterpreted
-     *  as tint strength because shield rendering uses cutout blending. */
-    public int shieldStatusAvailableColor = 0x6630D158; // iOS green @ 40% alpha
-    /** ARGB tint applied to a shield model when it is considered "disabled":
-     *  the local player's shield during the cooldown that follows an axe
-     *  disabling it ({@code Player.getCooldowns().isOnCooldown(SHIELD)} —
-     *  vanilla applies a 100-tick cooldown via {@code ShieldItem#disableFor}).
-     *  Other players' cooldowns aren't synced to clients, so we can't detect
-     *  their disabled state and their shields always use the available color. */
-    public int shieldStatusDisabledColor  = 0x66FF453A; // iOS red @ 40% alpha
+    public boolean shieldStatusFade = true;
+    public boolean shieldStatusHighlightRim = true;
+    public boolean shieldStatusShowOthers = false;
+    public int shieldStatusAvailableColor = 0x6630D158;
+    public int shieldStatusDisabledColor = 0x66FF453A;
 
     // ---- Item Scale Module ----
     public boolean itemScaleEnabled = false;

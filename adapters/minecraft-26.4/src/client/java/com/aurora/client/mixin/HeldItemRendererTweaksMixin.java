@@ -27,7 +27,7 @@ public abstract class HeldItemRendererTweaksMixin {
                                          float equipProgress, PoseStack matrices,
                                          SubmitNodeCollector vertices,
                                          int light, CallbackInfo ci) {
-        if (playerState.avatarRenderState != null) ShieldStatusFeature.pushHolder(playerState.avatarRenderState.id);
+        if (playerState.avatarRenderState != null) ShieldStatusFeature.pushHolder(playerState.avatarRenderState.id, stack);
     }
 
     @Inject(method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",

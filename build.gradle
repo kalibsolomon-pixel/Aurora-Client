@@ -201,7 +201,7 @@ def generateNametagLogo = tasks.register('generateNametagLogo') {
     }
 }
 
-// Switching Minecraft versions can leave retired font files in the previous
+// Switching Minecraft versions can leave retired resources in the previous
 // line's output. ProcessResources copies the live set but Gradle only remembers
 // the last destination. Keep the dev classpath and packaged font set identical.
 tasks.named('processClientResources', ProcessResources) {
@@ -209,12 +209,14 @@ tasks.named('processClientResources', ProcessResources) {
     from(generateNametagLogo)
     def roots = sourceSets.client.resources.srcDirs
     doFirst {
-        def staleFonts = fileTree(destinationDir) {
+        def staleResources = fileTree(destinationDir) {
             include 'assets/aurora/font/*.ttf', 'assets/aurora/font/*.json'
+            // Shield status now uses standalone masks. Don't keep overriding vanilla's atlas.
+            include 'assets/minecraft/atlases/shield_patterns.json'
         }.matching {
             exclude { entry -> roots.any { root -> new File(root, entry.path).isFile() } }
         }
-        delete staleFonts
+        delete staleResources
     }
 }
 

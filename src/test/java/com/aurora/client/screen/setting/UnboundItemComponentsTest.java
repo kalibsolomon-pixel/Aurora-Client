@@ -58,11 +58,10 @@ class UnboundItemComponentsTest {
     }
 
     @Test
-    void shieldStatusFeatureGuardsDefaultInstance() throws Exception {
+    void shieldStatusNeverConstructsAnUnboundProbe() throws Exception {
         String src = readShared("feature/impl/ShieldStatusFeature.java");
-
-        assertTrue(src.contains("NativeGame.componentsBound(shieldHolder)"),
-                "ShieldStatusFeature must check areComponentsBound() before calling Items.SHIELD.getDefaultInstance()");
+        assertFalse(src.contains("getDefaultInstance()"));
+        assertFalse(src.contains("new ItemStack("));
     }
 
     @Test
