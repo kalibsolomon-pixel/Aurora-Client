@@ -90,6 +90,21 @@ final class HitboxEditor {
                     Group selectedDefaults = defaults.hitboxGroups.group(selected);
                     return target ? selectedDefaults.targeted.color : selectedDefaults.normal.color;
                 }).description("Outline color and opacity.").visibleWhen(active));
+        rows.add(new BooleanSetting("Fill", () -> style.get().fill, v -> style.get().fill = v)
+                .resetDefault(() -> base.fill).description("Tint the inside of the hitbox.").visibleWhen(active));
+        BooleanSupplier filled = () -> active.getAsBoolean() && style.get().fill;
+        rows.add(new ColorSetting("Fill color", () -> style.get().fillColor, v -> style.get().fillColor = v)
+                .resetDefault(() -> {
+                    Group selectedDefaults = defaults.hitboxGroups.group(selected);
+                    return target ? selectedDefaults.targeted.fillColor : selectedDefaults.normal.fillColor;
+                }).description("Fill color and opacity.").visibleWhen(filled));
+        rows.add(new BooleanSetting("Change in reach", () -> style.get().changeInReach, v -> style.get().changeInReach = v)
+                .resetDefault(() -> base.changeInReach)
+                .description("Change the fill when the box is within attack range, even when aiming elsewhere.")
+                .visibleWhen(filled));
+        rows.add(new ColorSetting("In-reach color", () -> style.get().reachColor, v -> style.get().reachColor = v)
+                .resetDefault(() -> base.reachColor).description("Fill color and opacity within attack range.")
+                .visibleWhen(() -> filled.getAsBoolean() && style.get().changeInReach));
         rows.add(SliderSetting.of("Line width", () -> style.get().width, v -> style.get().width = v, 0.5, 6, 0.5)
                 .resetDefault(() -> base.width).description("Thickness in screen pixels.").visibleWhen(active));
         rows.add(new BooleanSetting("Eye-level line", () -> style.get().eyeLine, v -> style.get().eyeLine = v)

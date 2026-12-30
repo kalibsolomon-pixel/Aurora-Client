@@ -5,6 +5,38 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HitboxSettingsTest {
+    @Test void fillsFollowVisibilityReachAndSnapshots() {
+        var groups = new HitboxSettings();
+        var group = groups.players;
+        assertFalse(groups.hasFill());
+        group.normal.fill = true;
+        group.normal.fillColor = 0x40112233;
+        group.normal.reachColor = 0x80445566;
+        assertTrue(groups.hasFill());
+        assertEquals(group.normal.fillColor, group.resolve(false).fillArgb(true));
+        group.normal.changeInReach = true;
+        var saved = groups.snapshotCopy();
+        group.normal.fill = false;
+        assertFalse(groups.hasFill());
+        assertEquals(0x40112233, saved.players.resolve(false).fillArgb(false));
+        assertEquals(0x80445566, saved.players.resolve(false).fillArgb(true));
+        assertEquals(0, saved.players.resolve(true).fillArgb(true));
+        group.targeted.fill = true;
+        assertTrue(groups.hasFill());
+        group.target = HitboxSettings.Target.HIDDEN;
+        assertFalse(groups.hasFill());
+        var old = new com.google.gson.Gson().fromJson("{\"players\":{\"normal\":{\"width\":3}}}", HitboxSettings.class);
+        assertFalse(old.hasFill());
+        assertEquals(3, old.players.normal.width);
+    }
+
+    @Test void reachUsesNearestPointAndIncludesBoundary() {
+        assertTrue(HitboxSettings.withinReach(4, 1, 0, 0, 0, 0, 1, 2, 1, 9));
+        assertFalse(HitboxSettings.withinReach(4.01, 1, 0, 0, 0, 0, 1, 2, 1, 9));
+        assertFalse(HitboxSettings.withinReach(-2, 4, -2, 0, 0, 0, 1, 2, 1, 9));
+        assertTrue(HitboxSettings.withinReach(0.5, 1, 0.5, 0, 0, 0, 1, 2, 1, 0));
+    }
+
     @Test void targetStylesRespectGroupVisibility() {
         var groups = new HitboxSettings();
         for (var type : HitboxSettings.Type.values()) {

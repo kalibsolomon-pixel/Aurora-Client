@@ -19,6 +19,29 @@ class ConfigAndProfilePersistenceTest {
         ConfigDirectory.set(temporary);
     }
 
+    @Test void hitboxFillsSurviveProfileSwitchAndReset() {
+        var cfg = AuroraConfig.get();
+        var manager = ProfileManager.getInstance();
+        var original = manager.captureCurrent();
+        try {
+            var style = cfg.hitboxGroups.players.targeted;
+            style.fill = true;
+            style.fillColor = 0x30223344;
+            style.changeInReach = true;
+            style.reachColor = 0x80556677;
+            var saved = manager.captureCurrent();
+            AuroraConfig.resetByPrefix("hitbox");
+            assertFalse(cfg.hitboxGroups.hasFill());
+            manager.applyProfile(saved);
+            assertEquals(0x30223344, cfg.hitboxGroups.players.targeted.fillArgb(false));
+            assertEquals(0x80556677, cfg.hitboxGroups.players.targeted.fillArgb(true));
+            manager.applyProfile(new Profile());
+            assertFalse(cfg.hitboxGroups.hasFill());
+        } finally {
+            manager.applyProfile(original);
+        }
+    }
+
     @Test void motionBlurTypesSurviveConfigProfileAndAppearanceSharing() throws Exception {
         assertTrue(AuroraConfig.flushPending(5000));
         Path path = temporary.resolve("aurora.json");

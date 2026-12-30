@@ -262,22 +262,15 @@ Replaces the crosshair. **Edit** (Normal crosshair / Reach Indicator) picks whic
   - **Cooldown Size**: slider 25–300 · 100% · shown while Attack Cooldown is on. `{crosshairAttackIndicatorSize}`
 
 #### Hitbox · on · combined `{card:hitbox}`
-Draws entity hitboxes like F3+B, with your colors.
-- *Entity Hitboxes*
-  - **Toggle Key**: key · B · turns hitboxes on/off. `{hitboxToggleKey}`
-  - **Eye-Level Line**: toggle · off. `{hitboxEyeLine}`
-  - **Look Direction**: toggle · off. `{hitboxLookDirection}`
-  - **Look Length**: slider 0.1–20 blocks · 0.1. `{hitboxLookLength}`
-  - **Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxLineWidth}`
-  - **Hitbox Color**: color · yellow. `{hitboxColor}`
-- *Targeted Entity*
-  - **Targeted Eye-Level Line**: toggle · off. `{hitboxTargetEyeLine}`
-  - **Targeted Look Direction**: toggle · off. `{hitboxTargetLookDirection}`
-  - **Targeted Color**: color · dark red. `{hitboxTargetColor}`
-- *Projectiles*
-  - **Separate Projectile Color**: toggle · on. `{hitboxProjectileColorEnabled}`
-  - **Projectile Color**: color · yellow. `{hitboxProjectileColor}`
-  - **Projectile Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxProjectileLineWidth}`
+Choose an entity group to edit its Normal and Targeted styles. Press **B** to toggle all hitboxes without changing the group settings.
+
+- **Show normally** controls whether untargeted entities have a hitbox.
+- **Target style** can use a custom style, reuse Normal or hide the entity Minecraft picks under your crosshair.
+- Each style has an outline color, line width, eye-level line, look direction and look length.
+- **Fill** is off by default. **Fill color** sets its color and opacity independently of the outline.
+- **Change in reach** switches to **In-reach color** when the nearest point of the box is within your attack range, even if you're aiming elsewhere. This measures distance only. It doesn't check for obstacles. The selected style controls both colors.
+
+To highlight nearby players only, set Normal fill opacity to zero, enable **Change in reach**, choose a visible **In-reach color**, and set **Target style** to **Use normal**.
 
 #### Better Hitreg · off `{card:better_hitreg}`
 Plays your hit feedback after a latency you choose. Original project by Jass.

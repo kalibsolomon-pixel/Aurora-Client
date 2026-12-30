@@ -12,18 +12,41 @@ public final class HitboxSettings {
 
     public enum Target { CUSTOM, NORMAL, HIDDEN }
 
+    /** Eye position in the box's coordinate system. Measure to the nearest face, edge or corner. */
+    public static boolean withinReach(double x, double y, double z, double minX, double minY, double minZ,
+                                      double maxX, double maxY, double maxZ, double rangeSquared) {
+        double dx = Math.max(0, Math.max(minX - x, x - maxX));
+        double dy = Math.max(0, Math.max(minY - y, y - maxY));
+        double dz = Math.max(0, Math.max(minZ - z, z - maxZ));
+        return dx * dx + dy * dy + dz * dz <= rangeSquared;
+    }
+
     public static final class Style {
         public int color;
+        public boolean fill;
+        public int fillColor;
+        public boolean changeInReach;
+        public int reachColor = 0x6000FF80;
+
         public double width = 2;
         public boolean eyeLine;
         public boolean lookDirection;
         public double lookLength = 0.1;
 
         public Style() { this(0xFFFFF521); }
-        Style(int color) { this.color = color; }
+        Style(int color) { this.color = color; fillColor = 0x40000000 | (color & 0xFFFFFF); }
+
+        public int fillArgb(boolean inReach) {
+            if (!fill) return 0;
+            return changeInReach && inReach ? reachColor : fillColor;
+        }
 
         private void copyTo(Style to) {
             to.color = color;
+            to.fill = fill;
+            to.fillColor = fillColor;
+            to.changeInReach = changeInReach;
+            to.reachColor = reachColor;
             to.width = width;
             to.eyeLine = eyeLine;
             to.lookDirection = lookDirection;
@@ -65,6 +88,18 @@ public final class HitboxSettings {
 
     public HitboxSettings() {
         projectiles.normal.color = projectiles.targeted.color = 0xFFFFFF00;
+        projectiles.normal.fillColor = projectiles.targeted.fillColor = 0x40FFFF00;
+    }
+
+    private static final Type[] TYPES = Type.values();
+
+    public boolean hasFill() {
+        for (Type type : TYPES) {
+            Group g = group(type);
+            if (g.enabled && ((g.showNormal && g.normal.fill) || (g.target == Target.CUSTOM && g.targeted.fill)))
+                return true;
+        }
+        return false;
     }
 
     public Group group(Type type) {
