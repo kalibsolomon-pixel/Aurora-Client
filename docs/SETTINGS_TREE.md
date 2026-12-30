@@ -268,9 +268,7 @@ Choose an entity group to edit its Normal and Targeted styles. Press **B** to to
 - **Target style** can use a custom style, reuse Normal or hide the entity Minecraft picks under your crosshair.
 - Each style has an outline color, line width, eye-level line, look direction and look length.
 - **Fill** is off by default. **Fill color** sets its color and opacity independently of the outline.
-- **Change in reach** switches to **In-reach color** when the nearest point of the box is within your attack range, even if you're aiming elsewhere. This measures distance only. It doesn't check for obstacles. The selected style controls both colors.
-
-To highlight nearby players only, set Normal fill opacity to zero, enable **Change in reach**, choose a visible **In-reach color**, and set **Target style** to **Use normal**.
+- Fill switches with the outline when Minecraft targets an entity. To fill only the box under your crosshair, leave **Fill** off in **Normal**, choose **Custom** in **Targeted** and enable **Fill** there.
 
 #### Better Hitreg · off `{card:better_hitreg}`
 Plays your hit feedback after a latency you choose. Original project by Jass.

@@ -135,8 +135,8 @@ class RolloutStatesTest {
     @Test
     void productionColorRowInventoryIncludesSharedHitboxEditor() {
         String src = SourceTree.read("screen/FeatureRegistry.java") + SourceTree.read("screen/HitboxEditor.java");
-        // Outline, fill and reach pickers each share one construction site across groups and styles.
-        assertEquals(53, src.split("new ColorSetting", -1).length - 1);
+        // Outline and fill pickers each share one construction site across groups and styles.
+        assertEquals(52, src.split("new ColorSetting", -1).length - 1);
     }
 
     @Test

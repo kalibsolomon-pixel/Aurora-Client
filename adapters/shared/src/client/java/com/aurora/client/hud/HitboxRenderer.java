@@ -121,8 +121,6 @@ public final class HitboxRenderer {
             for (int pass = groups.hasFill() ? 0 : 1; pass < 2; pass++) {
                 boolean fill = pass == 0;
                 VertexConsumer buf = null;
-                Vec3 eye = null;
-                double rangeSquared = 0;
                 var fallback = snapshot ? null : client.level.entitiesForRendering().iterator();
                 for (int i = 0; snapshot ? i < count : fallback.hasNext(); i++) {
                     Entity entity = snapshot ? HitboxVisibleEntities.get(i) : fallback.next();
@@ -134,17 +132,12 @@ public final class HitboxRenderer {
                     if (frustum != null && !frustum.isVisible(entity.getBoundingBox().inflate(CULL_MARGIN))) continue;
                     if (player != null && entity != player && (entity.isInvisible() || entity.isInvisibleTo(player))) continue;
                     if (fill) {
-                        boolean checkReach = style.changeInReach && player != null && entity != player;
-                        if (checkReach && eye == null) {
-                            eye = player.getEyePosition(tickDelta);
-                            double range = NativeGame.attackRange(player);
-                            rangeSquared = range * range;
-                        }
+                        if ((style.fillColor >>> 24) == 0) continue;
                         if (buf == null) buf = consumers.getBuffer(RenderTypes.debugQuads());
-                        drawFill(buf, model, camPos, entity, tickDelta, style, checkReach ? eye : null, rangeSquared);
+                        drawFill(buf, model, camPos, entity, tickDelta, style.fillColor);
                         if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
                             for (var part : dragon.getSubEntities()) {
-                                if (part != null) drawFill(buf, model, camPos, part, tickDelta, style, eye, rangeSquared);
+                                if (part != null) drawFill(buf, model, camPos, part, tickDelta, style.fillColor);
                             }
                         }
                     } else {
@@ -156,16 +149,11 @@ public final class HitboxRenderer {
         }
     }
 
-    private static void drawFill(VertexConsumer buf, Matrix4f model, Vec3 camera, Entity entity, float delta,
-                                 HitboxSettings.Style style, Vec3 eye, double rangeSquared) {
+    private static void drawFill(VertexConsumer buf, Matrix4f model, Vec3 camera, Entity entity, float delta, int color) {
         AABB box = entity.getBoundingBox();
         double dx = Mth.lerp((double) delta, entity.xOld, entity.getX()) - entity.getX();
         double dy = Mth.lerp((double) delta, entity.yOld, entity.getY()) - entity.getY();
         double dz = Mth.lerp((double) delta, entity.zOld, entity.getZ()) - entity.getZ();
-        boolean near = eye != null && HitboxSettings.withinReach(eye.x - dx, eye.y - dy, eye.z - dz,
-                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, rangeSquared);
-        int color = style.fillArgb(near);
-        if ((color >>> 24) == 0) return;
         WorldBoxFill.draw(buf, model,
                 (float) (box.minX + dx - camera.x), (float) (box.minY + dy - camera.y), (float) (box.minZ + dz - camera.z),
                 (float) (box.maxX + dx - camera.x), (float) (box.maxY + dy - camera.y), (float) (box.maxZ + dz - camera.z),

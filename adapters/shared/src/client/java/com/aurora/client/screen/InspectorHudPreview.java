@@ -335,16 +335,12 @@ final class InspectorHudPreview {
         if (!group.enabled) return type.label + " off";
         boolean small = type == HitboxSettings.Type.ITEMS || type == HitboxSettings.Type.PROJECTILES;
         int cell = Math.max(86, Math.max(font.width("Normal"), font.width("Targeted")) + 16);
-        boolean showReach = group.showNormal && group.normal.fill && group.normal.changeInReach;
-        int columns = showReach ? 3 : 2;
-        if (showReach) cell = Math.max(cell, font.width("In reach") + 16);
-        beginCentered(g, cell * columns, 46 + font.lineHeight, 1, x, y, w, h, 1.25f);
+        beginCentered(g, cell * 2, 46 + font.lineHeight, 1, x, y, w, h, 1.25f);
         try {
-            for (int i = 0; i < columns; i++) {
-                boolean targeted = i == columns - 1;
-                var style = group.resolve(targeted);
+            for (int i = 0; i < 2; i++) {
+                var style = group.resolve(i == 1);
                 int center = i * cell + cell / 2;
-                String label = targeted ? "Targeted" : i == 0 ? "Normal" : "In reach";
+                String label = i == 0 ? "Normal" : "Targeted";
                 HudTextPainter.draw(g, font, label, center - font.width(label) / 2, 46, -1);
                 if (style == null) {
                     HudTextPainter.draw(g, font, "Off", center - font.width("Off") / 2, 21 - font.lineHeight / 2, -1);
@@ -354,7 +350,7 @@ final class InspectorHudPreview {
                 int stroke = Math.max(1, Math.round((float) style.width));
                 int left = center - 11, right = center + 11;
                 int top = small ? 10 : 1, bottom = small ? 32 : 40;
-                if (style.fill) g.fill(left, top, right, bottom, style.fillArgb(i > 0));
+                if (style.fill) g.fill(left, top, right, bottom, style.fillColor);
                 g.fill(left, top, right, top + stroke, color);
                 g.fill(left, bottom - stroke, right, bottom, color);
                 g.fill(left, top + stroke, left + stroke, bottom - stroke, color);

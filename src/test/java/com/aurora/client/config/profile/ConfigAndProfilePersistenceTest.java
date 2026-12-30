@@ -27,14 +27,13 @@ class ConfigAndProfilePersistenceTest {
             var style = cfg.hitboxGroups.players.targeted;
             style.fill = true;
             style.fillColor = 0x30223344;
-            style.changeInReach = true;
-            style.reachColor = 0x80556677;
             var saved = manager.captureCurrent();
             AuroraConfig.resetByPrefix("hitbox");
             assertFalse(cfg.hitboxGroups.hasFill());
             manager.applyProfile(saved);
-            assertEquals(0x30223344, cfg.hitboxGroups.players.targeted.fillArgb(false));
-            assertEquals(0x80556677, cfg.hitboxGroups.players.targeted.fillArgb(true));
+            assertEquals(0x30223344, cfg.hitboxGroups.players.resolve(true).fillColor);
+            assertTrue(cfg.hitboxGroups.players.resolve(true).fill);
+            assertFalse(cfg.hitboxGroups.players.resolve(false).fill);
             manager.applyProfile(new Profile());
             assertFalse(cfg.hitboxGroups.hasFill());
         } finally {
