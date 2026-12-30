@@ -1,7 +1,10 @@
 package com.aurora.client.hud;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.hud.module.HudModuleManager;
+import com.aurora.client.screen.HudEditorScreen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
 
@@ -18,7 +21,10 @@ public class HudRenderer {
         com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(true);
         try {
             HudModuleManager mgr = AuroraClient.modules();
-            if (mgr != null) mgr.renderAll(ctx);
+            // The editor draws these once, after applying the current pointer position.
+            if (mgr != null && !(NativeUi.screen(Minecraft.getInstance()) instanceof HudEditorScreen)) {
+                mgr.renderAll(ctx);
+            }
             crosshair.render(ctx);
         } finally {
             com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(wasDrawingHud);
