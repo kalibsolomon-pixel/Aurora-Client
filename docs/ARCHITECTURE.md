@@ -99,8 +99,16 @@ HUD modules place themselves through `HudModule.screenX/screenY` and the editor
 moves them through `moveTo`. A module can grow along an axis
 (`core/hud/HudGrowth`): its anchor places a nominal-size reference box and the
 real box keeps the edge facing the screen centre (Armor HUD, away from the
-centre) or the screen border (Potion HUD, toward the centre). The HUD Editor
-applies the release coordinates even if no drag frame was drawn. Holding Alt
+centre) or the screen border (Potion HUD, toward the centre).
+
+The HUD Editor draws the module previews once, after applying the current drag.
+Each `HudEditorFrame` stores the painted bounds in HUD font metrics. Live readings
+continue to update, but the frame keeps its size under the pointer and during a
+drag. Leaving the frame resumes measurement. The visible X takes priority over
+bodies, which take priority over neighbouring grab margins.
+Resizing projects movement onto the original diagonal and keeps the opposite
+corner fixed until the screen edge intervenes. The editor applies the release
+coordinates even if no drag frame was drawn. Holding Alt
 hides the editor buttons, instructions and disable badges so a module behind
 them can be moved or resized. These controls also hide during a drag.
 

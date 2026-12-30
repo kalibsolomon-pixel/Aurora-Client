@@ -9,13 +9,15 @@ import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudAnchor;
 import com.aurora.client.hud.HudAlignment;
+import com.aurora.client.hud.module.HudEditorFrame;
 import com.aurora.client.hud.module.HudModule;
 import com.aurora.client.hud.module.HudModuleManager;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.ButtonWidget;
+import com.aurora.client.ui.component.IconAction;
 import com.aurora.client.ui.component.ThemedScreen;
-import com.aurora.client.ui.component.Widget;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -58,20 +60,8 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private static final String CLOSE = IconCatalog.glyph("close");
     private static final String LOCK = IconCatalog.glyph("lock");
 
-    private static final int CORNER_HIT_RADIUS = 6;
-    // C-8 halo ruling (recorded, deliberate): the ±6 corner squares and the
-    // findAt AABB halo are an intentional grab AFFORDANCE — corner handles
-    // paint just outside each corner of the AABB, and
-    // a forgiving zone is what makes them grabbable. It cannot hijack a
-    // neighbor's painted controls: findAt keeps the LAST hit in manager
-    // order, which is the render order — the visually TOPMOST module wins,
-    // so pointer routing matches paint truth. Within one module the X
-    // badge's rect is tested BEFORE the corner zones: the two painted
-    // affordances occupy disjoint pixels (X spans [w-11, w-2)×[2, 11), the
-    // TR handle paints [w, w+6)×[-6, 0)), and every pixel of each zone's
-    // overlap with the other's RECT belongs to exactly the affordance
-    // painted there — X pixels disable, handle-adjacent pixels resize.
-    private static final int X_ICON_SIZE       = 9;
+    private final Map<HudModule, HudEditorFrame> frames = new java.util.LinkedHashMap<>();
+    private static final int X_ICON_SIZE = HudEditorFrame.BADGE;
     private static final int LOCK_ICON_SIZE    = 9;
 
     private record Placement(HudModule module, com.aurora.client.hud.HudAnchor anchor, int x, int y,
@@ -108,11 +98,11 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
     private void distribute(boolean across) {
         var sorted = selection.stream().filter(m -> m.enabled && m.isConfigEnabled() && !m.locked)
-                .sorted(java.util.Comparator.comparingInt(m -> across ? m.screenX(width, m.getScaledWidth())
-                        : m.screenY(height, m.getScaledHeight()))).toList();
-        var spans = sorted.stream().map(m -> across
-                ? new com.aurora.client.hud.HudArrangement.Span(m.screenX(width, m.getScaledWidth()), m.getScaledWidth())
-                : new com.aurora.client.hud.HudArrangement.Span(m.screenY(height, m.getScaledHeight()), m.getScaledHeight())).toList();
+                .sorted(java.util.Comparator.comparingInt(m -> across ? frames.get(m).x() : frames.get(m).y()))
+                .toList();
+        var spans = sorted.stream().map(frames::get).map(f -> across
+                ? new com.aurora.client.hud.HudArrangement.Span(f.x(), f.width())
+                : new com.aurora.client.hud.HudArrangement.Span(f.y(), f.height())).toList();
         int[] positions = com.aurora.client.hud.HudArrangement.distribute(spans);
         if (positions.length == 0) {
             resetToast.flash("Select 3+ widgets with room", 1800L);
@@ -121,10 +111,11 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         var before = snapshot();
         for (int i = 1; i < positions.length - 1; i++) {
             HudModule m = sorted.get(i);
-            int w = m.getScaledWidth(), h = m.getScaledHeight();
-            m.moveTo(across ? positions[i] : m.screenX(width, w), across ? m.screenY(height, h) : positions[i],
-                    w, h, width, height);
+            HudEditorFrame frame = frames.get(m);
+            m.moveTo(across ? positions[i] : frame.x(), across ? frame.y() : positions[i],
+                    frame.width(), frame.height(), width, height);
             reanchorWithoutSnap(m);
+            frame.place(width, height);
         }
         changed(before);
     }
@@ -141,7 +132,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     // Resize: pivot stays fixed in screen space; original scale captured.
     private float resizeOrigScale;
     private int   resizePivotX, resizePivotY;
-    private int   resizeOrigDiagonal;
+    private int resizeDiagonalX, resizeDiagonalY;
 
     private final Screen parent;
     private String requestedWidget;
@@ -196,6 +187,8 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             requestedWidget = null;
         }
         active = null;
+        dragStart = null;
+        drawAlignment = false;
         dragMode = DragMode.NONE;
         int w = 120;
         int h = 20;
@@ -231,11 +224,13 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         resetBtnArmed = resetConfirm.isArmed();
         this.addRenderableWidget(resetBtn);
 
+        frames.clear();
         registeredXActions.clear();
         HudModuleManager modules = AuroraClient.modules();
         if (modules != null) {
             int idx = 0;
             for (HudModule m : modules.all()) {
+                frames.put(m, new HudEditorFrame(m));
                 if (m.isConfigEnabled()) {
                     registeredXActions.add(m.id());
                     var ctrl = xAction(m).interactionControl();
@@ -260,6 +255,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             return;
         }
         result.forEach(Placement::apply);
+        invalidateFrames();
         AuroraClient.captureLayouts(AuroraClient.modules());
         com.aurora.client.config.profile.ProfileManager.getInstance().saveEdits();
     }
@@ -267,6 +263,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private void changeLayout() {
         var mgr = AuroraClient.modules();
         mgr.toggleViewport(width, height);
+        invalidateFrames();
         history = new com.aurora.client.hud.HudArrangement<>();
         select(null);
         resetToast.flash(mgr.layoutPrefix().isEmpty() ? "Shared HUD restored" : "HUD for " + width + "x" + height, 1800L);
@@ -275,25 +272,12 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
     // ---- Phase C-4 pilot C: the X badge's semantic layer ----
 
-    private final Map<String, com.aurora.client.ui.component.IconAction> xActions = new HashMap<>();
+    private final Map<String, IconAction> xActions = new HashMap<>();
 
     /** The module's disable action — lazily constructed & registered per enabled module id. */
-    private com.aurora.client.ui.component.IconAction xAction(HudModule m) {
-        int idx = 0;
-        HudModuleManager mgr = AuroraClient.modules();
-        if (mgr != null) {
-            int i = 0;
-            for (HudModule candidate : mgr.all()) {
-                if (candidate == m) { idx = i; break; }
-                i++;
-            }
-        }
-        return xAction(m, idx);
-    }
-
-    private com.aurora.client.ui.component.IconAction xAction(HudModule m, int moduleIndex) {
-        var action = xActions.computeIfAbsent(m.id(), id ->
-                new com.aurora.client.ui.component.IconAction(
+    private IconAction xAction(HudModule m) {
+        return xActions.computeIfAbsent(m.id(), id ->
+                new IconAction(
                         com.aurora.client.screen.FeatureIcons.get("_action_close"),
                         com.aurora.client.ui.interaction.SemanticAction.button(
                                 Component.literal("Disable " + m.displayName()),
@@ -304,8 +288,12 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                                 () -> disableViaRegistry(m)),
                         () -> 0xFFFFFFFF,
                         () -> 0xFFFFFFFF));
-        action.interactionControl().setTabOrderGroup(1000 + moduleIndex);
+    }
+
+    private IconAction xAction(HudModule m, int moduleIndex) {
+        IconAction action = xAction(m);
         if (registeredXActions.add(m.id())) {
+            action.interactionControl().setTabOrderGroup(1000 + moduleIndex);
             this.addWidget(action.interactionControl());
         }
         return action;
@@ -382,6 +370,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             m.enabled = visible;
             m.locked = locked;
         }
+        invalidateFrames();
         changed(before);
     }
 
@@ -416,8 +405,23 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
         HudModuleManager mgr = AuroraClient.modules();
         if (mgr != null) {
-            applyDrag(mouseX, mouseY);
-            mgr.renderAll(ctx);
+            boolean wasHud = AuroraFontRenderer.isDrawingHud();
+            AuroraFontRenderer.setDrawingHud(true);
+            try {
+                applyDrag(mouseX, mouseY);
+                mgr.renderAll(ctx);
+                // Use gameplay font metrics, including when Aurora text styling is menu-only.
+                for (var entry : frames.entrySet()) {
+                    HudModule m = entry.getKey();
+                    if (m.isConfigEnabled() || selection.contains(m)) {
+                        entry.getValue().refresh(width, height, mouseX, mouseY, m == active);
+                    } else {
+                        entry.getValue().invalidate();
+                    }
+                }
+            } finally {
+                AuroraFontRenderer.setDrawingHud(wasHud);
+            }
             if (drawAlignment) {
                 int ink = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0xb0);
                 int x = horizontal.line(), y = vertical.line();
@@ -538,8 +542,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             int top = Integer.MAX_VALUE;
             for (HudModule m : modules) {
                 if ((!m.isConfigEnabled() || !m.enabled) && !selection.contains(m)) continue;
-                int w = m.getScaledWidth(), h = m.getScaledHeight();
-                int x = m.screenX(this.width, w), my = m.screenY(this.height, h);
+                HudEditorFrame frame = frames.get(m);
+                int w = frame.width(), h = frame.height();
+                int x = frame.x(), my = frame.y();
                 // Leave room for the resize handles outside the module bounds.
                 int pad = 6;
                 if (x - pad < pillX + pillW && x + w + pad > pillX && my - pad < y + pillH && my + h + pad > y)
@@ -583,16 +588,17 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                 moved |= mouseX != grabX || mouseY != grabY;
                 if (!moved) return;
                 boolean snap = cfg.hudEditorSnapping && !minecraft.hasShiftDown();
-                drawAlignment = moved && cfg.hudEditorAlignmentGuides;
-                if (moved && (snap || drawAlignment)) {
+                drawAlignment = cfg.hudEditorAlignmentGuides;
+                if (snap || drawAlignment) {
                     horizontal.reset(newX, dragW, width);
                     vertical.reset(newY, dragH, height);
                     for (HudModule other : AuroraClient.modules().all()) {
                         if (other == active || !other.enabled || !other.isConfigEnabled()) continue;
-                        int w = other.getScaledWidth(), h = other.getScaledHeight();
+                        HudEditorFrame frame = frames.get(other);
+                        int w = frame.width(), h = frame.height();
                         if (w <= 0 || h <= 0) continue;
-                        horizontal.include(other.screenX(width, w), w);
-                        vertical.include(other.screenY(height, h), h);
+                        horizontal.include(frame.x(), w);
+                        vertical.include(frame.y(), h);
                     }
                     if (snap) {
                         newX = horizontal.snapped();
@@ -604,24 +610,15 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             case RESIZE -> {
                 moved |= mouseX != grabX || mouseY != grabY;
                 if (!moved) return;
-                // New diagonal = distance from cursor to pivot. Scale ratio
-                // = newDiag / origDiag * multiplied into the original scale
-                // captured when the drag started.
-                int dx = mouseX - resizePivotX;
-                int dy = mouseY - resizePivotY;
-                int newDiag = (int) Math.round(Math.sqrt(dx * dx + dy * dy));
-                if (newDiag < 4) newDiag = 4;
-                float ratio = newDiag / (float) Math.max(1, resizeOrigDiagonal);
-                float newScale = clamp(resizeOrigScale * ratio, HudModule.MIN_SCALE, HudModule.MAX_SCALE);
-                active.scale = newScale;
-
-                // Re-derive offset so the pivot corner stays fixed.
-                int sw = active.getScaledWidth();
-                int sh = active.getScaledHeight();
+                active.scale = HudEditorFrame.resizeScale(resizeOrigScale, mouseX - grabX, mouseY - grabY,
+                        resizeDiagonalX, resizeDiagonalY);
+                HudEditorFrame frame = frames.get(active);
+                int sw = frame.scaledWidth(active.scale);
+                int sh = frame.scaledHeight(active.scale);
                 // resizePivotX/Y is the corner OPPOSITE to where the user grabbed.
                 // Convert it back to a top-left position.
-                int newTopLeftX = pivotIsRight() ? resizePivotX - sw : resizePivotX;
-                int newTopLeftY = pivotIsBottom() ? resizePivotY - sh : resizePivotY;
+                int newTopLeftX = resizeDiagonalX < 0 ? resizePivotX - sw : resizePivotX;
+                int newTopLeftY = resizeDiagonalY < 0 ? resizePivotY - sh : resizePivotY;
                 // C-8: a resize grows away from its fixed pivot and could
                 // previously push the moving edge off-screen — the editor's
                 // standing policy (MOVE clamps to the screen) now applies
@@ -635,12 +632,12 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             }
             default -> {}
         }
+        frames.get(active).place(width, height);
     }
 
-    // Resize-pivot corner identification — set when grabbing started.
-    private boolean grabbedTopLeft, grabbedTopRight, grabbedBottomLeft;
-    private boolean pivotIsRight()  { return grabbedTopLeft   || grabbedBottomLeft; }
-    private boolean pivotIsBottom() { return grabbedTopLeft   || grabbedTopRight; }
+    private void invalidateFrames() {
+        for (HudEditorFrame frame : frames.values()) frame.invalidate();
+    }
 
     private void drawOutlines(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         HudModuleManager mgr = AuroraClient.modules();
@@ -650,22 +647,20 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         // starts the frame unavailable; the walk below re-marks the ones
         // whose badge actually paints (module enabled). A module disabled
         // mid-session cannot keep invisible focus or activation.
-        for (com.aurora.client.ui.component.IconAction action : xActions.values()) {
+        for (IconAction action : xActions.values()) {
             action.interactionControl().setAvailable(false);
         }
 
-        HudModule hoveredModule = dragMode == DragMode.NONE ? findAt(mouseX, mouseY) : active;
+        HudModule hoveredModule = dragMode == DragMode.NONE ? findAt(mouseX, mouseY, NativeGui.visible(settingsBtn)) : active;
         int moduleIdx = 0;
         for (HudModule m : mgr.all()) {
             int curIdx = moduleIdx++;
-            if (!m.isConfigEnabled() && !selection.contains(m)) continue;
+            HudEditorFrame frame = frames.get(m);
+            if (!frame.measured()) continue;
+            int w = frame.width(), h = frame.height();
+            int x = frame.x(), y = frame.y();
 
-            int w = (m == active && dragMode == DragMode.MOVE) ? dragW : m.getScaledWidth();
-            int h = (m == active && dragMode == DragMode.MOVE) ? dragH : m.getScaledHeight();
-            int x = m.screenX(this.width, w);
-            int y = m.screenY(this.height, h);
-
-            com.aurora.client.ui.component.IconAction action = m.enabled && NativeGui.visible(settingsBtn) ? xAction(m, curIdx) : null;
+            IconAction action = m.enabled && NativeGui.visible(settingsBtn) ? xAction(m, curIdx) : null;
             boolean emphasized = m == hoveredModule || m == active || (action != null && action.isFocused());
             int color = selection.contains(m) ? ThemeManager.color(ThemeToken.ACCENT) : (m == active) ? outlineDrag()
                     : m.locked ? outlineLocked()
@@ -696,24 +691,32 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             // enabled (keyboard focus can still reach it), pointer-only
             // symmetric-140 hover, and the square focus hairline. It paints on the
             // emphasized module only; any pointer that can click it hovers it.
+            frame.setBadgeVisible(action != null && emphasized);
             if (action != null) {
-                int xIconX = x + w - X_ICON_SIZE - 2;
-                int xIconY = y + 2;
+                int xIconX = frame.badgeX(), xIconY = frame.badgeY();
                 action.interactionControl().setAvailable(true);
-                action.syncChannels(xIconX, xIconY, X_ICON_SIZE, X_ICON_SIZE, mouseX, mouseY);
-                if (emphasized) drawXIcon(ctx, xIconX, xIconY, action.hoverT());
-                if (action.isFocused()) {
-                    int hair = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x99);
-                    ctx.fill(xIconX - 1, xIconY - 1, xIconX, xIconY + X_ICON_SIZE, hair);
-                    ctx.fill(xIconX + X_ICON_SIZE, xIconY - 1, xIconX + X_ICON_SIZE + 1, xIconY + X_ICON_SIZE, hair);
-                    ctx.fill(xIconX, xIconY - 1, xIconX + X_ICON_SIZE, xIconY, hair);
-                    ctx.fill(xIconX, xIconY + X_ICON_SIZE, xIconX + X_ICON_SIZE, xIconY + X_ICON_SIZE + 1, hair);
-                }
+                action.syncChannels(xIconX, xIconY, X_ICON_SIZE, X_ICON_SIZE, m == hoveredModule ? mouseX : -1, mouseY);
             }
 
             // Lock icon (top-left INSIDE the AABB) when locked — state, so always shown.
             if (m.locked) {
                 drawLockIcon(ctx, x + 2, y + 2);
+            }
+        }
+
+        // Paint badges above neighbouring grips and lock icons, in the same order as hit testing.
+        for (var entry : frames.entrySet()) {
+            HudEditorFrame frame = entry.getValue();
+            if (!frame.badgeVisible()) continue;
+            IconAction action = xActions.get(entry.getKey().id());
+            int xIconX = frame.badgeX(), xIconY = frame.badgeY();
+            drawXIcon(ctx, xIconX, xIconY, action.hoverT());
+            if (action.isFocused()) {
+                int hair = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x99);
+                ctx.fill(xIconX - 1, xIconY - 1, xIconX, xIconY + X_ICON_SIZE, hair);
+                ctx.fill(xIconX + X_ICON_SIZE, xIconY - 1, xIconX + X_ICON_SIZE + 1, xIconY + X_ICON_SIZE, hair);
+                ctx.fill(xIconX, xIconY - 1, xIconX + X_ICON_SIZE, xIconY, hair);
+                ctx.fill(xIconX, xIconY + X_ICON_SIZE, xIconX + X_ICON_SIZE, xIconY + X_ICON_SIZE + 1, hair);
             }
         }
     }
@@ -749,6 +752,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent _ev, boolean _doubleClicked) {
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
+        if (active != null) return true;
         // Use the event as well as the live modifier. A full gesture can land between draws.
         boolean through = _ev.hasAltDown() || minecraft.hasAltDown();
         showControls(!through && dragMode == DragMode.NONE);
@@ -767,23 +771,22 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         int mx = (int) mouseX;
         int my = (int) mouseY;
 
-        HudModule hit = findAt(mx, my);
+        HudModule hit = findAt(mx, my, !through);
         if (hit == null) { select(null); return false; }
-        if (button == 0 && minecraft.hasControlDown() && !hit.locked && hit.enabled) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && (_ev.hasControlDownWithQuirk() || minecraft.hasControlDown())
+                && !hit.locked && hit.enabled) {
             if (!selection.add(hit)) selection.remove(hit);
             return true;
         }
 
-        boolean shift = Minecraft.getInstance().options != null
-                && (Minecraft.getInstance().hasShiftDown());
+        boolean shift = _ev.hasShiftDown() || minecraft.hasShiftDown();
 
-        // Compute the module's screen rectangle (using SCALED dims).
-        int sw = hit.getScaledWidth();
-        int sh = hit.getScaledHeight();
-        int x = hit.screenX(this.width, sw);
-        int y = hit.screenY(this.height, sh);
+        // Route the press against exactly what the last frame painted.
+        HudEditorFrame frame = frames.get(hit);
+        int sw = frame.width(), sh = frame.height();
+        int x = frame.x(), y = frame.y();
 
-        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             var before = snapshot();
             // Right-click: shift = toggle lock; otherwise hide/show
             if (shift) {
@@ -796,7 +799,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             return true;
         }
 
-        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             // Shift+left = open settings detail, regardless of icon hits.
             if (shift) {
                 openSettingsFor(hit);
@@ -806,15 +809,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             // X icon (only present on enabled modules). C-4 pilot C: routes
             // through the semantic action (exactly-once + the one click);
             // the direct call stays as the pre-materialization fallback.
-            if (hit.enabled && !through) {
-                int xIconX = x + sw - X_ICON_SIZE - 2;
-                int xIconY = y + 2;
-                if (Widget.inBounds(mx, my, xIconX, xIconY, X_ICON_SIZE, X_ICON_SIZE)) {
-                    if (!xAction(hit).clicked(mx, my, button)) {
-                        disableViaRegistry(hit);
-                    }
-                    return true;
-                }
+            if (!through && frame.onBadge(mx, my)) {
+                if (!xAction(hit).clicked(mx, my, button)) disableViaRegistry(hit);
+                return true;
             }
 
             if (selection.size() != 1 || !selection.contains(hit)) select(hit);
@@ -822,44 +819,24 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             if (hit.locked) return true;
 
             dragStart = snapshot();
-            // Corner-handle hit detection.
-            grabbedTopLeft = grabbedTopRight = grabbedBottomLeft = false;
-            boolean grabbedBottomRight = false;
-            int cx, cy;
-
-            cx = x; cy = y;
-            if (within(mx, my, cx, cy, CORNER_HIT_RADIUS)) grabbedTopLeft = true;
-            cx = x + sw; cy = y;
-            if (within(mx, my, cx, cy, CORNER_HIT_RADIUS)) grabbedTopRight = true;
-            cx = x; cy = y + sh;
-            if (within(mx, my, cx, cy, CORNER_HIT_RADIUS)) grabbedBottomLeft = true;
-            cx = x + sw; cy = y + sh;
-            if (within(mx, my, cx, cy, CORNER_HIT_RADIUS)) grabbedBottomRight = true;
-
-            if (grabbedTopLeft || grabbedTopRight || grabbedBottomLeft || grabbedBottomRight) {
-                grabX = mx;
-                grabY = my;
-                moved = false;
-                // Start a resize. Pivot = the corner OPPOSITE the grabbed one.
-                if      (grabbedTopLeft)     { resizePivotX = x + sw; resizePivotY = y + sh; }
-                else if (grabbedTopRight)    { resizePivotX = x;      resizePivotY = y + sh; }
-                else if (grabbedBottomLeft)  { resizePivotX = x + sw; resizePivotY = y; }
-                else /* bottomRight */       { resizePivotX = x;      resizePivotY = y; }
-                int ddx = mx - resizePivotX;
-                int ddy = my - resizePivotY;
-                resizeOrigDiagonal = Math.max(1, (int) Math.round(Math.sqrt(ddx * ddx + ddy * ddy)));
+            active = hit;
+            grabX = mx;
+            grabY = my;
+            moved = false;
+            // Corner-handle hit detection. Keep the opposite corner fixed.
+            if (frame.onCorner(mx, my)) {
+                boolean left = mx - x < sw / 2.0;
+                boolean top = my - y < sh / 2.0;
+                resizeDiagonalX = left ? -sw : sw;
+                resizeDiagonalY = top ? -sh : sh;
+                resizePivotX = left ? x + sw : x;
+                resizePivotY = top ? y + sh : y;
                 resizeOrigScale = hit.scale;
-                active = hit;
                 dragMode = DragMode.RESIZE;
                 return true;
             }
 
-            // Otherwise — a body drag (move).
-            active = hit;
             dragMode = DragMode.MOVE;
-            moved = false;
-            grabX = mx;
-            grabY = my;
             dragW = sw;
             dragH = sh;
             dragOffsetX = mx - x;
@@ -872,12 +849,13 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     @Override
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent _ev) {
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
-        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && active != null) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && active != null) {
             // Mouse-up can arrive after the last draw or even before the first drag frame.
             applyDrag((int) mouseX, (int) mouseY);
             // Save the previewed position relative to its nearest anchor.
             if (dragMode == DragMode.MOVE && moved) reanchorWithoutSnap(active);
-            changed(dragStart);
+            drawAlignment = false;
+            if (moved) changed(dragStart);
             dragStart = null;
             active = null;
             dragMode = DragMode.NONE;
@@ -896,45 +874,27 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
      * placement.
      */
     private void reanchorWithoutSnap(HudModule module) {
-        int w = module.getScaledWidth();
-        int h = module.getScaledHeight();
+        HudEditorFrame frame = frames.get(module);
+        int w = frame.width(), h = frame.height();
         int x = module.screenX(this.width, w);
         int y = module.screenY(this.height, h);
         module.anchor  = HudAnchor.nearest(x, y, w, h, this.width, this.height);
         module.moveTo(x, y, w, h, this.width, this.height);
     }
 
-    private HudModule findAt(int x, int y) {
-        HudModuleManager mgr = AuroraClient.modules();
-        if (mgr == null) return null;
+    private HudModule findAt(int x, int y, boolean badges) {
         HudModule found = null;
-        for (HudModule m : mgr.all()) {
+        int best = 0;
+        for (var entry : frames.entrySet()) {
+            HudModule m = entry.getKey();
             if (!m.isConfigEnabled() && !selection.contains(m)) continue;
-            int w = m.getScaledWidth();
-            int h = m.getScaledHeight();
-            int mx = m.screenX(this.width, w);
-            int my = m.screenY(this.height, h);
-            // Hit testing INCLUDES a CORNER_HIT_RADIUS halo so users can grab
-            // corner handles that sit slightly outside the AABB.
-            if (x >= mx - CORNER_HIT_RADIUS && x < mx + w + CORNER_HIT_RADIUS
-                    && y >= my - CORNER_HIT_RADIUS && y < my + h + CORNER_HIT_RADIUS) {
-                // Keep overwriting: the render loop draws mgr.all() in this
-                // same order (later entries overdraw earlier ones), so the
-                // LAST hit is the visually topmost module — exactly what a
-                // click should select.
+            int priority = entry.getValue().hitPriority(x, y, badges);
+            if (priority > 0 && priority >= best) {
+                best = priority;
                 found = m;
             }
         }
         return found;
-    }
-
-    private static boolean within(int mx, int my, int cx, int cy, int radius) {
-        return mx >= cx - radius && mx <= cx + radius
-                && my >= cy - radius && my <= cy + radius;
-    }
-
-    private static float clamp(float v, float lo, float hi) {
-        return Math.max(lo, Math.min(hi, v));
     }
 
     /**
