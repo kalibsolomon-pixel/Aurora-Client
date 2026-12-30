@@ -350,6 +350,7 @@ final class InspectorHudPreview {
                 int stroke = Math.max(1, Math.round((float) style.width));
                 int left = center - 11, right = center + 11;
                 int top = small ? 10 : 1, bottom = small ? 32 : 40;
+                if (style.fill) g.fill(left, top, right, bottom, style.fillColor);
                 g.fill(left, top, right, top + stroke, color);
                 g.fill(left, bottom - stroke, right, bottom, color);
                 g.fill(left, top + stroke, left + stroke, bottom - stroke, color);

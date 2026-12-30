@@ -17,6 +17,7 @@ import com.aurora.client.adapter.NativeWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.world.entity.Entity;
@@ -101,7 +102,6 @@ public final class HitboxRenderer {
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
             if (consumers == null) return;
             boolean sdf = WorldLineRenderer.sdfAvailable();
-            VertexConsumer buf = null;
 
             // Match vanilla LevelRenderer: use the game-time partial tick (false) so
             // our interpolated AABB lines up with the camera and the entity model.
@@ -113,39 +113,51 @@ public final class HitboxRenderer {
 
             HitboxSettings groups = cfg.hitboxGroups;
 
-            // Prefer the exact entities that survived main-world culling (vanilla, Sodium,
-            // EntityCulling, and Aurora occlusion), matching F3+B; fall back if the hook did not run.
-            if (HitboxVisibleEntities.hasSnapshot()) {
-                int n = HitboxVisibleEntities.count();
-                for (int i = 0; i < n; i++) {
-                    Entity entity = HitboxVisibleEntities.get(i);
+            // Legacy buffer sources can flush the previous consumer on a layer change.
+            // Batch faces before lines, with no extra traversal for outline-only settings.
+            boolean snapshot = HitboxVisibleEntities.hasSnapshot();
+            var frustum = snapshot ? null : NativeGame.frustum(cam);
+            int count = HitboxVisibleEntities.count();
+            for (int pass = groups.hasFill() ? 0 : 1; pass < 2; pass++) {
+                boolean fill = pass == 0;
+                VertexConsumer buf = null;
+                var fallback = snapshot ? null : client.level.entitiesForRendering().iterator();
+                for (int i = 0; snapshot ? i < count : fallback.hasNext(); i++) {
+                    Entity entity = snapshot ? HitboxVisibleEntities.get(i) : fallback.next();
                     if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;
                     var style = group(entity, groups).resolve(entity == activeTarget);
-                    if (style == null) continue;
-                    if (player != null && entity != player) {
-                        if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
-                    }
-                    if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
-                    drawEntity(buf, model, camPos, entity, tickDelta, style, sdf);
-                }
-            } else {
-                net.minecraft.client.renderer.culling.Frustum frustum = NativeGame.frustum(cam);
-                for (Entity entity : client.level.entitiesForRendering()) {
-                    if (entity == null || entity.isRemoved() || entity.isSpectator()) continue;
-                    if (entity == cameraEntity && !detached) continue;
-                    var style = group(entity, groups).resolve(entity == activeTarget);
-                    if (style == null) continue;
-                    if (!entity.shouldRender(camPos.x, camPos.y, camPos.z)) continue;
+                    if (style == null || (fill && !style.fill)) continue;
+                    if (!snapshot && !entity.shouldRender(camPos.x, camPos.y, camPos.z)) continue;
                     if (frustum != null && !frustum.isVisible(entity.getBoundingBox().inflate(CULL_MARGIN))) continue;
-                    if (player != null && entity != player) {
-                        if (entity.isInvisible() || entity.isInvisibleTo(player)) continue;
+                    if (player != null && entity != player && (entity.isInvisible() || entity.isInvisibleTo(player))) continue;
+                    if (fill) {
+                        if ((style.fillColor >>> 24) == 0) continue;
+                        if (buf == null) buf = consumers.getBuffer(RenderTypes.debugQuads());
+                        drawFill(buf, model, camPos, entity, tickDelta, style.fillColor);
+                        if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+                            for (var part : dragon.getSubEntities()) {
+                                if (part != null) drawFill(buf, model, camPos, part, tickDelta, style.fillColor);
+                            }
+                        }
+                    } else {
+                        if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
+                        drawEntity(buf, model, camPos, entity, tickDelta, style, sdf);
                     }
-                    if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
-                    drawEntity(buf, model, camPos, entity, tickDelta, style, sdf);
                 }
             }
         }
+    }
+
+    private static void drawFill(VertexConsumer buf, Matrix4f model, Vec3 camera, Entity entity, float delta, int color) {
+        AABB box = entity.getBoundingBox();
+        double dx = Mth.lerp((double) delta, entity.xOld, entity.getX()) - entity.getX();
+        double dy = Mth.lerp((double) delta, entity.yOld, entity.getY()) - entity.getY();
+        double dz = Mth.lerp((double) delta, entity.zOld, entity.getZ()) - entity.getZ();
+        WorldBoxFill.draw(buf, model,
+                (float) (box.minX + dx - camera.x), (float) (box.minY + dy - camera.y), (float) (box.minZ + dz - camera.z),
+                (float) (box.maxX + dx - camera.x), (float) (box.maxY + dy - camera.y), (float) (box.maxZ + dz - camera.z),
+                color, true);
     }
 
     /** Stable vanilla types only. Never infer aggression from a mob's current AI target. */

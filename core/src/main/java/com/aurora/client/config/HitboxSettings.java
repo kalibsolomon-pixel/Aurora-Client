@@ -14,16 +14,21 @@ public final class HitboxSettings {
 
     public static final class Style {
         public int color;
+        public boolean fill;
+        public int fillColor;
+
         public double width = 2;
         public boolean eyeLine;
         public boolean lookDirection;
         public double lookLength = 0.1;
 
         public Style() { this(0xFFFFF521); }
-        Style(int color) { this.color = color; }
+        Style(int color) { this.color = color; fillColor = 0x40000000 | (color & 0xFFFFFF); }
 
         private void copyTo(Style to) {
             to.color = color;
+            to.fill = fill;
+            to.fillColor = fillColor;
             to.width = width;
             to.eyeLine = eyeLine;
             to.lookDirection = lookDirection;
@@ -65,6 +70,18 @@ public final class HitboxSettings {
 
     public HitboxSettings() {
         projectiles.normal.color = projectiles.targeted.color = 0xFFFFFF00;
+        projectiles.normal.fillColor = projectiles.targeted.fillColor = 0x40FFFF00;
+    }
+
+    private static final Type[] TYPES = Type.values();
+
+    public boolean hasFill() {
+        for (Type type : TYPES) {
+            Group g = group(type);
+            if (g.enabled && ((g.showNormal && g.normal.fill) || (g.target == Target.CUSTOM && g.targeted.fill)))
+                return true;
+        }
+        return false;
     }
 
     public Group group(Type type) {

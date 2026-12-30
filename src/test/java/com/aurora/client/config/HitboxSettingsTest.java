@@ -5,6 +5,39 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HitboxSettingsTest {
+    @Test void fillsFollowTheOutlineStyleAndVisibility() {
+        var groups = new HitboxSettings();
+        var group = groups.players;
+        assertFalse(groups.hasFill());
+        group.normal.fill = true;
+        group.normal.fillColor = 0x40112233;
+        group.targeted.fill = true;
+        group.targeted.fillColor = 0x80445566;
+        var saved = groups.snapshotCopy();
+        group.normal.fill = false;
+        group.targeted.fill = false;
+        assertFalse(groups.hasFill());
+        assertTrue(saved.hasFill());
+        assertEquals(0x40112233, saved.players.resolve(false).fillColor);
+        assertEquals(0x80445566, saved.players.resolve(true).fillColor);
+        saved.players.target = HitboxSettings.Target.NORMAL;
+        assertEquals(0x40112233, saved.players.resolve(true).fillColor);
+        saved.players.normal.fill = false;
+        assertFalse(saved.hasFill());
+        saved.players.target = HitboxSettings.Target.CUSTOM;
+        assertTrue(saved.hasFill());
+        assertTrue(saved.players.resolve(true).fill);
+        assertFalse(saved.players.resolve(false).fill);
+        saved.players.target = HitboxSettings.Target.HIDDEN;
+        assertFalse(saved.hasFill());
+    }
+
+    @Test void existingStylesKeepFillsOff() {
+        var old = new com.google.gson.Gson().fromJson("{\"players\":{\"normal\":{\"width\":3}}}", HitboxSettings.class);
+        assertFalse(old.hasFill());
+        assertEquals(3, old.players.normal.width);
+    }
+
     @Test void targetStylesRespectGroupVisibility() {
         var groups = new HitboxSettings();
         for (var type : HitboxSettings.Type.values()) {

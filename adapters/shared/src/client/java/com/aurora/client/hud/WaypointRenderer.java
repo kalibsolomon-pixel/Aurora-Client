@@ -28,7 +28,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.util.List;
@@ -72,7 +71,6 @@ public final class WaypointRenderer {
     private static final int EXTRA_BLOCK_BUDGET = 256;
     private static final String[] PROGRESS = new String[WaypointBlocks.LIMIT + 1];
 
-    private static final Vector3f VERTEX = new Vector3f();
     private static final String[] METERS_CACHE = new String[1025];
     static {
         for (int i = 1; i < PROGRESS.length; i++) {
@@ -459,27 +457,10 @@ public final class WaypointRenderer {
     /** Debug quads are two-sided on every adapter. Fade each face to transparent at its top. */
     private static void beamFace(VertexConsumer buf, Matrix4f m, float x1, float z1, float x2, float z2,
                                  float height, int color) {
-        emitQuadVertex(buf, m, x1, 0, z1, color);
-        emitQuadVertex(buf, m, x2, 0, z2, color);
-        emitQuadVertex(buf, m, x2, height, z2, color & 0xFFFFFF);
-        emitQuadVertex(buf, m, x1, height, z1, color & 0xFFFFFF);
-    }
-
-    private static void emitQuadVertex(VertexConsumer buf, Matrix4f m, float x, float y, float z, int argb) {
-        Vector3f v = m.transformPosition(x, y, z, VERTEX);
-        buf.addVertex(v.x, v.y, v.z).setColor(argb);
-    }
-
-    private static void quad(VertexConsumer buf, Matrix4f m,
-                             float ax, float ay, float az,
-                             float bx, float by, float bz,
-                             float cx, float cy, float cz,
-                             float dx, float dy, float dz,
-                             int argb) {
-        emitQuadVertex(buf, m, ax, ay, az, argb);
-        emitQuadVertex(buf, m, bx, by, bz, argb);
-        emitQuadVertex(buf, m, cx, cy, cz, argb);
-        emitQuadVertex(buf, m, dx, dy, dz, argb);
+        WorldBoxFill.emitQuadVertex(buf, m, x1, 0, z1, color);
+        WorldBoxFill.emitQuadVertex(buf, m, x2, 0, z2, color);
+        WorldBoxFill.emitQuadVertex(buf, m, x2, height, z2, color & 0xFFFFFF);
+        WorldBoxFill.emitQuadVertex(buf, m, x1, height, z1, color & 0xFFFFFF);
     }
 
     // ===== Block highlight =====
@@ -525,7 +506,7 @@ public final class WaypointRenderer {
 
     private static void emitCorner(VertexConsumer buf, Matrix4f m, double x, double y, double z,
                                    WaypointMesh.Vertex v, int fill) {
-        emitQuadVertex(buf, m, (float) (x + v.x()), (float) (y + v.y()), (float) (z + v.z()), fill);
+        WorldBoxFill.emitQuadVertex(buf, m, (float) (x + v.x()), (float) (y + v.y()), (float) (z + v.z()), fill);
     }
 
     private static void edge(VertexConsumer lines, Matrix4f pose, Vec3 camera, Waypoint w,
@@ -564,7 +545,7 @@ public final class WaypointRenderer {
 
         // Preserve the block texture beneath the tint.
         int fillArgb = (Math.round(a * .2f) << 24) | rgb;
-        cubeFaces(buf, m, x1, y1, z1, x2, y2, z2, fillArgb);
+        WorldBoxFill.draw(buf, m, x1, y1, z1, x2, y2, z2, fillArgb, false);
 
         // Aurora's shared GPU-expanded lines retain a two-device-pixel stroke
         // at any distance; camera subtraction stays in double precision.
@@ -577,21 +558,5 @@ public final class WaypointRenderer {
                 z + radius + 1d + HIGHLIGHT_EPSILON, lineArgb, 2, false);
 
         matrices.popPose();
-    }
-
-    /** Six two-sided faces of the highlight slab. */
-    private static void cubeFaces(VertexConsumer buf, Matrix4f m,
-                                   float x1, float y1, float z1,
-                                   float x2, float y2, float z2,
-                                   int argb) {
-        // -Y / +Y
-        quad(buf, m, x1, y1, z2, x2, y1, z2, x2, y1, z1, x1, y1, z1, argb);
-        quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y2, z2, x1, y2, z2, argb);
-        // -Z / +Z
-        quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1, argb);
-        quad(buf, m, x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2, argb);
-        // -X / +X
-        quad(buf, m, x1, y1, z2, x1, y1, z1, x1, y2, z1, x1, y2, z2, argb);
-        quad(buf, m, x2, y1, z1, x2, y1, z2, x2, y2, z2, x2, y2, z1, argb);
     }
 }
